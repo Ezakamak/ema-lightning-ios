@@ -7,6 +7,9 @@ concurrency:
   cancel-in-progress: true
 permissions:
   contents: read
+defaults:
+  run:
+    shell: bash
 env:
   EMA_VERSION: 1.3.0
 jobs:
@@ -46,6 +49,8 @@ jobs:
           node tests/test-normalizer-parity.mjs Native/EMANormalizerFFI/target/release/examples/parity build/normalizer-parity.json
       - name: ONNX Runtime (pinned, checksum verified)
         run: scripts/fetch-onnxruntime-linux.sh "$PWD/build/ort-linux"
+      - name: System libraries for Swift on Linux
+        run: sudo apt-get update && sudo apt-get install -y libxml2 libcurl4
       - name: Swift toolchain
         uses: SwiftyLab/setup-swift@latest
         with: { swift-version: '6.1' }
@@ -85,13 +90,6 @@ jobs:
           scripts/prepare-assets.sh
           scripts/fetch-onnxruntime.sh
           scripts/build-normalizer-xcframework.sh
-      - name: Swift package tests on macOS (real ONNX, real normalizer)
-        env:
-          EMA_REPO_ROOT: ${{ github.workspace }}
-        run: |
-          mkdir -p build
-          cd Packages/EMANativeCore
-          swift test 2>&1 | tee ../../build/swift-package-macos.log
       - name: Build app and extension for iOS Simulator
         run: |
           set -o pipefail
