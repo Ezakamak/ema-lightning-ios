@@ -42,7 +42,8 @@ jobs:
           cargo build --release --lib --locked
           cargo build --release --locked --example parity
           cd ../..
-          npm_config_yes=true node tests/test-normalizer-parity.mjs
+          mkdir -p build
+          node tests/test-normalizer-parity.mjs Native/EMANormalizerFFI/target/release/examples/parity build/normalizer-parity.json
       - name: ONNX Runtime (pinned, checksum verified)
         run: scripts/fetch-onnxruntime-linux.sh "$PWD/build/ort-linux"
       - name: Swift toolchain
