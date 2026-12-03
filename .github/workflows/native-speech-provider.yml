@@ -85,11 +85,19 @@ jobs:
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Cache native frameworks (shared key with pronunciation.yml)
+        id: native-cache
+        uses: actions/cache@v4
+        with:
+          path: Packages/EMANativeCore/Vendor
+          key: native-vendor-${{ runner.os }}-${{ hashFiles('scripts/fetch-onnxruntime.sh', 'scripts/build-normalizer-xcframework.sh', 'Native/EMANormalizerFFI/Cargo.lock', 'Native/EMANormalizerFFI/Cargo.toml', 'Native/EMANormalizerFFI/src/**', 'Native/EMANormalizerFFI/rust-toolchain.toml') }}
       - name: Native dependencies
         run: |
           scripts/prepare-assets.sh
-          scripts/fetch-onnxruntime.sh
-          scripts/build-normalizer-xcframework.sh
+          if [ '${{ steps.native-cache.outputs.cache-hit }}' != 'true' ]; then
+            scripts/fetch-onnxruntime.sh
+            scripts/build-normalizer-xcframework.sh
+          fi
       - name: Build app and extension for iOS Simulator
         run: |
           set -o pipefail
