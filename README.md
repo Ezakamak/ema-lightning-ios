@@ -9,6 +9,13 @@ Independent, Apache-2.0 licensed iOS foundation, open to contributions.
 
 **Doğrulama sınırı / Validation limit:** Fiziksel iPhone uçak modu testi henüz yapılmadı. Bu sürüm cihazda doğrulanmış bitmiş ürün olarak sunulmaz. / Physical iPhone airplane-mode testing remains pending; this is not a device-verified finished release. See [test evidence and gaps](docs/TESTING.md).
 
+## 1.3.0: sistem sesi / system voice
+
+Çevrimdışı Türkçe sistem sesi "EMA Lightning – Türkçe" (Seslendirilen İçerik, VoiceOver). Yerel ONNX motoru bir Audio Unit eklentisinde çalışır; Studio WASM motoru varsayılan kalır. Gerçek cihaz doğrulaması henüz yapılmadı (BLOCKED).
+An offline Turkish system voice for Spoken Content and VoiceOver, backed by a native ONNX engine in an Audio Unit extension. Studio keeps the WASM engine. Device validation is pending.
+
+[Sistem sesi (TR)](docs/SYSTEM-SPEECH.tr.md) · [System voice (EN)](docs/SYSTEM-SPEECH.en.md) · [Native engine](docs/NATIVE-ENGINE.md) · [Benchmarks](docs/NATIVE-ENGINE-BENCHMARKS.md) · [Cihaz test planı](docs/SYSTEM-SPEECH-DEVICE-TESTING.tr.md)
+
 ## Studio 0.3.0
 
 Oluştur · Geçmiş · Ayarlar; yerel kayıt arşivi, MP3 ve ilerleyen metinli MP4
