@@ -7,6 +7,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 crate=Native/EMANormalizerFFI
 out=Packages/EMANativeCore/Vendor
+# Use a rustup-managed toolchain (a Homebrew rust on the runner has no iOS targets).
+if ! command -v rustup >/dev/null 2>&1 && [[ ! -x "$HOME/.cargo/bin/rustup" ]]; then
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+fi
+export PATH="$HOME/.cargo/bin:$PATH"
+rustup toolchain install 1.99.0 --profile minimal \
+  -t aarch64-apple-ios -t aarch64-apple-ios-sim -t x86_64-apple-ios
+export RUSTUP_TOOLCHAIN=1.99.0
 export IPHONEOS_DEPLOYMENT_TARGET=17.0
 export CARGO_INCREMENTAL=0
 export SOURCE_DATE_EPOCH=1700000000
