@@ -61,6 +61,13 @@ jobs:
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]{0,3}(\.[0-9]{1,2})?(\.[0-9]{1,2})?$ ]]
           mkdir -p build
 
+      - name: Build native engine dependencies (pinned ONNX Runtime and normalizer)
+        run: |
+          set -euo pipefail
+          scripts/prepare-assets.sh
+          scripts/fetch-onnxruntime.sh
+          scripts/build-normalizer-xcframework.sh
+
       - name: Archive signed EMA Lightning
         run: |
           set -euo pipefail
