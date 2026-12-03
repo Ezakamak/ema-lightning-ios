@@ -69,6 +69,42 @@ export function applyPronunciations(text, rules = []) {
   return matcher(text);
 }
 
+// All-capital Turkish words (ANKARA, MERHABA) are read as words; real acronyms (TBMM, ABD) keep
+// letter-by-letter reading by the normalizer. Mirrored exactly by EMANativeCore UppercaseReading.
+const VOWELS = new Set('aeıioöuüâîû');
+const ONSETS = new Set(['bl','br','dr','fl','fr','gl','gr','kl','kr','pl','pr','sk','sl','sm','sn','sp','st','tr','şp','şt']);
+const CODAS = new Set(['ft','hç','ks','lç','lf','lk','lm','lp','ls','lt','nç','nd','nf','ng','nk','ns','nt','ps','rç','rd','rf','rg','rk','rm','rp','rs','rş','rt','sk','st','şk','şt','ym','yn','yt']);
+const SPELLED = new Set(['AB','ABD','AI','AK','API','BM','CEO','CFO','CTO','CPU','GPU','İTÜ','İÜ','OK','UI','UX','TV']);
+const WORDLIKE = new Set(['YÖK','MİT','TOKİ','ODTÜ']);
+const ROMAN = /^[IVXLCDM]+$/u;
+const TURKISH_LATIN = /^[A-ZÇĞİÖŞÜÂÎÛ]+$/u;
+function pronounceable(word) {
+  const chars = [...word];
+  const isVowel = chars.map(c => VOWELS.has(c));
+  if (!isVowel.includes(true)) return false;
+  const first = isVowel.indexOf(true), last = isVowel.lastIndexOf(true);
+  if (first > 2 || (first === 2 && !ONSETS.has(chars[0] + chars[1]))) return false;
+  const tail = chars.length - 1 - last;
+  if (tail > 2 || (tail === 2 && !CODAS.has(chars[last + 1] + chars[last + 2]))) return false;
+  let run = 0;
+  for (let i = first; i <= last; i++) { run = isVowel[i] ? 0 : run + 1; if (run > 3) return false; }
+  return true;
+}
+export function readUppercaseWords(text) {
+  const token = /(?<![\p{L}\p{N}_])\p{Lu}{2,}(?![\p{L}\p{N}_])/gu;
+  const all = text.match(/(?<![\p{L}\p{N}_])\p{L}{2,}(?![\p{L}\p{N}_])/gu) ?? [];
+  const caps = all.filter(w => w === w.toLocaleUpperCase('tr') && w !== w.toLocaleLowerCase('tr'));
+  const shouted = caps.length >= 2 && caps.length * 2 >= all.length;
+  return text.replace(token, (word, offset) => {
+    // A capitalised suffix after an apostrophe (ANKARA'DA) is an ordinary lowercase suffix.
+    if (offset >= 2 && /['’]/u.test(text[offset - 1]) && /\p{L}/u.test(text[offset - 2])) return word.toLocaleLowerCase('tr');
+    if (!TURKISH_LATIN.test(word) || ROMAN.test(word) || SPELLED.has(word)) return word;
+    const lower = word.toLocaleLowerCase('tr');
+    const asWord = WORDLIKE.has(word) || (pronounceable(lower) && ([...word].length >= 4 || shouted));
+    return asWord ? word[0] + lower.slice(1) : word;
+  });
+}
+
 export function prepareForSpeech(input, rules = []) {
   let text = input.normalize('NFC')
     .replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069\ue000-\uf8ff]/gu, ' ')
@@ -114,7 +150,7 @@ export function prepareForSpeech(input, rules = []) {
   text = text.replace(/\([^()\n]+\)/gu, match => /^\([\d\s.,+\-−*\/×÷%=^]+\)$/u.test(match) && /[+\-−*\/×÷=^]/u.test(match) ? protect(match) : match)
     .replace(/(?<![\p{L}\p{N}_])(?:\d+(?:[.,]\d+)?|[a-zA-Z])(?:[ \t]*[+*\/=^×÷−-][ \t]*(?:\d+(?:[.,]\d+)?|[a-zA-Z]))+(?![\p{L}\p{N}_])/gu, match => /\d/u.test(match) ? protect(match) : match);
 
-  text = applyPronunciations(text, rules);
+  text = readUppercaseWords(applyPronunciations(text, rules));
   text = text.replace(/["“„«]([^"\n”»]+)["”»]/gu, ' $1 ')
     .replace(/(^|[^\p{L}\p{N}])'([^'\n]+)'(?=$|[^\p{L}\p{N}])/gu, '$1$2')
     .replace(/(?<!\d)["“”„«»]/gu, ' ')
