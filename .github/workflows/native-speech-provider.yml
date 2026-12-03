@@ -1,0 +1,132 @@
+name: Native engine and system speech provider
+on:
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: native-speech-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  EMA_VERSION: 1.3.0
+jobs:
+  repository:
+    name: Repository validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - run: python3 scripts/check-repository.py
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Existing Studio engine regression (JS pipeline, text preparation, scale)
+        run: node --test tests/test-text-preparation.mjs tests/test-pronunciation-scale.mjs
+
+  native-linux:
+    name: Native core on Linux (real ONNX models)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Rust toolchain (pinned by rust-toolchain.toml)
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Native normalizer tests and WASM parity corpus
+        run: |
+          cd Native/EMANormalizerFFI
+          cargo test --release --locked
+          cargo build --release --lib --locked
+          cargo build --release --locked --example parity
+          cd ../..
+          npm_config_yes=true node tests/test-normalizer-parity.mjs
+      - name: ONNX Runtime (pinned, checksum verified)
+        run: scripts/fetch-onnxruntime-linux.sh "$PWD/build/ort-linux"
+      - name: Swift toolchain
+        uses: SwiftyLab/setup-swift@latest
+        with: { swift-version: '6.1' }
+      - name: Swift tests (parity vs recorded Studio reference, stream, SSML, snapshot)
+        env:
+          EMA_REPO_ROOT: ${{ github.workspace }}
+          LD_LIBRARY_PATH: ${{ github.workspace }}/build/ort-linux
+        run: |
+          cd Packages/EMANativeCore
+          swift test \
+            -Xlinker -L"$GITHUB_WORKSPACE/build/ort-linux" -Xlinker -lonnxruntime \
+            -Xlinker -L"$GITHUB_WORKSPACE/Native/EMANormalizerFFI/target/release" -Xlinker -lema_normalizer_ffi \
+            -Xlinker -lpthread -Xlinker -ldl 2>&1 | tee ../../build/swift-test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-linux-logs
+          path: build/*.log
+
+  ios:
+    name: iOS build, extension embedding, simulator tests
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - name: Select Xcode 26
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.5.app/Contents/Developer
+          xcodebuild -version
+      - name: Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Native dependencies
+        run: |
+          scripts/prepare-assets.sh
+          scripts/fetch-onnxruntime.sh
+          scripts/build-normalizer-xcframework.sh
+      - name: Swift package tests on macOS (real ONNX, real normalizer)
+        env:
+          EMA_REPO_ROOT: ${{ github.workspace }}
+        run: |
+          mkdir -p build
+          cd Packages/EMANativeCore
+          swift test 2>&1 | tee ../../build/swift-package-macos.log
+      - name: Build app and extension for iOS Simulator
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild -project EMALightning.xcodeproj -scheme EMALightning \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build/xcodebuild-sim.log
+          test -d build/dd/Build/Products/Debug-iphonesimulator/EMALightning.app/PlugIns/EMASpeechProvider.appex
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-logs
+          path: build/*.log
+
+  ipa:
+    name: Unsigned device IPA with embedded extension
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - run: sudo xcode-select -s /Applications/Xcode_26.5.app/Contents/Developer
+      - name: Rust toolchain
+        run: |
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - name: Build, package and verify
+        run: scripts/build-unsigned-ipa.sh "$EMA_VERSION" 2>&1 | tee build-ipa.log
+      - name: Report sizes
+        run: ls -l build/*.ipa | tee build/ipa-size.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unsigned-ipa-1.3.0
+          path: |
+            build/*.ipa
+            build/SHA256SUMS
+            build/ipa-size.txt
+            build-ipa.log

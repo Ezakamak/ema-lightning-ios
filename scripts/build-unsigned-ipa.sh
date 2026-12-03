@@ -1,12 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version="${1:-0.3.0}"
+version="${1:-1.3.0}"
 if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Expected a version such as 0.3.0" >&2
+  echo "Expected a version such as 1.3.0" >&2
   exit 1
 fi
 scripts/prepare-assets.sh
+scripts/fetch-onnxruntime.sh
+scripts/build-normalizer-xcframework.sh
 mkdir -p build
 xcodebuild -version
 xcodebuild -project EMALightning.xcodeproj -scheme EMALightning \
@@ -29,4 +31,4 @@ rm -f "$output"
 (cd "$stage" && /usr/bin/zip -qry "$output" Payload)
 (cd build && shasum -a 256 "EMALightning-${version}-unsigned.ipa" > SHA256SUMS)
 unzip -t "$output"
-python3 scripts/verify-ipa.py "$output"
+python3 scripts/verify-ipa.py "$output" "$version"
