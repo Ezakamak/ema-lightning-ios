@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.3.0
+
+### Added
+* Native offline EMA engine (ONNX Runtime 1.30.0 C API, CPU execution provider only; Rust `normalizer-tr` port with a C ABI at the same revision as the WASM normalizer).
+* Apple Speech Synthesis Provider extension: voice "EMA Lightning – Türkçe" (`tr-TR`, `net.ekatech.ema-lightning-ios.voice.tr-TR.ema`), offline, usable when the app is not running.
+* Streaming PCM ring buffer with generation-based cancellation, render-thread safe; SSML subset, symbol/punctuation readings, markers, long-text sectioning.
+* App Group pronunciation dictionary snapshot (atomic, checksum-validated, bundled fallback).
+* Settings > "Sistem Sesi ve Erişilebilirlik": availability status from public APIs, VoiceOver / Spoken Content guides, listening test.
+* Uppercase word reading (ANKARA is read as a word; TBMM, ABD stay spelled) in both engines.
+* `native-speech-provider.yml` CI: repository checks, native Linux tests with real models, iOS build with embedded extension, unsigned IPA verification.
+
+### Changed
+* Version 1.3.0 for the app and extension. WASM Studio engine stays the default in the app.
+* The extension copies the three models into its own bundle (about 35 MB duplicated in the IPA).
+
+### Not verified
+* Physical-device, VoiceOver and Spoken Content behavior, extension memory limits and on-device latency (see `docs/SYSTEM-SPEECH-DEVICE-TESTING.tr.md`).
+
+
 ## Unreleased — reading fixes
 
 - 158 editable pronunciation suggestions and persistent personal overrides in Settings.
