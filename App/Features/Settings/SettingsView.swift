@@ -39,6 +39,11 @@ struct SettingsView: View {
                     } label: { Label("Telaffuz sözlüğü", systemImage: "text.book.closed") }
                 }
                 Section {
+                    NavigationLink {
+                        SystemVoiceSettingsView(pronunciations: model.pronunciations)
+                    } label: { Label("Sistem Sesi ve Erişilebilirlik", systemImage: "accessibility") }
+                } footer: { Text("EMA Lightning’i VoiceOver ve Ekranı Seslendir için sistem sesi olarak kullanın.") }
+                Section {
                     Toggle("Geliştirici Modu", isOn: $settings.developerMode).accessibilityIdentifier("developerModeToggle")
                     if settings.developerMode {
                         NavigationLink("EMA Motor Durumu") {
