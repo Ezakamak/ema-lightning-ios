@@ -50,43 +50,44 @@ int32_t ema_ort_decode(ema_ort_runtime *runtime, ema_ort_run *run, const float *
 void ema_ort_tensor_release(ema_ort_tensor *tensor);
 
 // ---------------- Render-safe PCM stream ----------------
-/// Single producer (inference worker) / single consumer (render thread) float ring buffer.
-/// Positions are monotonically increasing sample counters; generations isolate requests so that
-/// late output of a cancelled request can never be heard in a newer one.
+/// A small pool of per-request single-producer/single-consumer float rings. Each request owns a
+/// slot, so late output of a cancelled request can only ever land in a slot the renderer no
+/// longer reads. The render function never blocks, locks or allocates.
 typedef struct ema_stream ema_stream;
 
 typedef struct {
     uint64_t rendered_samples;
-    uint64_t underrun_frames;      // silent frames emitted after audio started and before the end
-    uint64_t dropped_samples;      // samples discarded by cancellation
+    uint64_t underrun_frames;      // silent frames after audio started and before the request ended
+    uint64_t dropped_samples;      // samples discarded by cancellation or replacement
     uint64_t completed_requests;
+    uint64_t cancelled_requests;
 } ema_stream_stats;
 
-ema_stream *ema_stream_create(size_t capacity_samples);
+ema_stream *ema_stream_create(size_t slot_capacity_samples, uint32_t slot_count);
 void ema_stream_destroy(ema_stream *stream);
 size_t ema_stream_capacity(const ema_stream *stream);
 
-/// Control thread: a new request becomes current; earlier audio is silenced immediately.
-uint64_t ema_stream_begin(ema_stream *stream);
-/// Control thread: silences and drops the current request (cancelSpeechRequest).
+/// Control thread. Starts a new request (replacing any current one at once). Returns a non-zero
+/// generation and the slot to write to, or 0 when every slot is still held by a producer that has
+/// not yet noticed it was replaced (retry shortly; not an error).
+uint64_t ema_stream_begin(ema_stream *stream, uint32_t *slot);
+/// Control thread. Silences the current request immediately.
 void ema_stream_cancel(ema_stream *stream);
-/// Producer: true while `generation` is still the current request.
 int32_t ema_stream_is_current(const ema_stream *stream, uint64_t generation);
-/// Producer: marks the start of this generation's audio (drops anything older). Call once,
-/// after the previous producer has stopped writing.
-void ema_stream_open(ema_stream *stream, uint64_t generation);
-/// Producer: free space in samples.
-size_t ema_stream_space(const ema_stream *stream);
-/// Producer: copies up to n samples, returns the number written (0 if generation is stale).
-size_t ema_stream_write(ema_stream *stream, uint64_t generation, const float *samples, size_t n);
-/// Producer: total samples written for the open generation.
-uint64_t ema_stream_written(const ema_stream *stream);
-/// Producer: no more audio for this generation.
-void ema_stream_finish(ema_stream *stream, uint64_t generation);
+/// Producer. Samples that fit without waiting.
+size_t ema_stream_space(const ema_stream *stream, uint32_t slot);
+/// Producer. Copies up to n samples; returns how many were written (0 when stale or full).
+size_t ema_stream_write(ema_stream *stream, uint32_t slot, uint64_t generation, const float *samples, size_t n);
+/// Producer. No more audio will be written for this request.
+void ema_stream_finish(ema_stream *stream, uint32_t slot, uint64_t generation);
+/// Producer. Must be called exactly once when the producer stops, whatever the reason.
+void ema_stream_release(ema_stream *stream, uint32_t slot);
+/// Producer or control thread. Samples written so far / still waiting to be rendered.
+uint64_t ema_stream_written(const ema_stream *stream, uint32_t slot);
+uint64_t ema_stream_pending(const ema_stream *stream, uint32_t slot);
 
-/// Render thread. Never blocks or allocates. Fills `out` (zero padded) and sets *complete to 1 when
-/// the current request has been fully rendered, was cancelled, or no request is active.
-/// Returns the number of real (non-padding) samples written.
+/// Render thread. Fills `out` (zero padded). Sets *complete to 1 when the current request has been
+/// rendered to its end, was cancelled, or none is active. Returns real (non-padding) samples.
 uint32_t ema_stream_render(ema_stream *stream, float *out, uint32_t frames, int32_t *complete);
 void ema_stream_stats_get(const ema_stream *stream, ema_stream_stats *stats);
 
