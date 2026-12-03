@@ -70,6 +70,10 @@ jobs:
           xcodebuild -version
       - name: SpeechCore tests
         run: swift test --package-path Packages/SpeechCore
+      - name: Native engine dependencies (the app now embeds the speech provider extension)
+        run: |
+          scripts/fetch-onnxruntime.sh
+          scripts/build-normalizer-xcframework.sh
       - name: Focused sync and offline EMA tests
         env:
           EMA_SIMULATOR_RUNTIME: ${{ inputs.simulator_runtime || 'iOS-26-2' }}
