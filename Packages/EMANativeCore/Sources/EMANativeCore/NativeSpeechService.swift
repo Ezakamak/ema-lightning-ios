@@ -221,7 +221,7 @@ public final class NativeSpeechService: @unchecked Sendable {
                             for s in info.startsSeconds { wordStarts.append(sectionStart + Int((pieceOffset + s) * outputRate)) }
                             pieceOffset += info.seconds
                         }, emit: { write($0) })
-                        if item.sourceRange != nil && !request.isSSML {
+                        if item.sourceRange != nil {
                             for (range, start) in Self.alignWords(section: section, base: base, starts: wordStarts) { markers(SpeechMarker(kind: .word, sampleOffset: start, range: range)) }
                         }
                         combined.samples += stats.samples; combined.textMs += stats.textMs; combined.soundMs += stats.soundMs

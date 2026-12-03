@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
 import Foundation
-import EMATextPipeline
 
 /// The validated, effective pronunciation dictionary the app publishes for the speech extension.
 /// The extension only reads this local file; it never talks to the sync service. Writes are atomic

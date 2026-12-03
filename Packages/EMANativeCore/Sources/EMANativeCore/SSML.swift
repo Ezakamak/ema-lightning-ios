@@ -77,6 +77,13 @@ public enum SSMLParser {
             if case .text(let b) = item.kind, let last = out.last, case .text(let a) = last.kind,
                last.rate == item.rate, last.volume == item.volume {
                 out[out.count - 1].kind = .text(a + b)
+                let neutral = { (t: String) in t.allSatisfy(\.isWhitespace) }
+                switch (last.sourceRange, item.sourceRange) {
+                case let (x?, y?): out[out.count - 1].sourceRange = min(x.lowerBound, y.lowerBound)..<max(x.upperBound, y.upperBound)
+                case (let x?, nil) where neutral(b): out[out.count - 1].sourceRange = x
+                case (nil, let y?) where neutral(a): out[out.count - 1].sourceRange = y
+                default: out[out.count - 1].sourceRange = nil
+                }
             } else { out.append(item) }
         }
         return out.filter { if case .text(let t) = $0.kind { return !t.allSatisfy(\.isWhitespace) }; return true }
@@ -111,7 +118,8 @@ public enum SSMLParser {
 
     private final class Handler: NSObject, XMLParserDelegate {
         struct Frame { var name: String; var rate: Double; var volume: Double; var sayAs: String?; var alias: String? }
-        static let spacing: Set<String> = ["say-as", "sub", "phoneme", "p", "s", "voice", "lang", "emphasis"]
+        static let spacing: Set<String> = ["say-as", "sub", "phoneme", "p", "s"]
+        var plainOffset = 0
         var stack: [Frame] = []
         var items: [SpeechItem] = []
         var degradations = Set<String>()
@@ -153,14 +161,18 @@ public enum SSMLParser {
             if f.alias != nil || ["audio", "lexicon", "metadata", "meta"].contains(name) { skipText = max(0, skipText - 1) }
         }
         func parser(_ parser: XMLParser, foundCharacters string: String) {
+            let rawStart = plainOffset
+            plainOffset += string.utf16.count
             guard skipText == 0, let f = stack.last else { return }
             var text = string
+            var range: Range<Int>? = rawStart..<plainOffset
             switch f.sayAs ?? "" {
-            case "characters", "spell-out", "spellout": text = SpokenSymbols.spell(string)
-            case "digits": text = SpokenSymbols.digitsByDigit(string)
+            case "characters", "spell-out", "spellout": text = SpokenSymbols.spell(string); range = nil
+            case "digits": text = SpokenSymbols.digitsByDigit(string); range = nil
             default: break
             }
-            items.append(SpeechItem(kind: .text(text), rate: f.rate, volume: f.volume, sourceRange: nil))
+            if f.name == "phoneme" { range = nil }
+            items.append(SpeechItem(kind: .text(text), rate: f.rate, volume: f.volume, sourceRange: range))
         }
         func parser(_ parser: XMLParser, parseErrorOccurred parseError: Error) { aborted = true }
         func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) { if let s = String(data: CDATABlock, encoding: .utf8) { self.parser(parser, foundCharacters: s) } }
