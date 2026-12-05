@@ -2,6 +2,7 @@
 import XCTest
 import WebKit
 import AVFoundation
+import AudioToolbox
 import SpeechCore
 @testable import EMALightning
 
@@ -172,4 +173,53 @@ final class EMAIntegrationTests: XCTestCase {
         }
     }
 
+}
+
+
+/// Simulator check of the system speech provider. If iOS has not registered the extension's Audio Unit in this
+/// simulator the test is SKIPPED (reported as not validated), never passed.
+final class SpeechProviderTests: XCTestCase {
+    private func fourCC(_ s: String) -> OSType { s.utf8.reduce(0) { ($0 << 8) | OSType($1) } }
+
+    func testProviderAudioUnitIsDiscoverableAndRendersRealAudio() async throws {
+        var description = AudioComponentDescription(componentType: fourCC("ausp"), componentSubType: fourCC("emal"),
+                                                    componentManufacturer: fourCC("EkTc"), componentFlags: 0, componentFlagsMask: 0)
+        guard AudioComponentFindNext(nil, &description) != nil else {
+            throw XCTSkip("EMA speech provider Audio Unit is not registered in this simulator; provider not validated here")
+        }
+        let unit: AUAudioUnit = try await withCheckedThrowingContinuation { continuation in
+            AUAudioUnit.instantiate(with: description, options: []) { unit, error in
+                if let unit { continuation.resume(returning: unit) } else { continuation.resume(throwing: error ?? NSError(domain: "EMA", code: 1)) }
+            }
+        }
+        guard let provider = unit as? AVSpeechSynthesisProviderAudioUnit else {
+            throw XCTSkip("Audio Unit instantiated but is not exposed as AVSpeechSynthesisProviderAudioUnit in this host; render not validated")
+        }
+        let voice = try XCTUnwrap(provider.speechVoices.first { $0.identifier == "net.ekatech.ema-lightning-ios.voice.tr-TR.ema" })
+        XCTAssertEqual(voice.primaryLanguages, ["tr-TR"])
+        try unit.allocateRenderResources()
+        defer { unit.deallocateRenderResources() }
+        let format = unit.outputBusses[0].format
+        provider.synthesizeSpeechRequest(AVSpeechSynthesisProviderRequest(ssmlRepresentation: "<speak>Merhaba dünya.</speak>", voice: voice))
+        let render = unit.renderBlock
+        let capacity: AVAudioFrameCount = 2048
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity))
+        var sampleTime = 0.0, energy = 0.0, frames = 0
+        let deadline = Date().addingTimeInterval(30)
+        var finished = false
+        while Date() < deadline && !finished {
+            buffer.frameLength = capacity
+            var flags = AudioUnitRenderActionFlags()
+            var timestamp = AudioTimeStamp(); timestamp.mSampleTime = sampleTime; timestamp.mFlags = .sampleTimeValid
+            let status = render(&flags, &timestamp, capacity, 0, buffer.mutableAudioBufferList, nil)
+            XCTAssertEqual(status, noErr)
+            let n = Int(buffer.frameLength)
+            if let data = buffer.floatChannelData?[0] { for i in 0..<n { energy += Double(data[i] * data[i]) } }
+            frames += n; sampleTime += Double(capacity)
+            finished = flags.contains(.offlineUnitRenderAction_Complete)
+            if n == 0 { try await Task.sleep(nanoseconds: 2_000_000) }
+        }
+        XCTAssertGreaterThan(energy, 0, "provider rendered only silence")
+        XCTAssertGreaterThan(frames, Int(format.sampleRate * 0.3))
+    }
 }

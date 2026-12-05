@@ -50,6 +50,8 @@ xcrun simctl bootstatus "$simulator" -b
 xcrun simctl ui "$simulator" appearance light
 xcrun simctl status_bar "$simulator" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --batteryState charged --batteryLevel 100
 scripts/prepare-assets.sh
+scripts/fetch-onnxruntime.sh
+scripts/build-normalizer-xcframework.sh
 # Simulator-only override for the existing WebKit workaround (see test-ios-integration.sh).
 export TEST_RUNNER_EMA_IPAD_SCREENSHOTS=1
 xcodebuild test -project EMALightning.xcodeproj -scheme EMALightning \
