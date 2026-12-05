@@ -52,6 +52,8 @@ public final class NativeSpeechService: @unchecked Sendable {
         public var outputSampleRate: Double = 48_000
         public var slotSeconds: Double = 2
         public var maximumSectionCharacters = 600
+        /// A request is abandoned when the host stops pulling audio for this long (the ring is full and nothing drains).
+        public var consumerStallTimeout: TimeInterval = 10
         public var synthesizer = EMASynthesizer.Configuration()
         public init(modelDirectory: URL) { self.modelDirectory = modelDirectory }
     }
@@ -184,10 +186,15 @@ public final class NativeSpeechService: @unchecked Sendable {
             resampler.process(pcm, into: &scratch)
             if gain != 1 { for i in scratch.indices { scratch[i] *= gain } }
             var offset = 0
+            var lastProgress = Date()
             while offset < scratch.count {
                 if cancellation.isCancelled || ema_stream_is_current(stream, generation) == 0 { return false }
                 let n = scratch[offset...].withUnsafeBufferPointer { ema_stream_write(stream, slot, generation, $0.baseAddress, $0.count) }
-                if n == 0 { usleep(1500); continue }
+                if n == 0 {
+                    if Date().timeIntervalSince(lastProgress) > config.consumerStallTimeout { fail("consumer-stalled"); return false }
+                    usleep(1500); continue
+                }
+                lastProgress = Date()
                 offset += n
             }
             outputSamples += scratch.count

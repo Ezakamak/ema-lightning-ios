@@ -59,14 +59,17 @@ final class ServiceTests: XCTestCase {
     /// deinit ran on the worker queue and waited for that same queue (libdispatch trap, seen in CI).
     func testServiceReleasedWhileRequestIsInFlightDoesNotDeadlock() throws {
         for _ in 0..<5 {
-            var service: NativeSpeechService? = try makeService()
+            var c = NativeSpeechService.Configuration(modelDirectory: Self.models)
+            c.bundledDictionaryURL = Self.root.appendingPathComponent("App/Resources/EMA/pronunciations.json")
+            c.consumerStallTimeout = 1          // nobody renders here: the request must be abandoned, not hang forever
+            var service: NativeSpeechService? = try NativeSpeechService(configuration: c)
             service!.speak(NativeSpeechRequest(text: String(repeating: "Bu bir deneme cümlesidir. ", count: 6)))
             usleep(30_000)
             weak var weakService = service
             service = nil                      // the in-flight worker block now holds the last reference
             let start = Date()
             while weakService != nil && Date().timeIntervalSince(start) < 60 { usleep(10_000) }
-            XCTAssertNil(weakService, "service was not released after its in-flight request finished")
+            XCTAssertNil(weakService, "service was not released: its in-flight request never ended")
         }
     }
 
