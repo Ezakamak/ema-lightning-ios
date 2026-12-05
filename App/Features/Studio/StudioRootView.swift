@@ -54,13 +54,12 @@ struct StudioRootView: View {
                 } else {
                     Image(systemName: symbol).font(.title3.weight(tab == index ? .semibold : .regular)).frame(minHeight: 24)
                 }
-                Text(title).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).font(.caption2.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }.frame(maxWidth: .infinity).frame(minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundStyle(tab == index ? StudioStyle.accent : Color.secondary)
             .accessibilityIdentifier("tab-\(index)").accessibilityAddTraits(tab == index ? [.isSelected] : [])
             .accessibilityLabel(title)
-            // Tab bars cap their size like the system tab bar and offer the Large Content Viewer instead.
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            // Text scales with Dynamic Type without a cap; Large Content Viewer is offered as well.
             .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
     }
 }
