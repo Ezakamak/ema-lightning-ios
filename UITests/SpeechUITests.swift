@@ -105,15 +105,21 @@ final class IPadAppStoreScreenshotTests: XCTestCase {
 final class AccessibilityUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
-    /// Audits what is on screen, then scrolls and audits again until the bottom, so every element is audited while
-    /// fully visible. A Dynamic Type finding for an element cut off by the screen edge is not a font finding (the audit
-    /// cannot measure the hidden part); that element is audited after the next scroll. Everything else fails the test.
+    /// Audits what is on screen, then scrolls and audits again, so every element is audited while fully visible.
+    /// A Dynamic Type finding for an element partly hidden under the navigation bar or the tab bar is not a font
+    /// finding (the audit cannot measure the hidden part); CI showed it moving to whichever row sat at the edge.
+    /// That element is audited fully visible in another pass. Every other finding fails the test.
     private func auditWholeScreen(_ app: XCUIApplication) throws {
-        let screen = app.windows.firstMatch.frame
         for pass in 0..<4 {
+            // Visible content area: below the navigation bar and above the app's own tab bar.
+            let window = app.windows.firstMatch.frame
+            let top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : window.minY
+            let tabBar = app.buttons["tab-0"]
+            let bottom = tabBar.exists ? tabBar.frame.minY : window.maxY
+            let visible = CGRect(x: window.minX, y: top, width: window.width, height: max(0, bottom - top))
             try app.performAccessibilityAudit(for: [.sufficientElementDescription, .dynamicType]) { issue in
                 guard issue.auditType == .dynamicType, let frame = issue.element?.frame else { return false }
-                return !screen.contains(frame)
+                return !visible.contains(frame)
             }
             if pass < 3 { app.swipeUp() }
         }
