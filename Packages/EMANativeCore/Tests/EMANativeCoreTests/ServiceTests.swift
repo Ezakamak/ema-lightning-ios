@@ -55,6 +55,21 @@ final class ServiceTests: XCTestCase {
         XCTAssertLessThan(latencies.sorted()[2], 2000)   // generous functional bound; real targets are measured by the benchmark
     }
 
+    /// Regression: the last reference dropped while a request is in flight must not crash or deadlock. Before the fix,
+    /// deinit ran on the worker queue and waited for that same queue (libdispatch trap, seen in CI).
+    func testServiceReleasedWhileRequestIsInFlightDoesNotDeadlock() throws {
+        for _ in 0..<5 {
+            var service: NativeSpeechService? = try makeService()
+            service!.speak(NativeSpeechRequest(text: String(repeating: "Bu bir deneme cümlesidir. ", count: 6)))
+            usleep(30_000)
+            weak var weakService = service
+            service = nil                      // the in-flight worker block now holds the last reference
+            let start = Date()
+            while weakService != nil && Date().timeIntervalSince(start) < 60 { usleep(10_000) }
+            XCTAssertNil(weakService, "service was not released after its in-flight request finished")
+        }
+    }
+
     func testRapidReplacementNeverMixesOldAudio() throws {
         let s = try makeService()
         s.speak(NativeSpeechRequest(text: "Bu çok uzun bir cümle ve yeni istek geldiğinde kesilmeli, hiçbir parçası duyulmamalı."))

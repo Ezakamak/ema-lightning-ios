@@ -54,7 +54,6 @@ struct SystemVoiceSettingsView: View {
     @StateObject private var probe = SystemVoiceProbe()
     @ObservedObject var pronunciations: PronunciationStore
     @Environment(\.openURL) private var openURL
-    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Form {
@@ -139,17 +138,13 @@ struct SystemVoiceSettingsView: View {
         }
     }
 
+    /// Same structure as the guide rows, which pass the Dynamic Type audit: a vertical stack of wrapping text.
     private func statusRow(title: String, symbol: String, value: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            // At accessibility text sizes the decorative icon gives its width to the text.
-            if !typeSize.isAccessibilitySize {
-                Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                Text(value).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
+        VStack(alignment: .leading, spacing: 4) {
+            Label(title, systemImage: symbol).font(.headline).fixedSize(horizontal: false, vertical: true)
+            Text(value).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
+        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
     }
 
