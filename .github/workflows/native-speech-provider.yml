@@ -126,6 +126,48 @@ jobs:
           name: ios-logs
           path: build/*.log
 
+  simulator-tests:
+    name: Simulator speech provider and accessibility tests
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - run: sudo xcode-select -s /Applications/Xcode_26.5.app/Contents/Developer
+      - name: Cache native frameworks (shared key)
+        id: native-cache
+        uses: actions/cache@v4
+        with:
+          path: Packages/EMANativeCore/Vendor
+          key: native-vendor-${{ runner.os }}-${{ hashFiles('scripts/fetch-onnxruntime.sh', 'scripts/build-normalizer-xcframework.sh', 'Native/EMANormalizerFFI/Cargo.lock', 'Native/EMANormalizerFFI/Cargo.toml', 'Native/EMANormalizerFFI/src/**', 'Native/EMANormalizerFFI/rust-toolchain.toml') }}
+      - name: Native dependencies
+        run: |
+          scripts/prepare-assets.sh
+          if [ '${{ steps.native-cache.outputs.cache-hit }}' != 'true' ]; then
+            scripts/fetch-onnxruntime.sh
+            scripts/build-normalizer-xcframework.sh
+          fi
+      - name: Provider Audio Unit and accessibility audit tests
+        env:
+          EMA_SIMULATOR_RUNTIME: iOS-26-2
+        run: |
+          mkdir -p build
+          python3 scripts/boot-sync-simulator.py 2>&1 | tee build/simulator-boot.log
+          device=$(cat build/simulator-id)
+          xcodebuild test -project EMALightning.xcodeproj -scheme EMALightning -destination "platform=iOS Simulator,id=$device" \
+            -only-testing:EMAIntegrationTests/SpeechProviderTests -only-testing:SpeechUITests/AccessibilityUITests \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO -resultBundlePath build/NativeSimulator.xcresult 2>&1 | tee build/simulator-tests.log
+          grep -E "Test Case .*(passed|failed|skipped)" build/simulator-tests.log || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-tests-${{ github.run_attempt }}
+          path: |
+            build/NativeSimulator.xcresult
+            build/simulator-tests.log
+            build/simulator-boot.log
+
   ipa:
     name: Unsigned device IPA with embedded extension
     runs-on: macos-26
