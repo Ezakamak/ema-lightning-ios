@@ -71,9 +71,11 @@ struct SystemVoiceSettingsView: View {
                           value: "Ses modeli uygulamanın içindedir; ağ erişimi kullanılmaz.")
                 statusRow(title: "Kişisel sözlük", symbol: "text.book.closed", value: snapshotText)
                 Button("Durumu yenile") { probe.refresh(); pronunciations.publishSnapshot() }
-            } header: { Text("Durum") } footer: {
+                // A row instead of a section footer: the accessibility audit reported the footer as only partly
+                // scaling with Dynamic Type. A row wraps fully at every text size.
                 Text("Sağlayıcı kaydı, iOS’un EMA sesini ses listesinde görüp görmediğini gösterir. Uygulama yüklendikten sonra listede görünmesi bir süre alabilir.")
-            }
+                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } header: { Text("Durum") }
 
             Section {
                 Button {
@@ -141,7 +143,7 @@ struct SystemVoiceSettingsView: View {
             Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.subheadline.weight(.semibold))
-                Text(value).font(.footnote).foregroundStyle(.secondary)
+                Text(value).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .combine)
