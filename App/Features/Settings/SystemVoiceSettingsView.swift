@@ -63,13 +63,10 @@ struct SystemVoiceSettingsView: View {
             } header: { Text("EMA Lightning sistem sesi") }
 
             Section {
-                statusRow(title: "Sağlayıcı kaydı", symbol: probe.availability == .registered ? "checkmark.circle.fill" : "exclamationmark.triangle.fill",
-                          value: availabilityText)
-                statusRow(title: "Seçili ses", symbol: "questionmark.circle",
-                          value: "iOS bu bilgiyi uygulamalarla paylaşmaz. Seçimi aşağıdaki adımlarla kendiniz yaparsınız.")
-                statusRow(title: "Çevrimdışı çalışma", symbol: "airplane",
-                          value: "Ses modeli uygulamanın içindedir; ağ erişimi kullanılmaz.")
-                statusRow(title: "Kişisel sözlük", symbol: "text.book.closed", value: snapshotText)
+                statusRow(title: "Sağlayıcı kaydı", value: availabilityText)
+                statusRow(title: "Seçili ses", value: "iOS bu bilgiyi uygulamalarla paylaşmaz. Seçimi aşağıdaki adımlarla kendiniz yaparsınız.")
+                statusRow(title: "Çevrimdışı çalışma", value: "Ses modeli uygulamanın içindedir; ağ erişimi kullanılmaz.")
+                statusRow(title: "Kişisel sözlük", value: snapshotText)
                 Button("Durumu yenile") { probe.refresh(); pronunciations.publishSnapshot() }
                 // A row instead of a section footer: the accessibility audit reported the footer as only partly
                 // scaling with Dynamic Type. A row wraps fully at every text size.
@@ -81,9 +78,8 @@ struct SystemVoiceSettingsView: View {
                 Button {
                     probe.previewState == .speaking ? probe.stopPreview() : probe.preview()
                 } label: {
-                    Text("\(Image(systemName: probe.previewState == .speaking ? "stop.circle" : "play.circle")) \(probe.previewState == .speaking ? "Dinlemeyi durdur" : "EMA sistem sesini dinle")")
+                    Text(probe.previewState == .speaking ? "Dinlemeyi durdur" : "EMA sistem sesini dinle")
                 }
-                .accessibilityLabel(probe.previewState == .speaking ? "Dinlemeyi durdur" : "EMA sistem sesini dinle")
                 .accessibilityHint("Örnek bir cümleyi iOS sistemi üzerinden EMA sesiyle okur.")
                 if probe.previewState == .voiceUnavailable {
                     Text("EMA sesi iOS tarafından henüz bulunamadı. Uygulamayı bir kez açıp kapatın; olmazsa cihazı yeniden başlatın.").font(.footnote).fixedSize(horizontal: false, vertical: true)
@@ -140,11 +136,11 @@ struct SystemVoiceSettingsView: View {
     }
 
     /// Same structure as the guide rows, which pass the Dynamic Type audit: a vertical stack of wrapping text.
-    private func statusRow(title: String, symbol: String, value: String) -> some View {
+    private func statusRow(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            // Symbol inline in the Text so it scales exactly with the font. A Form row Label scales its icon only within
-            // a limited range, which the audit reported ("User will not be able to change the font size of this node").
-            Text("\(Image(systemName: symbol)) \(title)").font(.headline).fixedSize(horizontal: false, vertical: true)
+            // Text only: every variant with a decorative SF Symbol (Label, fixed-width Image, inline Image) was reported by
+            // the accessibility audit as not fully scaling with Dynamic Type; the symbols carried no information.
+            Text(title).font(.headline).fixedSize(horizontal: false, vertical: true)
             Text(value).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 2)
