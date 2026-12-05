@@ -6,6 +6,21 @@ import Foundation
 /// Measures the native engine and writes JSON. Runs only when EMA_BENCH_OUT is set (CI benchmark step); otherwise skipped,
 /// never reported as passed. Numbers from Linux CI or the simulator are NOT device numbers.
 final class BenchmarkTests: XCTestCase {
+    private func makeService() throws -> NativeSpeechService {
+        var c = NativeSpeechService.Configuration(modelDirectory: ServiceTests.models)
+        c.bundledDictionaryURL = ServiceTests.root.appendingPathComponent("App/Resources/EMA/pronunciations.json")
+        return try NativeSpeechService(configuration: c)
+    }
+    private func drain(_ service: NativeSpeechService, timeout: TimeInterval = 120) -> (samples: [Float], completed: Bool, firstAudioMs: Double) {
+        var out: [Float] = [], buffer = [Float](repeating: 0, count: 512)
+        let start = Date(); var first = -1.0, complete = false
+        while !complete && Date().timeIntervalSince(start) < timeout {
+            let n = buffer.withUnsafeMutableBufferPointer { service.render(into: $0.baseAddress!, frames: 512, complete: &complete) }
+            if n > 0 { if first < 0 { first = Date().timeIntervalSince(start) * 1000 }; out.append(contentsOf: buffer[0..<Int(n)]) }
+            if n == 0 && !complete { usleep(500) }
+        }
+        return (out, complete, first)
+    }
     private func percentile(_ values: [Double], _ p: Double) -> Double {
         let s = values.sorted(); guard !s.isEmpty else { return 0 }
         return s[min(s.count - 1, Int((p * Double(s.count - 1)).rounded()))]
@@ -23,12 +38,11 @@ final class BenchmarkTests: XCTestCase {
 
     func testBenchmark() throws {
         guard let out = ProcessInfo.processInfo.environment["EMA_BENCH_OUT"] else { throw XCTSkip("EMA_BENCH_OUT not set; benchmark not run") }
-        let helper = ServiceTests()
         let rssBefore = rssMB()
         let coldStart = Date()
-        let s = try helper.makeService()
+        let s = try makeService()
         s.speak(NativeSpeechRequest(text: "Merhaba"))
-        let cold = helper.drain(s)
+        let cold = drain(s)
         let coldMs = Date().timeIntervalSince(coldStart) * 1000
         let rssAfterCold = rssMB()
 
@@ -40,7 +54,7 @@ final class BenchmarkTests: XCTestCase {
         for (name, text) in texts {
             var first: [Double] = [], rtf: [Double] = []
             for _ in 0..<(name == "paragraph" ? 5 : 15) {
-                let t0 = Date(); s.speak(NativeSpeechRequest(text: text)); let r = helper.drain(s)
+                let t0 = Date(); s.speak(NativeSpeechRequest(text: text)); let r = drain(s)
                 let wall = Date().timeIntervalSince(t0)
                 XCTAssertTrue(r.completed)
                 first.append(r.firstAudioMs)
