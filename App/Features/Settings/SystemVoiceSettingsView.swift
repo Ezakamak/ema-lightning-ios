@@ -145,7 +145,7 @@ struct SystemVoiceSettingsView: View {
             Text(value).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     private func guide(_ title: String, _ steps: [String]) -> some View {
