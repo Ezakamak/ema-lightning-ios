@@ -83,6 +83,7 @@ struct SystemVoiceSettingsView: View {
                 } label: {
                     Text("\(Image(systemName: probe.previewState == .speaking ? "stop.circle" : "play.circle")) \(probe.previewState == .speaking ? "Dinlemeyi durdur" : "EMA sistem sesini dinle")")
                 }
+                .accessibilityLabel(probe.previewState == .speaking ? "Dinlemeyi durdur" : "EMA sistem sesini dinle")
                 .accessibilityHint("Örnek bir cümleyi iOS sistemi üzerinden EMA sesiyle okur.")
                 if probe.previewState == .voiceUnavailable {
                     Text("EMA sesi iOS tarafından henüz bulunamadı. Uygulamayı bir kez açıp kapatın; olmazsa cihazı yeniden başlatın.").font(.footnote).fixedSize(horizontal: false, vertical: true)
