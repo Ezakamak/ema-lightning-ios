@@ -85,11 +85,11 @@ struct SystemVoiceSettingsView: View {
                 }
                 .accessibilityHint("Örnek bir cümleyi iOS sistemi üzerinden EMA sesiyle okur.")
                 if probe.previewState == .voiceUnavailable {
-                    Text("EMA sesi iOS tarafından henüz bulunamadı. Uygulamayı bir kez açıp kapatın; olmazsa cihazı yeniden başlatın.").font(.footnote)
+                    Text("EMA sesi iOS tarafından henüz bulunamadı. Uygulamayı bir kez açıp kapatın; olmazsa cihazı yeniden başlatın.").font(.footnote).fixedSize(horizontal: false, vertical: true)
                 }
-            } header: { Text("Dene") } footer: {
                 Text("Bu test sistem sesini kullanır. Apple önizlemesi ayrı bir özelliktir ve EMA sesini kullanmaz.")
-            }
+                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } header: { Text("Dene") }
 
             Section {
                 guide("VoiceOver için", [
@@ -104,9 +104,9 @@ struct SystemVoiceSettingsView: View {
                     "Sesler’e girin ve Türkçe’yi seçin.",
                     "EMA Lightning – Türkçe sesini işaretleyin.",
                 ])
-            } header: { Text("Kurulum rehberi") } footer: {
                 Text("Menü adları iOS sürümüne göre biraz değişebilir. iOS, uygulamaların doğrudan bu ayar sayfalarını açmasına izin vermez; aşağıdaki düğme yalnızca bu uygulamanın ayarlarını açar.")
-            }
+                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            } header: { Text("Kurulum rehberi") }
             Section {
                 Button("Bu uygulamanın ayarlarını aç") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
