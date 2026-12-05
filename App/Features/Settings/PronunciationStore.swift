@@ -13,10 +13,16 @@ struct PersonalPronunciation: Codable, Identifiable {
 final class PronunciationStore: ObservableObject {
     @Published private(set) var personal: [PersonalPronunciation] = []
     @Published private(set) var loadError: String?
-    @Published var useBuiltIns: Bool { didSet { defaults.set(useBuiltIns, forKey: "pronunciation.useBuiltIns") } }
+    @Published var useBuiltIns: Bool { didSet { defaults.set(useBuiltIns, forKey: "pronunciation.useBuiltIns"); publishSnapshot() } }
+    @Published private(set) var snapshotOutcome: PronunciationSnapshotPublisher.Outcome = .unavailable
+    private var snapshotObserver: AnyCancellable?
+    private var publishing = false
+    private var publishAgain = false
     let sync: PronunciationSyncService
     let builtIns: [PronunciationRule]
     private let defaults: UserDefaults
+    private var speechIndex: PronunciationIndex?
+    private var indexIdentity: String?
     private let storageKey = "pronunciation.personal.v1"
 
     init(defaults: UserDefaults = .standard, bundle: Bundle = .main, sync: PronunciationSyncService? = nil) {
@@ -34,6 +40,23 @@ final class PronunciationStore: ObservableObject {
             do { personal = try JSONDecoder().decode([PersonalPronunciation].self, from: data) }
             catch { loadError = "Kişisel sözlük açılamadı; kayıtlı veri korunuyor." }
         }
+        // Keep the speech extension's snapshot in step with synced/personal changes.
+        snapshotObserver = self.sync.$dictionary.dropFirst().sink { [weak self] _ in self?.publishSnapshot() }
+        publishSnapshot()
+    }
+    /// Coalesced, atomic, off the main thread. A corrupted personal dictionary (`loadError`) is never published.
+    func publishSnapshot() {
+        guard loadError == nil else { return }
+        guard !publishing else { publishAgain = true; return }
+        publishing = true
+        let rules = effectiveRules
+        Task { [weak self] in
+            let outcome = await PronunciationSnapshotPublisher.publish(rules)
+            guard let self else { return }
+            self.snapshotOutcome = outcome
+            self.publishing = false
+            if self.publishAgain { self.publishAgain = false; self.publishSnapshot() }
+        }
     }
     var availableRules: [PronunciationRule] {
         var rules = Dictionary(uniqueKeysWithValues: builtIns.map { ($0.id, $0) })
@@ -44,6 +67,14 @@ final class PronunciationStore: ObservableObject {
         let overridden = Set(personal.map { $0.rule.id })
         let base = useBuiltIns ? availableRules.filter { !overridden.contains($0.id) } : []
         return base + personal.filter(\.enabled).map(\.rule)
+    }
+    func rulesForSpeech(_ text: String) -> [PronunciationRule] {
+        let identity = "\(useBuiltIns)-\(sync.dictionary?.schemaVersion ?? 0)-\(sync.dictionary?.version ?? 0)-\(sync.dictionary?.checksum ?? "")"
+        if speechIndex == nil || indexIdentity != identity {
+            speechIndex = PronunciationIndex(rules: effectiveRules)
+            indexIdentity = identity
+        }
+        return speechIndex!.candidates(in: text)
     }
     var privateValues: [String] { personal.flatMap { [$0.rule.word, $0.rule.pronunciation] } }
     func personalOverride(for rule: PronunciationRule) -> PersonalPronunciation? { personal.first { $0.rule.id == rule.id } }
@@ -61,6 +92,8 @@ final class PronunciationStore: ObservableObject {
         guard loadError == nil else { throw StoreError.unavailable }
         defaults.set(try JSONEncoder().encode(updated), forKey: storageKey)
         personal = updated
+        speechIndex = nil
+        publishSnapshot()
     }
     private enum StoreError: LocalizedError {
         case limit, duplicate, unavailable

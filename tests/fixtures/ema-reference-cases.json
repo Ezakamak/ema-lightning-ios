@@ -1,0 +1,14 @@
+[
+ {"id": "merhaba", "text": "Merhaba dünya."},
+ {"id": "numbers", "text": "Saat 14:30, fiyat 125 TL. İstanbul ve Iğdır."},
+ {"id": "punctuation", "text": "Çağrı, güzel bir öğleden sonra görüşürüz!"},
+ {"id": "ui-settings", "text": "Ayarlar"},
+ {"id": "ui-percent", "text": "Yüzde 75"},
+ {"id": "single-letter", "text": "a"},
+ {"id": "uppercase", "text": "ANKARA ve TBMM"},
+ {"id": "dictionary", "text": "iPhone'umla App Store'dan indirdim."},
+ {"id": "fast", "text": "Bugün hava çok güzel.", "speed": 1.6},
+ {"id": "slow", "text": "Bugün hava çok güzel.", "speed": 0.7},
+ {"id": "seed", "text": "Merhaba dünya.", "seed": 7},
+ {"id": "long", "text": "Türkiye'nin en kalabalık şehri olan İstanbul, Asya ile Avrupa arasında yer alır ve tarih boyunca birçok medeniyete ev sahipliği yapmıştır. Şehirde yaklaşık on altı milyon insan yaşar; Boğaz, köprüler ve tarihi yarımada her yıl milyonlarca ziyaretçiyi ağırlar. 29 Ekim 1923'te ilan edilen Cumhuriyet'in başkenti ise Ankara'dır."}
+]

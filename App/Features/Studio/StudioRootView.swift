@@ -10,6 +10,7 @@ struct StudioRootView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var tab = 0
     @State private var playbackError: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -52,11 +53,18 @@ struct StudioRootView: View {
                     InferenceViewport(engine: model.ema).frame(width: 32, height: 24)
                         .saturation(tab == index ? 1 : 0).accessibilityHidden(true).allowsHitTesting(false)
                 } else {
-                    Image(systemName: symbol).font(.system(size: 20, weight: tab == index ? .semibold : .regular)).frame(height: 24)
+                    Image(systemName: symbol).font(.title3.weight(tab == index ? .semibold : .regular)).frame(minHeight: 24)
                 }
-                Text(title).font(.system(size: 10, weight: .semibold))
+                // Like the system tab bar: at accessibility text sizes the label moves into the Large Content Viewer
+                // (long-press) and the VoiceOver label instead of being truncated in a third of the screen width.
+                if !typeSize.isAccessibilitySize {
+                    Text(title).font(.caption2.weight(.semibold)).lineLimit(1)
+                }
             }.frame(maxWidth: .infinity).frame(minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundStyle(tab == index ? StudioStyle.accent : Color.secondary)
             .accessibilityIdentifier("tab-\(index)").accessibilityAddTraits(tab == index ? [.isSelected] : [])
+            .accessibilityLabel(title)
+            // Text scales with Dynamic Type without a cap; Large Content Viewer is offered as well.
+            .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
     }
 }

@@ -54,3 +54,14 @@ H.264/AAC export, drawing and decoding use Apple's AVFoundation/CoreGraphics/
 UIKit SDKs; MP3 uses the system JavaScriptCore framework. No FFmpeg, remote
 encoder or additional native codec binary is included. The logo is the exact
 maintainer-supplied JPEG; Actions creates the iOS icon from that original.
+
+## Native engine and speech provider (1.3.0)
+
+| Component | Version / revision | Provenance and integrity | License |
+| --- | --- | --- | --- |
+| ONNX Runtime iOS xcframework and Linux test library | 1.30.0 | `Microsoft.ML.OnnxRuntime` NuGet package from api.nuget.org, SHA-256 `30df119bd9164eaa187666d93147448fdd4a9a1a3caf83f1505daf7af2d1c5d2`, verified by `scripts/fetch-onnxruntime.sh` and `scripts/fetch-onnxruntime-linux.sh`. Same version as the bundled onnxruntime-web. CPU EP only. The device slice references `Network.framework` symbols, so the extension links it; no network API is called. | MIT; headers and LICENSE vendored in `Sources/CEMACore/third_party/onnxruntime` |
+| Rust toolchain | 1.99.0 (`rust-toolchain.toml`) | Builds `CEMANormalizer.xcframework` with `scripts/build-normalizer-xcframework.sh` (`--locked`, remapped paths, `SOURCE_DATE_EPOCH`) | MIT/Apache-2.0 |
+| normalizer-tr | d0bc1bc6523faa4f6257642190bb723b7f4274a5 | Pinned in `Cargo.toml` and `Cargo.lock`; identical to `normalizer.wasm`; 449/449 corpus parity | Apache-2.0 plus the Rust dependency licenses already shipped under `App/Resources/EMA/licenses/normalizer-dependencies` |
+
+Build flags: `IPHONEOS_DEPLOYMENT_TARGET=17.0`, release profile, static library per slice.
+

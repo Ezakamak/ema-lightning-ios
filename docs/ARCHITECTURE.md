@@ -44,3 +44,8 @@ original request, and diagnostics omit the dictionary content.
 The persistent on-screen WebKit host is 32×24 inside the Create tab icon; the
 separate recording-count bar is removed. It stays in the window across tab
 changes, and host attachment/deadline validation remains active.
+
+## Native engine and system voice (1.3.0)
+
+Studio keeps the WebKit/WASM engine. The system voice is a separate Audio Unit extension process running `EMANativeCore` (see `docs/NATIVE-ENGINE.md`). The two processes share only the pronunciation snapshot through the App Group container. The extension never uses WebKit, networking or UI frameworks; `scripts/check-repository.py` enforces that with forbidden-token checks.
+
