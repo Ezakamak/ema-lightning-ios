@@ -56,68 +56,82 @@ struct SystemVoiceSettingsView: View {
     @Environment(\.openURL) private var openURL
 
     var body: some View {
-        Form {
-            Section {
-                Text("EMA Lightning, desteklenen iOS konuşma özelliklerinde sistem sesi olarak seçilebilir. Ses cihazınızda üretilir; internet bağlantısı gerekmez ve okunan metin uygulamadan dışarı çıkmaz.")
-                    .font(.callout)
-            } header: { Text("EMA Lightning sistem sesi") }
-
-            Section {
-                statusRow(title: "Sağlayıcı kaydı", value: availabilityText)
-                statusRow(title: "Seçili ses", value: "iOS bu bilgiyi uygulamalarla paylaşmaz. Seçimi aşağıdaki adımlarla kendiniz yaparsınız.")
-                statusRow(title: "Çevrimdışı çalışma", value: "Ses modeli uygulamanın içindedir; ağ erişimi kullanılmaz.")
-                statusRow(title: "Kişisel sözlük", value: snapshotText)
-                Button("Durumu yenile") { probe.refresh(); pronunciations.publishSnapshot() }
-                // A row instead of a section footer: the accessibility audit reported the footer as only partly
-                // scaling with Dynamic Type. A row wraps fully at every text size.
-                Text("Sağlayıcı kaydı, iOS’un EMA sesini ses listesinde görüp görmediğini gösterir. Uygulama yüklendikten sonra listede görünmesi bir süre alabilir.")
-                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } header: { Text("Durum") }
-
-            Section {
-                Button {
-                    probe.previewState == .speaking ? probe.stopPreview() : probe.preview()
-                } label: {
-                    Text(probe.previewState == .speaking ? "Dinlemeyi durdur" : "EMA sistem sesini dinle")
+        // ScrollView + stacks, the same structure as the Studio screen. In a Form, the accessibility audit reported
+        // multi-line rows as only partly following Dynamic Type (the finding moved between rows on every change).
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                card("EMA Lightning sistem sesi") {
+                    Text("EMA Lightning, desteklenen iOS konuşma özelliklerinde sistem sesi olarak seçilebilir. Ses cihazınızda üretilir; internet bağlantısı gerekmez ve okunan metin uygulamadan dışarı çıkmaz.")
+                        .font(.callout)
                 }
-                .accessibilityHint("Örnek bir cümleyi iOS sistemi üzerinden EMA sesiyle okur.")
-                if probe.previewState == .voiceUnavailable {
-                    Text("EMA sesi iOS tarafından henüz bulunamadı. Uygulamayı bir kez açıp kapatın; olmazsa cihazı yeniden başlatın.").font(.footnote).fixedSize(horizontal: false, vertical: true)
+                card("Durum") {
+                    statusRow(title: "Sağlayıcı kaydı", value: availabilityText)
+                    statusRow(title: "Seçili ses", value: "iOS bu bilgiyi uygulamalarla paylaşmaz. Seçimi aşağıdaki adımlarla kendiniz yaparsınız.")
+                    statusRow(title: "Çevrimdışı çalışma", value: "Ses modeli uygulamanın içindedir; ağ erişimi kullanılmaz.")
+                    statusRow(title: "Kişisel sözlük", value: snapshotText)
+                    Button("Durumu yenile") { probe.refresh(); pronunciations.publishSnapshot() }
+                        .buttonStyle(.bordered)
+                    note("Sağlayıcı kaydı, iOS’un EMA sesini ses listesinde görüp görmediğini gösterir. Uygulama yüklendikten sonra listede görünmesi bir süre alabilir.")
                 }
-                Text("Bu test sistem sesini kullanır. Apple önizlemesi ayrı bir özelliktir ve EMA sesini kullanmaz.")
-                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } header: { Text("Dene") }
-
-            Section {
-                guide("VoiceOver için", [
-                    "Ayarlar uygulamasını açın.",
-                    "Erişilebilirlik’e girin, ardından VoiceOver’ı seçin.",
-                    "Konuşma’yı açın ve Ses’i seçin.",
-                    "Türkçe’yi seçin; listeden EMA Lightning – Türkçe sesini işaretleyin.",
-                ])
-                guide("Ekranı Seslendir için", [
-                    "Ayarlar uygulamasını açın.",
-                    "Erişilebilirlik’e girin, ardından Konuşma İçeriği’ni seçin.",
-                    "Sesler’e girin ve Türkçe’yi seçin.",
-                    "EMA Lightning – Türkçe sesini işaretleyin.",
-                ])
-                Text("Menü adları iOS sürümüne göre biraz değişebilir. iOS, uygulamaların doğrudan bu ayar sayfalarını açmasına izin vermez; aşağıdaki düğme yalnızca bu uygulamanın ayarlarını açar.")
-                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } header: { Text("Kurulum rehberi") }
-            Section {
-                Button("Bu uygulamanın ayarlarını aç") {
-                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                card("Dene") {
+                    Button {
+                        probe.previewState == .speaking ? probe.stopPreview() : probe.preview()
+                    } label: {
+                        Text(probe.previewState == .speaking ? "Dinlemeyi durdur" : "EMA sistem sesini dinle")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityHint("Örnek bir cümleyi iOS sistemi üzerinden EMA sesiyle okur.")
+                    if probe.previewState == .voiceUnavailable {
+                        note("EMA sesi iOS tarafından henüz bulunamadı. Uygulamayı bir kez açıp kapatın; olmazsa cihazı yeniden başlatın.")
+                    }
+                    note("Bu test sistem sesini kullanır. Apple önizlemesi ayrı bir özelliktir ve EMA sesini kullanmaz.")
+                }
+                card("Kurulum rehberi") {
+                    guide("VoiceOver için", [
+                        "Ayarlar uygulamasını açın.",
+                        "Erişilebilirlik’e girin, ardından VoiceOver’ı seçin.",
+                        "Konuşma’yı açın ve Ses’i seçin.",
+                        "Türkçe’yi seçin; listeden EMA Lightning – Türkçe sesini işaretleyin.",
+                    ])
+                    guide("Ekranı Seslendir için", [
+                        "Ayarlar uygulamasını açın.",
+                        "Erişilebilirlik’e girin, ardından Konuşma İçeriği’ni seçin.",
+                        "Sesler’e girin ve Türkçe’yi seçin.",
+                        "EMA Lightning – Türkçe sesini işaretleyin.",
+                    ])
+                    note("Menü adları iOS sürümüne göre biraz değişebilir. iOS, uygulamaların doğrudan bu ayar sayfalarını açmasına izin vermez; aşağıdaki düğme yalnızca bu uygulamanın ayarlarını açar.")
+                    Button("Bu uygulamanın ayarlarını aç") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    }
+                    .buttonStyle(.bordered)
+                }
+                card("Sorun giderme") {
+                    Text("Ses duyulmuyorsa: Ayarlar’dan başka bir sese geçip tekrar EMA Lightning – Türkçe’yi seçin. Liste boşsa uygulamayı açıp cihazı yeniden başlatın. Sorun sürerse Sistem sesini Apple’ın sesine geri alabilirsiniz; EMA Lightning verileriniz etkilenmez.")
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
             }
-
-            Section {
-                Text("Ses duyulmuyorsa: Ayarlar’dan başka bir sese geçip tekrar EMA Lightning – Türkçe’yi seçin. Liste boşsa uygulamayı açıp cihazı yeniden başlatın. Sorun sürerse Sistem sesini Apple’ın sesine geri alabilirsiniz; EMA Lightning verileriniz etkilenmez.")
-                    .font(.footnote)
-            } header: { Text("Sorun giderme") }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .background(Color(uiColor: .systemGroupedBackground))
         .navigationTitle("Sistem Sesi ve Erişilebilirlik")
         .navigationBarTitleDisplayMode(.inline)
         .onDisappear { probe.stopPreview() }
+    }
+
+    private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                .fixedSize(horizontal: false, vertical: true)
+            content()
+        }
+        .padding()
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
 
     private var availabilityText: String {
