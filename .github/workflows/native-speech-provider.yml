@@ -64,11 +64,25 @@ jobs:
             -Xlinker -L"$GITHUB_WORKSPACE/build/ort-linux" -Xlinker -lonnxruntime \
             -Xlinker -L"$GITHUB_WORKSPACE/Native/EMANormalizerFFI/target/release" -Xlinker -lema_normalizer_ffi \
             -Xlinker -lpthread -Xlinker -ldl 2>&1 | tee ../../build/swift-test.log
+      - name: Benchmark (Linux CPU; not a device measurement)
+        env:
+          EMA_REPO_ROOT: ${{ github.workspace }}
+          LD_LIBRARY_PATH: ${{ github.workspace }}/build/ort-linux
+          EMA_BENCH_OUT: ${{ github.workspace }}/build/benchmark-linux.json
+          EMA_BENCH_ENV: linux-x64-github-runner
+        run: |
+          cd Packages/EMANativeCore
+          swift test --filter BenchmarkTests \
+            -Xlinker -L"$GITHUB_WORKSPACE/build/ort-linux" -Xlinker -lonnxruntime \
+            -Xlinker -L"$GITHUB_WORKSPACE/Native/EMANormalizerFFI/target/release" -Xlinker -lema_normalizer_ffi \
+            -Xlinker -lpthread -Xlinker -ldl 2>&1 | tee ../../build/benchmark.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: native-linux-logs
-          path: build/*.log
+          path: |
+            build/*.log
+            build/*.json
 
   ios:
     name: iOS build, extension embedding, simulator tests

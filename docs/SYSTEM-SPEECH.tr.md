@@ -12,3 +12,6 @@ SSML (`say-as`, `sub`, `break`, `mark`, `phoneme` metni okunur, `p`/`s`), simge/
 
 ## Durum
 Gerçek cihaz ve VoiceOver doğrulaması: **BLOCKED / NOT RUN**.
+
+## Gizlilik
+Ses motoruna gelen metin yalnızca bellekte işlenir: diske yazılmaz, günlüğe düşmez, ağa gönderilmez (eklentide ağ kodu yok; `scripts/check-repository.py` `URLSession`, `Network` içe aktarımı, `print`, `NSLog` ve `os_log` kullanımını yasaklar). Paylaşılan tek veri App Group içindeki telaffuz sözlüğü anlık görüntüsüdür. Eklentinin kendi `PrivacyInfo.xcprivacy` dosyası vardır (dosya zaman damgası API'si, gerekçe C617.1, izleme yok, toplanan veri yok).

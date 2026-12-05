@@ -20,3 +20,6 @@ Register App Group `group.net.ekatech.ema-lightning-ios.627Y9N4Q6P` and an App I
 
 ## Validation status
 Linux/macOS automated tests only. Physical-device and VoiceOver validation: **BLOCKED / NOT RUN** (see `SYSTEM-SPEECH-DEVICE-TESTING.tr.md`).
+
+## Privacy
+Text received by the voice is processed in memory only: it is never written to disk, logged, or sent over a network (the extension has no networking code; `scripts/check-repository.py` forbids `URLSession`, `Network` imports, `print`, `NSLog` and `os_log` in it). The only shared data is the pronunciation dictionary snapshot in the App Group container. The extension has its own `PrivacyInfo.xcprivacy` (file timestamp API, reason C617.1, no tracking, no collected data). The ONNX Runtime binary is linked with `Network.framework` symbols from its CoreML code path; no network API is called.
