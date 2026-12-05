@@ -141,7 +141,9 @@ struct SystemVoiceSettingsView: View {
     /// Same structure as the guide rows, which pass the Dynamic Type audit: a vertical stack of wrapping text.
     private func statusRow(title: String, symbol: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label(title, systemImage: symbol).font(.headline).fixedSize(horizontal: false, vertical: true)
+            // Symbol inline in the Text so it scales exactly with the font. A Form row Label scales its icon only within
+            // a limited range, which the audit reported ("User will not be able to change the font size of this node").
+            Text("\(Image(systemName: symbol)) \(title)").font(.headline).fixedSize(horizontal: false, vertical: true)
             Text(value).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 2)
