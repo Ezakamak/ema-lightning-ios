@@ -54,6 +54,7 @@ struct SystemVoiceSettingsView: View {
     @StateObject private var probe = SystemVoiceProbe()
     @ObservedObject var pronunciations: PronunciationStore
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         Form {
@@ -140,9 +141,12 @@ struct SystemVoiceSettingsView: View {
 
     private func statusRow(title: String, symbol: String, value: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
+            // At accessibility text sizes the decorative icon gives its width to the text.
+            if !typeSize.isAccessibilitySize {
+                Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold))
+                Text(title).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                 Text(value).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
