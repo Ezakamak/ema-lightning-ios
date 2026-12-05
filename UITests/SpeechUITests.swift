@@ -100,3 +100,38 @@ final class IPadAppStoreScreenshotTests: XCTestCase {
         add(attachment)
     }
 }
+
+/// Accessibility checks with Apple's accessibility audit on the screens changed in 1.3.0.
+final class AccessibilityUITests: XCTestCase {
+    override func setUpWithError() throws { continueAfterFailure = false }
+
+    func testStudioAndSystemVoiceScreensPassAccessibilityAudit() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-clean"]
+        app.launch()
+        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 15))
+        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .dynamicType])
+        app.buttons["tab-2"].tap()
+        let link = app.buttons["systemVoiceSettingsLink"]
+        var attempts = 0
+        while !link.isHittable && attempts < 5 { app.swipeUp(); attempts += 1 }
+        link.tap()
+        XCTAssertTrue(app.navigationBars["Sistem Sesi ve Erişilebilirlik"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Durumu yenile"].exists)
+        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .dynamicType])
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "SystemVoice"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+
+    func testReadButtonReachableAtLargestAccessibilityTextSize() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-clean", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let read = app.buttons["readButton"]
+        XCTAssertTrue(read.waitForExistence(timeout: 15))
+        var attempts = 0
+        while !read.isHittable && attempts < 5 { app.swipeUp(); attempts += 1 }
+        XCTAssertTrue(read.isHittable)
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "Studio-AX-XXXL"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+}
+
