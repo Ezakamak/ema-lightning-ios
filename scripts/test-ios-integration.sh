@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 scripts/prepare-assets.sh
+scripts/fetch-onnxruntime.sh
+scripts/build-normalizer-xcframework.sh
 mkdir -p build
 simulator="$(xcrun simctl list devices available -j | python3 -c 'import json,sys; x=json.load(sys.stdin); print(next(d["udid"] for r,ds in x["devices"].items() if "iOS" in r for d in ds if "iPhone" in d["name"]))')"
 # Compile tests before spending runner time on simulator boot. Test failures need no rebuild.

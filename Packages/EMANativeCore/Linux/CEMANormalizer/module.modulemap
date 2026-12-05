@@ -1,0 +1,5 @@
+module CEMANormalizer [system] {
+    header "../../../../Native/EMANormalizerFFI/include/ema_normalizer.h"
+    link "ema_normalizer_ffi"
+    export *
+}

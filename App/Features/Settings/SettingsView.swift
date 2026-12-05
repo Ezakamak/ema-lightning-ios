@@ -22,7 +22,7 @@ struct SettingsView: View {
                             Text("\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
                                 .font(.caption).foregroundStyle(.tertiary)
                         }
-                    }.padding(.vertical, 8)
+                    }.padding(.vertical, 8).accessibilityElement(children: .combine)
                 }
                 Section {
                     Picker("Görünüm", selection: $settings.appearance) {
@@ -38,6 +38,11 @@ struct SettingsView: View {
                         PronunciationDictionaryView(store: model.pronunciations)
                     } label: { Label("Telaffuz sözlüğü", systemImage: "text.book.closed") }
                 }
+                Section {
+                    NavigationLink {
+                        SystemVoiceSettingsView(pronunciations: model.pronunciations)
+                    } label: { Label("Sistem Sesi ve Erişilebilirlik", systemImage: "accessibility") }.accessibilityIdentifier("systemVoiceSettingsLink")
+                } footer: { Text("EMA Lightning’i VoiceOver ve Ekranı Seslendir için sistem sesi olarak kullanın.") }
                 Section {
                     Toggle("Geliştirici Modu", isOn: $settings.developerMode).accessibilityIdentifier("developerModeToggle")
                     if settings.developerMode {
