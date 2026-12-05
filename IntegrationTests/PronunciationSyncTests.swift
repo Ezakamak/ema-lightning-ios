@@ -48,7 +48,10 @@ final class PronunciationSyncTests: XCTestCase {
         }
     }
     private func v2Payload(_ version: Int, rules: [PronunciationRule]) throws -> (Data, Data, String) {
-        let chunk = try JSONEncoder().encode(rules)
+        // JSONEncoder does not guarantee key order, so two encodes of the same rules could differ and make the
+        // "unchanged chunk" fixture change by itself. Sorted keys make the fixture deterministic.
+        let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
+        let chunk = try encoder.encode(rules)
         let hash = SHA256.hash(data: chunk).map { String(format: "%02x", $0) }.joined()
         let manifest: [String: Any] = ["schemaVersion": 2, "version": version, "locale": "tr-TR",
             "ruleCount": rules.count, "checksum": CentralDictionary.digest(rules),

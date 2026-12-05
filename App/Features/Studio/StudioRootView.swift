@@ -52,11 +52,15 @@ struct StudioRootView: View {
                     InferenceViewport(engine: model.ema).frame(width: 32, height: 24)
                         .saturation(tab == index ? 1 : 0).accessibilityHidden(true).allowsHitTesting(false)
                 } else {
-                    Image(systemName: symbol).font(.system(size: 20, weight: tab == index ? .semibold : .regular)).frame(height: 24)
+                    Image(systemName: symbol).font(.title3.weight(tab == index ? .semibold : .regular)).frame(minHeight: 24)
                 }
-                Text(title).font(.system(size: 10, weight: .semibold))
+                Text(title).font(.caption2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
             }.frame(maxWidth: .infinity).frame(minHeight: 44).contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundStyle(tab == index ? StudioStyle.accent : Color.secondary)
             .accessibilityIdentifier("tab-\(index)").accessibilityAddTraits(tab == index ? [.isSelected] : [])
+            .accessibilityLabel(title)
+            // Tab bars cap their size like the system tab bar and offer the Large Content Viewer instead.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            .accessibilityShowsLargeContentViewer { Label(title, systemImage: symbol) }
     }
 }
