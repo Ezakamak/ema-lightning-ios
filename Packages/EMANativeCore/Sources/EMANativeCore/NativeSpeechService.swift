@@ -74,7 +74,10 @@ public final class NativeSpeechService: @unchecked Sendable {
         guard let s = ema_stream_create(slot, 3) else { throw EMAError.runtime("stream allocation") }
         stream = s
     }
-    deinit { cancel(); queue.sync {}; ema_stream_destroy(stream) }
+    // Work blocks capture self strongly, so no block can still be running when deinit starts, except the very block
+    // whose release dropped the last reference: deinit then runs ON `queue`. Waiting on `queue` here (the earlier
+    // `queue.sync {}`) deadlocked and libdispatch trapped (CI: SIGILL in __DISPATCH_WAIT_FOR_QUEUE__). Never block here.
+    deinit { cancel(); ema_stream_destroy(stream) }
 
     private var streamPointer: OpaquePointer { stream }
 
