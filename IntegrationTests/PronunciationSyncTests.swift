@@ -48,7 +48,10 @@ final class PronunciationSyncTests: XCTestCase {
         }
     }
     private func v2Payload(_ version: Int, rules: [PronunciationRule]) throws -> (Data, Data, String) {
-        let chunk = try JSONEncoder().encode(rules)
+        // JSONEncoder does not guarantee key order, so two encodes of the same rules could differ and make the
+        // "unchanged chunk" fixture change by itself. Sorted keys make the fixture deterministic.
+        let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys
+        let chunk = try encoder.encode(rules)
         let hash = SHA256.hash(data: chunk).map { String(format: "%02x", $0) }.joined()
         let manifest: [String: Any] = ["schemaVersion": 2, "version": version, "locale": "tr-TR",
             "ruleCount": rules.count, "checksum": CentralDictionary.digest(rules),
@@ -67,7 +70,8 @@ final class PronunciationSyncTests: XCTestCase {
         }
         await service.check(force: true)
         XCTAssertEqual(service.dictionary?.schemaVersion, 2); XCTAssertEqual(chunkDownloads, 1)
-        let (next, _, _) = try v2Payload(2, rules: rules)
+        let (next, _, hash2) = try v2Payload(2, rules: rules)
+        XCTAssertEqual(hash, hash2, "Encoding the same rules twice must give the same chunk hash")
         DictionaryURLProtocol.handler = { request in
             XCTAssertTrue(request.url!.path.hasSuffix("manifest"), "Unchanged chunk must be reused")
             return (200, next, ["ETag": "second"])

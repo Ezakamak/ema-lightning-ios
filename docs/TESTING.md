@@ -49,3 +49,14 @@ No physical iPhone is attached. Real airplane-mode cold launch/playback, listeni
 Core tests exercise all 20 stage transitions, measured durations, cancellation, first-failure retention, stale request rejection and report redaction. Hosted integration tests retain actual ONNX synthesis and add synchronous ViewModel receipt/error recovery, an unattached WebView deadline, Worker script/constructor errors, absent ready handshake, unresolved promise and bridge timeout cases. UI tests tap the actual production Read control and reproduce the old automatic Form row in a DEBUG-only fixture. The fixture workers generate errors or no reply; they never generate substitute audio, and production does not select them.
 
 The final CI run and IPA link are recorded in the diagnostics PR. Physical iPhone 15 Pro Max / iOS 27 validation is pending. See [Turkish device diagnostics guide](DEVICE-DIAGNOSTICS.tr.md).
+
+## 1.3.0 native engine and speech provider
+
+Automated (workflow `native-speech-provider.yml`):
+* `python3 scripts/check-repository.py` (identifiers, versions, extension contract, forbidden tokens, provenance pins).
+* Rust: `cargo test --locked` and `node tests/test-normalizer-parity.mjs` (449/449 WASM vs native).
+* Linux Swift package tests with real ONNX models (stream, cancellation, SSML, symbols, snapshot, parity against the recorded Studio reference): 20 XCTests.
+* iOS Simulator build with the extension embedded; unsigned device IPA built and verified by `scripts/verify-ipa.py` (extension present, model hashes, versions, no signing material).
+
+Not automated or not run: simulator Audio Unit discovery tests, accessibility UI tests, benchmarks on devices, and everything that needs a physical iPhone with VoiceOver (BLOCKED, see `docs/SYSTEM-SPEECH-DEVICE-TESTING.tr.md`).
+

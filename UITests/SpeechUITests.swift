@@ -100,3 +100,58 @@ final class IPadAppStoreScreenshotTests: XCTestCase {
         add(attachment)
     }
 }
+
+/// Accessibility checks with Apple's accessibility audit on the screens changed in 1.3.0.
+final class AccessibilityUITests: XCTestCase {
+    override func setUpWithError() throws { continueAfterFailure = false }
+
+    /// Audits what is on screen, then scrolls and audits again, so every element is audited while fully visible.
+    /// A Dynamic Type finding for an element partly hidden under the navigation bar or the tab bar is not a font
+    /// finding (the audit cannot measure the hidden part); CI showed it moving to whichever row sat at the edge.
+    /// That element is audited fully visible in another pass. Every other finding fails the test.
+    private func auditWholeScreen(_ app: XCUIApplication) throws {
+        for pass in 0..<4 {
+            // Visible content area: below the navigation bar and above the app's own tab bar.
+            let window = app.windows.firstMatch.frame
+            let top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : window.minY
+            let tabBar = app.buttons["tab-0"]
+            let bottom = tabBar.exists ? tabBar.frame.minY : window.maxY
+            let visible = CGRect(x: window.minX, y: top, width: window.width, height: max(0, bottom - top))
+            try app.performAccessibilityAudit(for: [.sufficientElementDescription, .dynamicType]) { issue in
+                guard issue.auditType == .dynamicType, let frame = issue.element?.frame else { return false }
+                return !visible.contains(frame)
+            }
+            if pass < 3 { app.swipeUp() }
+        }
+    }
+
+    func testStudioAndSystemVoiceScreensPassAccessibilityAudit() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-clean"]
+        app.launch()
+        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 15))
+        try auditWholeScreen(app)
+        app.buttons["tab-2"].tap()
+        let link = app.buttons["systemVoiceSettingsLink"]
+        var attempts = 0
+        while !link.isHittable && attempts < 5 { app.swipeUp(); attempts += 1 }
+        link.tap()
+        XCTAssertTrue(app.navigationBars["Sistem Sesi ve Erişilebilirlik"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Durumu yenile"].exists)
+        try auditWholeScreen(app)
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "SystemVoice"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+
+    func testReadButtonReachableAtLargestAccessibilityTextSize() {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-clean", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let read = app.buttons["readButton"]
+        XCTAssertTrue(read.waitForExistence(timeout: 15))
+        var attempts = 0
+        while !read.isHittable && attempts < 5 { app.swipeUp(); attempts += 1 }
+        XCTAssertTrue(read.isHittable)
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "Studio-AX-XXXL"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+}
+

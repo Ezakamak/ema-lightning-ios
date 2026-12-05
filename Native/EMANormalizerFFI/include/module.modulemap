@@ -1,0 +1,4 @@
+module CEMANormalizer {
+    header "ema_normalizer.h"
+    export *
+}

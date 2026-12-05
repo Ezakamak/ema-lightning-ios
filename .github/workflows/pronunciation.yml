@@ -70,6 +70,17 @@ jobs:
           xcodebuild -version
       - name: SpeechCore tests
         run: swift test --package-path Packages/SpeechCore
+      - name: Cache native frameworks
+        id: native-cache
+        uses: actions/cache@v4
+        with:
+          path: Packages/EMANativeCore/Vendor
+          key: native-vendor-${{ runner.os }}-${{ hashFiles('scripts/fetch-onnxruntime.sh', 'scripts/build-normalizer-xcframework.sh', 'Native/EMANormalizerFFI/Cargo.lock', 'Native/EMANormalizerFFI/Cargo.toml', 'Native/EMANormalizerFFI/src/**', 'Native/EMANormalizerFFI/rust-toolchain.toml') }}
+      - name: Native engine dependencies (the app now embeds the speech provider extension)
+        if: steps.native-cache.outputs.cache-hit != 'true'
+        run: |
+          scripts/fetch-onnxruntime.sh
+          scripts/build-normalizer-xcframework.sh
       - name: Focused sync and offline EMA tests
         env:
           EMA_SIMULATOR_RUNTIME: ${{ inputs.simulator_runtime || 'iOS-26-2' }}

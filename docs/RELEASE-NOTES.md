@@ -5,3 +5,12 @@ Gerçek EMA ONNX modeli, Türkçe normalizer ve CPU/WASM çalışma zamanı IPA 
 Physical iPhone airplane-mode, listening quality and performance tests remain pending. This is not a device-verified finished release. See docs/TESTING.md and the Actions test results.
 
 IPA is unsigned and requires your own signing/provisioning. Verify SHA256SUMS. Source installation: docs/INSTALL.tr.md and docs/INSTALL.en.md. Full dependency/license provenance: docs/DEPENDENCIES.md and the attached license archive.
+
+## 1.3.0
+
+EN: Adds the offline Turkish system voice "EMA Lightning – Türkçe" that can be chosen for Spoken Content and VoiceOver, a Settings section that shows whether the voice is installed, and Uppercase word reading. Pitch is not supported by the voice.
+
+TR: Seslendirilen İçerik ve VoiceOver için seçilebilen çevrimdışı Türkçe sistem sesi "EMA Lightning – Türkçe", sesin kurulu olup olmadığını gösteren bir Ayarlar bölümü ve büyük harfli sözcük okuma eklendi. Ses perdeyi desteklemez.
+
+Physical-device validation is pending / Gerçek cihaz doğrulaması bekliyor.
+

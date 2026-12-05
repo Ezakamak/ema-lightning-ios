@@ -13,7 +13,11 @@ struct PersonalPronunciation: Codable, Identifiable {
 final class PronunciationStore: ObservableObject {
     @Published private(set) var personal: [PersonalPronunciation] = []
     @Published private(set) var loadError: String?
-    @Published var useBuiltIns: Bool { didSet { defaults.set(useBuiltIns, forKey: "pronunciation.useBuiltIns") } }
+    @Published var useBuiltIns: Bool { didSet { defaults.set(useBuiltIns, forKey: "pronunciation.useBuiltIns"); publishSnapshot() } }
+    @Published private(set) var snapshotOutcome: PronunciationSnapshotPublisher.Outcome = .unavailable
+    private var snapshotObserver: AnyCancellable?
+    private var publishing = false
+    private var publishAgain = false
     let sync: PronunciationSyncService
     let builtIns: [PronunciationRule]
     private let defaults: UserDefaults
@@ -35,6 +39,23 @@ final class PronunciationStore: ObservableObject {
         if let data = defaults.data(forKey: storageKey) {
             do { personal = try JSONDecoder().decode([PersonalPronunciation].self, from: data) }
             catch { loadError = "Kişisel sözlük açılamadı; kayıtlı veri korunuyor." }
+        }
+        // Keep the speech extension's snapshot in step with synced/personal changes.
+        snapshotObserver = self.sync.$dictionary.dropFirst().sink { [weak self] _ in self?.publishSnapshot() }
+        publishSnapshot()
+    }
+    /// Coalesced, atomic, off the main thread. A corrupted personal dictionary (`loadError`) is never published.
+    func publishSnapshot() {
+        guard loadError == nil else { return }
+        guard !publishing else { publishAgain = true; return }
+        publishing = true
+        let rules = effectiveRules
+        Task { [weak self] in
+            let outcome = await PronunciationSnapshotPublisher.publish(rules)
+            guard let self else { return }
+            self.snapshotOutcome = outcome
+            self.publishing = false
+            if self.publishAgain { self.publishAgain = false; self.publishSnapshot() }
         }
     }
     var availableRules: [PronunciationRule] {
@@ -72,6 +93,7 @@ final class PronunciationStore: ObservableObject {
         defaults.set(try JSONEncoder().encode(updated), forKey: storageKey)
         personal = updated
         speechIndex = nil
+        publishSnapshot()
     }
     private enum StoreError: LocalizedError {
         case limit, duplicate, unavailable

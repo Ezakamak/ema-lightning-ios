@@ -11,3 +11,11 @@ No signing secrets are needed. Release/preview delivery jobs alone get contents:
 For manual Actions runs use main or a review branch; manual runs build artifacts and prepare a draft preview; run_tests defaults off. A preview must state the remaining physical-device validation gaps in docs/TESTING.md. Do not publish a stable/device-verified release until airplane-mode cold launch, audible EMA output and device resource checks pass.
 
 Code-only follow-up commits may use `[skip ci]` at the maintainer's request. Such commits have no new verified IPA; do not present a previous build as containing their changes.
+
+## 1.3.0 checklist
+
+1. Green `native-speech-provider.yml` and `ios.yml` on the release commit.
+2. Compare IPA sizes in the run artifacts (the extension adds a second copy of the models).
+3. Perform the physical-device plan in `docs/SYSTEM-SPEECH-DEVICE-TESTING.tr.md`; do not claim voice quality or VoiceOver behavior without it.
+4. Upload via the TestFlight workflow with version 1.3.0.
+

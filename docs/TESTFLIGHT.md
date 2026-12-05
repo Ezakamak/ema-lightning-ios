@@ -113,3 +113,13 @@ ratio are preserved. Generated assets are committed; Actions verifies them
 before archive. The Studio Create/History/Settings, MP3/MP4 export and pronunciation
 features are included, with the working App Store identity and signing workflow.
 No simulator test jobs are reintroduced. Marketing version remains `0.1.0`.
+
+## 1.3.0 speech provider extension
+
+Before the first upload of 1.3.0 the maintainer must, in the Apple Developer account:
+1. Register the App Group `group.net.ekatech.ema-lightning-ios.627Y9N4Q6P`.
+2. Register the App ID `net.ekatech.ema-lightning-ios.627Y9N4Q6P.speechprovider` and enable the App Groups capability for it and for the main App ID, both with that group.
+3. Let automatic signing create the profiles (the existing secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY`, `APPLE_TEAM_ID` are unchanged and never logged).
+
+Without the App Group the app still works and the extension falls back to the bundled dictionary, but user dictionary entries do not reach the system voice. The signed upload workflow default version is now 1.3.0. Nothing is submitted to App Store review automatically.
+

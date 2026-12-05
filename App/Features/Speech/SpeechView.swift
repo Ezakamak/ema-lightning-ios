@@ -20,7 +20,7 @@ struct SpeechView: View {
                             Text("EMA LIGHTNING").font(.caption.weight(.bold)).tracking(2).foregroundStyle(.secondary)
                             Text("Kelimelerin, ses bulsun.").font(.title3.weight(.semibold))
                         }
-                    }.padding(.top, 6)
+                    }.padding(.top, 6).accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
                     editor
                     if let message = model.errorMessage { errorCard(message) }
                     if settings.developerMode {
@@ -32,6 +32,7 @@ struct SpeechView: View {
                     recent
                     HStack(spacing: 6) { Image(systemName: "lock.shield"); Text("Cihazında oluşturulur. Sana ait kalır.") }
                         .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.bottom, 12)
+                        .accessibilityElement(children: .combine)
                 }.padding(.horizontal, 20)
             }.scrollDismissesKeyboard(.interactively).background(StudioStyle.background).navigationTitle("Oluştur")
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { if editing { Button("Bitti") { editing = false } } } }
@@ -47,27 +48,31 @@ struct SpeechView: View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Label(model.choice == .ema ? "EMA sesi" : "Apple önizlemesi", systemImage: "waveform").font(.subheadline.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
                 if model.choice == .ema {
-                    Text("ÇEVRİMDIŞI").font(.system(size: 9, weight: .bold)).tracking(1).foregroundStyle(StudioStyle.accent)
+                    Text("ÇEVRİMDIŞI").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(StudioStyle.accent)
                         .padding(.horizontal, 8).padding(.vertical, 5).background(StudioStyle.accent.opacity(0.08), in: Capsule())
+                        .accessibilityLabel("Çevrimdışı çalışır")
                 }
             }
             ZStack(alignment: .topLeading) {
                 if model.text.isEmpty {
                     Text("Bir mesaj, bir hikâye, bir fikir…\nSeslendirmek istediğin metni yaz.")
-                        .foregroundStyle(.tertiary).padding(.top, 8).padding(.leading, 5).allowsHitTesting(false)
+                        .foregroundStyle(.tertiary).padding(.top, 8).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
                 }
                 TextEditor(text: $model.text).scrollContentBackground(.hidden).frame(minHeight: 160, maxHeight: 240)
-                    .font(.body).focused($editing).accessibilityLabel("Okunacak metin").accessibilityIdentifier("speechInput")
+                    .font(.body).focused($editing).accessibilityLabel("Okunacak metin").accessibilityHint("En fazla 1.000 karakter").accessibilityIdentifier("speechInput")
             }
             HStack {
                 Text("\(model.text.count) / 1.000").font(.caption.monospacedDigit()).foregroundStyle(model.text.count > 1000 ? Color.red : Color.secondary)
+                    .accessibilityLabel("Karakter sayısı")
+                    .accessibilityValue(model.text.count > 1000 ? "\(model.text.count), sınır 1.000, sınır aşıldı" : "\(model.text.count), sınır 1.000")
                 Spacer()
                 Menu {
                     Button("Örnek metin", systemImage: "text.quote") { model.text = SpeechViewModel.exampleText }
                     Button("Metni temizle", systemImage: "trash", role: .destructive) { confirmClear = true }
-                } label: { Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary) }
+                } label: { Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary).frame(minWidth: 44, minHeight: 44) }
                     .disabled(model.isGenerating).accessibilityLabel("Metin seçenekleri")
             }
             Button { editing = false; playback.stop(); model.speak() } label: {
@@ -76,7 +81,9 @@ struct SpeechView: View {
                     Text(model.isGenerating ? "Ses oluşturuluyor" : "Oku").fontWeight(.semibold)
                 }.frame(maxWidth: .infinity).frame(height: 52)
             }.buttonStyle(.plain).foregroundStyle(.white).background(StudioStyle.accent, in: RoundedRectangle(cornerRadius: 16))
-                .opacity(model.isGenerating ? 0.7 : 1).disabled(model.isGenerating || exporter.isExporting).accessibilityIdentifier("readButton")
+                .opacity(model.isGenerating ? 0.7 : 1).disabled(model.isGenerating || exporter.isExporting)
+                .accessibilityHint(model.choice == .ema ? "Metni çevrimdışı EMA sesiyle okur ve kaydeder" : "Metni Apple önizleme sesiyle okur")
+                .accessibilityIdentifier("readButton")
             ReadStatus(diagnostics: model.diagnostics, working: model.isGenerating, developer: settings.developerMode, stop: model.stop)
             if model.choice == .system {
                 Text("Apple sesi yalnızca önizleme içindir. Kayıt ve paylaşım için EMA sesini seç.").font(.caption).foregroundStyle(.secondary)
@@ -86,6 +93,7 @@ struct SpeechView: View {
     private func errorCard(_ message: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Label("Ses oluşturulamadı", systemImage: "exclamationmark.circle.fill").font(.subheadline.weight(.semibold)).foregroundStyle(.red)
+                .accessibilityAddTraits(.isHeader)
             Text(settings.developerMode ? message : "İşlem tamamlanamadı. Yeniden deneyebilirsin. Ayrıntılar için Ayarlar’dan Geliştirici Modu’nu aç.")
                 .font(.footnote).foregroundStyle(.secondary).textSelection(.enabled).accessibilityIdentifier("engineError")
         }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(StudioStyle.card, in: RoundedRectangle(cornerRadius: 20))
@@ -93,12 +101,12 @@ struct SpeechView: View {
     private var recent: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Son kayıtların").font(.title3.weight(.bold)); Spacer()
+                Text("Son kayıtların").font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader); Spacer()
                 Text("\(library.recordings.count) kayıt").font(.caption).foregroundStyle(.secondary)
             }
             if library.recordings.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Image(systemName: "tray").font(.title2).foregroundStyle(.tertiary)
+                    Image(systemName: "tray").font(.title2).foregroundStyle(.tertiary).accessibilityHidden(true)
                     Text("İlk sesin burada seni bekleyecek.").font(.subheadline.weight(.medium))
                     Text("EMA ile oluşturduğun sesler otomatik kaydedilir.").font(.caption).foregroundStyle(.secondary)
                 }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(StudioStyle.card, in: RoundedRectangle(cornerRadius: 22))

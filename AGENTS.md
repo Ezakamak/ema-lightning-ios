@@ -1,15 +1,26 @@
 # Maintainer workflow preferences
 
-- Use GitHub Actions for tests, iOS compilation and IPA/download packaging;
-  do not execute these in the cloud workspace.
-- The maintainer requested code-only follow-up fixes and cancelled broad
-  simulator testing. Do not start another test/build/packaging run as part of
-  those fixes. Commit code-only updates with `[skip ci]` until a new run is
-  requested. Report unexecuted checks honestly.
-- The `run_tests` workflow-dispatch checkbox is opt-in. Normal build/package
-  runs do not need full ONNX/UI tests repeated for a cosmetic change. Re-run
-  only failed jobs when source is unchanged and a retry is justified.
-- Keep the real offline EMA engine, original notices and the user's original
+## CI policy (this repository is public)
+
+- The repository is public, so GitHub Actions minutes are not a constraint here. Run the relevant workflows
+  (`native-speech-provider.yml`, `ios.yml`, `pronunciation.yml`) for changes that touch native code, the Xcode
+  project, models or release packaging, and read the logs before declaring a fix.
+- Never use `[skip ci]`, never weaken, delete or skip a test to get green, and diagnose a failure before
+  re-running. Report honestly which checks ran and which could not (for example physical-device and
+  VoiceOver checks are BLOCKED without a device).
+- Do not claim device validation that did not happen.
+- Signing secrets (`ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY`, `APPLE_TEAM_ID`) are never printed, copied
+  or modified. The bundle identifier `net.ekatech.ema-lightning-ios.627Y9N4Q6P` must not change. Nothing is
+  released to the App Store automatically.
+
+## Technical rules
+
+- Keep the real offline EMA engine, original notices and licenses, and the user's original
   display/history/caption text. Pronunciation hints affect synthesis only.
+- Keep the WASM Studio engine and its features. The native engine (`Packages/EMANativeCore`) serves the system
+  speech provider and must stay in parity with it (`tests/test-normalizer-parity.mjs`, reference fixtures).
+- The speech provider extension and native core must stay offline, UI-free and must never log or store raw
+  request text. The render path must not lock or allocate.
 - Keep an attached, visible WebKit viewport; it currently occupies the Create
   tab icon. Do not remove the host or hide it in a 1×1 background when editing UI.
+- Do not weaken `scripts/check-repository.py` or `scripts/verify-ipa.py`.
