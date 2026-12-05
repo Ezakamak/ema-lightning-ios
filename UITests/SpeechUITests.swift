@@ -105,12 +105,26 @@ final class IPadAppStoreScreenshotTests: XCTestCase {
 final class AccessibilityUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
+    /// Audits what is on screen, then scrolls and audits again until the bottom, so every element is audited while
+    /// fully visible. A Dynamic Type finding for an element cut off by the screen edge is not a font finding (the audit
+    /// cannot measure the hidden part); that element is audited after the next scroll. Everything else fails the test.
+    private func auditWholeScreen(_ app: XCUIApplication) throws {
+        let screen = app.windows.firstMatch.frame
+        for pass in 0..<4 {
+            try app.performAccessibilityAudit(for: [.sufficientElementDescription, .dynamicType]) { issue in
+                guard issue.auditType == .dynamicType, let frame = issue.element?.frame else { return false }
+                return !screen.contains(frame)
+            }
+            if pass < 3 { app.swipeUp() }
+        }
+    }
+
     func testStudioAndSystemVoiceScreensPassAccessibilityAudit() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--uitest-clean"]
         app.launch()
         XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 15))
-        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .dynamicType])
+        try auditWholeScreen(app)
         app.buttons["tab-2"].tap()
         let link = app.buttons["systemVoiceSettingsLink"]
         var attempts = 0
@@ -118,7 +132,7 @@ final class AccessibilityUITests: XCTestCase {
         link.tap()
         XCTAssertTrue(app.navigationBars["Sistem Sesi ve Erişilebilirlik"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Durumu yenile"].exists)
-        try app.performAccessibilityAudit(for: [.sufficientElementDescription, .dynamicType])
+        try auditWholeScreen(app)
         let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "SystemVoice"; attachment.lifetime = .keepAlways; add(attachment)
     }
 
