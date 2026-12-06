@@ -216,23 +216,32 @@ jobs:
       - name: Apple speech extensions in the iOS simulator runtime
         run: |
           sudo xcode-select -s /Applications/Xcode_26.5.app/Contents/Developer
-          roots=$(find /Library/Developer/CoreSimulator /Applications/Xcode_26.5.app -maxdepth 8 -type d -name RuntimeRoot 2>/dev/null | head -5)
-          echo "$roots"
+          xcrun simctl list runtimes || true
+          roots=$(find /Library/Developer/CoreSimulator -maxdepth 16 -type d -name RuntimeRoot 2>/dev/null | head -5)
+          echo "roots: $roots"
           for root in $roots; do
-            find "$root" -name "*.appex" \( -iname "*AUSP*" -o -iname "*Synthesizer*" -o -iname "*TTS*" -o -iname "*Speech*" \) 2>/dev/null | head -20 | while read appex; do
+            find "$root" -name "*.appex" \( -iname "*AUSP*" -o -iname "*Synthesizer*" -o -iname "*TTS*" \) 2>/dev/null | head -12 | while read appex; do
               echo "=== $appex"
-              plutil -extract NSExtension json -o - "$appex/Info.plist" 2>/dev/null || plutil -p "$appex/Info.plist" | head -60
+              plutil -extract NSExtension json -o - "$appex/Info.plist" 2>/dev/null || true
               echo
             done
           done
       - name: Xcode speech synthesizer template
         run: |
-          base=/Applications/Xcode_26.5.app/Contents/Developer
-          grep -rl --include=*.plist -e "AudioUnit-Speech" -e "Speech Synthesizer" -e "AVSpeechSynthesisProviderAudioUnit" "$base/Library/Xcode/Templates" "$base/Platforms/iPhoneOS.platform/Developer/Library/Xcode/Templates" 2>/dev/null | head -20 | while read f; do
-            echo "=== $f"; plutil -p "$f" 2>/dev/null | grep -n -i -E "speech|AudioUnit|ExtensionPoint|ausp|tags" | head -40
-          done
-          grep -rl "AVSpeechSynthesisProviderAudioUnit" "$base/Library/Xcode/Templates" "$base/Platforms/iPhoneOS.platform/Developer/Library/Xcode/Templates" 2>/dev/null | head -10
-      - name: Extension point definitions
-        run: |
-          find / -path /System/Volumes -prune -o -name "*.plist" -path "*ExtensionPoint*" -print 2>/dev/null | xargs grep -l "AudioUnit-Speech" 2>/dev/null | head -10 | while read f; do echo "=== $f"; plutil -p "$f" | head -60; done
-          find /Library/Developer/CoreSimulator -name "com.apple.AudioUnit-Speech*" 2>/dev/null | head -10
+          t="/Applications/Xcode_26.5.app/Contents/Developer/Library/Xcode/Templates/Project Templates/MultiPlatform/Application Extension/Audio Unit Extension.xctemplate"
+          plutil -convert json -o /tmp/template.json "$t/TemplateInfo.plist"
+          python3 - <<'PY'
+          import json
+          d = json.load(open('/tmp/template.json'))
+          def walk(o, path=''):
+              if isinstance(o, dict):
+                  for k, v in o.items():
+                      if 'NSExtension' in str(k) or (isinstance(v, str) and ('NSExtension' in v or 'AudioUnit' in v and 'Point' in v)):
+                          print(path + '/' + str(k), '=>', json.dumps(v)[:1500])
+                      walk(v, path + '/' + str(k))
+              elif isinstance(o, list):
+                  for i, v in enumerate(o): walk(v, path + f'[{i}]')
+          walk(d)
+          PY
+          ls -R "$t/Speech Synthesizer" | head -40
+          find "$t" -name "Info.plist" -o -name "*.plist" | head
