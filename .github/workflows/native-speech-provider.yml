@@ -220,8 +220,9 @@ jobs:
           xcrun simctl list runtimes || true
           roots=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; print('\\n'.join(r['runtimeRoot'] for r in json.load(sys.stdin)['runtimes'] if r.get('platform')=='iOS' and r.get('runtimeRoot')))" || true)
           echo "roots: $roots"
-          for root in $roots; do
-            find "$root" -name "*.appex" \( -iname "*AUSP*" -o -iname "*Synthesizer*" -o -iname "*TTS*" \) 2>/dev/null | head -12 | while read appex; do
+          echo "$roots" | while IFS= read -r root; do
+            [ -n "$root" ] || continue
+            find "$root" -name "*.appex" \( -iname "*AUSP*" -o -iname "*Synthesizer*" -o -iname "*TTS*" \) 2>/dev/null | head -12 | while IFS= read -r appex; do
               echo "=== $appex"
               plutil -extract NSExtension json -o - "$appex/Info.plist" 2>/dev/null || true
               echo
@@ -239,11 +240,13 @@ jobs:
               if isinstance(o, dict):
                   for k, v in o.items():
                       if 'NSExtension' in str(k) or (isinstance(v, str) and ('NSExtension' in v or 'AudioUnit' in v and 'Point' in v)):
-                          print(path + '/' + str(k), '=>', json.dumps(v)[:1500])
+                          print(path + '/' + str(k), '=>', v if isinstance(v, str) else json.dumps(v))
                       walk(v, path + '/' + str(k))
               elif isinstance(o, list):
                   for i, v in enumerate(o): walk(v, path + f'[{i}]')
           walk(d)
           PY
           ls -R "$t/Speech Synthesizer" | head -40
+          echo "===== Speech Synthesizer template AudioUnit.swift"
+          cat "$t/Speech Synthesizer/Common/Audio Unit/___PACKAGENAMEASIDENTIFIER___AudioUnit.swift"
           find "$t" -name "Info.plist" -o -name "*.plist" | head
