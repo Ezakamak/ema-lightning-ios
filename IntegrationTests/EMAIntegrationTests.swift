@@ -236,7 +236,8 @@ final class SystemSpeechPathTests: XCTestCase {
     ]
 
     private func emaVoice() async throws -> AVSpeechSynthesisVoice {
-        for _ in 0..<40 {
+        AVSpeechSynthesisProviderVoice.updateSpeechVoices()
+        for _ in 0..<60 {
             if let v = AVSpeechSynthesisVoice(identifier: Self.voiceID) { return v }
             try await Task.sleep(nanoseconds: 500_000_000)
         }

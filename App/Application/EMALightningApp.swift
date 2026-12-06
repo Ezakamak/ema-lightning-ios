@@ -43,8 +43,11 @@ struct EMALightningApp: App {
         }
     }
     private var screen: some View {
-        StudioRootView(model: model).task { await model.pronunciations.sync.check() }.onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await model.pronunciations.sync.check() } }
+        StudioRootView(model: model).task {
+            SystemVoiceProbe.announceVoices()
+            await model.pronunciations.sync.check()
+        }.onChange(of: scenePhase) { _, phase in
+            if phase == .active { SystemVoiceProbe.announceVoices(); Task { await model.pronunciations.sync.check() } }
             if phase == .background { model.stop() }
         }
     }

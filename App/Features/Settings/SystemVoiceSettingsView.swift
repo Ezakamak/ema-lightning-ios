@@ -27,7 +27,11 @@ final class SystemVoiceProbe: NSObject, ObservableObject, AVSpeechSynthesizerDel
     }
     deinit { if let observer { NotificationCenter.default.removeObserver(observer) } }
 
+    /// Asks iOS to re-read the voices the extension offers. Apple's documented call for a provider's containing app.
+    static func announceVoices() { AVSpeechSynthesisProviderVoice.updateSpeechVoices() }
+
     func refresh() {
+        Self.announceVoices()
         availability = AVSpeechSynthesisVoice.speechVoices().contains { $0.identifier == Self.voiceIdentifier } ? .registered : .notRegistered
         report = ProviderReport.load()
     }
