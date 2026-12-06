@@ -50,7 +50,10 @@ public final class NativeSpeechService: @unchecked Sendable {
         public var dictionarySnapshotURL: URL?
         public var bundledDictionaryURL: URL?
         public var outputSampleRate: Double = 48_000
-        public var slotSeconds: Double = 2
+        /// How far the producer may run ahead of playback. Each piece's text and sound models run before any of its audio
+        /// exists; with only 2 s of lead a slower CPU ran the ring empty there and the listener heard a pause (device report).
+        /// 12 s x 3 slots x 48 kHz Float32 is about 6.9 MB.
+        public var slotSeconds: Double = 12
         public var maximumSectionCharacters = 600
         /// A request is abandoned when the host stops pulling audio for this long (the ring is full and nothing drains).
         public var consumerStallTimeout: TimeInterval = 10

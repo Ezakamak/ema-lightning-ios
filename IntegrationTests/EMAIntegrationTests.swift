@@ -223,3 +223,108 @@ final class SpeechProviderTests: XCTestCase {
         XCTAssertGreaterThan(frames, Int(format.sampleRate * 0.3))
     }
 }
+
+/// iOS's own speech path in the simulator: AVSpeechSynthesizer with the EMA voice runs the installed extension out of
+/// process, exactly as VoiceOver, Speak Selection and the Settings voice preview do. Skipped (not validated) when the
+/// simulator has not registered the voice.
+final class SystemSpeechPathTests: XCTestCase {
+    static let voiceID = "net.ekatech.ema-lightning-ios.voice.tr-TR.ema"
+    static let phrases: [(String, String)] = [
+        ("preview", "Merhaba, benim adım EMA Lightning – Türkçe."),
+        ("app-preview", "Merhaba, ben EMA Lightning. Bu ses cihazınızda çevrimdışı çalışıyor."),
+        ("paragraph", "Türkiye Büyük Millet Meclisi bugün toplandı. Gündemde ekonomi, eğitim ve sağlık konuları vardı. Milletvekilleri uzun süre görüştü ve birçok önerge oylandı."),
+    ]
+
+    private func emaVoice() async throws -> AVSpeechSynthesisVoice {
+        for _ in 0..<40 {
+            if let v = AVSpeechSynthesisVoice(identifier: Self.voiceID) { return v }
+            try await Task.sleep(nanoseconds: 500_000_000)
+        }
+        let turkish = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("tr") }.map(\.identifier)
+        print("SYSPATH voice not registered; Turkish voices: \(turkish)")
+        throw XCTSkip("EMA voice is not registered with iOS in this simulator; system path not validated")
+    }
+
+    /// Longest near-silent run inside the speech, in seconds, at 10 ms resolution.
+    static func innerSilence(_ s: [Float], rate: Double) -> (longest: Double, runs: [(Double, Double)]) {
+        let w = max(1, Int(rate / 100))
+        var active: [Bool] = []
+        var i = 0
+        while i + w <= s.count { var p: Float = 0; for j in i..<(i + w) { p = max(p, abs(s[j])) }; active.append(p > 0.003); i += w }
+        guard let a = active.firstIndex(of: true), let b = active.lastIndex(of: true) else { return (0, []) }
+        var runs: [(Double, Double)] = [], run = 0, start = 0
+        for k in a...b { if !active[k] { if run == 0 { start = k }; run += 1 } else { if run > 0 { runs.append((Double(start) / 100, Double(run) / 100)) }; run = 0 } }
+        return (runs.map(\.1).max() ?? 0, runs.filter { $0.1 >= 0.3 })
+    }
+
+    /// write(_:toBufferCallback:) returns every buffer the extension produced, with arrival times.
+    func testSystemWritePathProducesCompleteContinuousSpeech() async throws {
+        let voice = try await emaVoice()
+        var failures: [String] = []
+        for (name, text) in Self.phrases {
+            let synthesizer = AVSpeechSynthesizer()
+            let utterance = AVSpeechUtterance(string: text); utterance.voice = voice
+            let start = Date()
+            var samples: [Float] = [], arrivals: [(Double, Int)] = [], rate = 48_000.0
+            let finished: Bool = await withCheckedContinuation { continuation in
+                var done = false
+                let timeout = DispatchWorkItem { if !done { done = true; continuation.resume(returning: false) } }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 60, execute: timeout)
+                synthesizer.write(utterance) { buffer in
+                    guard !done else { return }
+                    guard let pcm = buffer as? AVAudioPCMBuffer, pcm.frameLength > 0 else {
+                        done = true; timeout.cancel(); continuation.resume(returning: true); return
+                    }
+                    rate = pcm.format.sampleRate
+                    arrivals.append((Date().timeIntervalSince(start), Int(pcm.frameLength)))
+                    if let f = pcm.floatChannelData?[0] { samples.append(contentsOf: UnsafeBufferPointer(start: f, count: Int(pcm.frameLength))) }
+                    else if let i16 = pcm.int16ChannelData?[0] { samples.append(contentsOf: UnsafeBufferPointer(start: i16, count: Int(pcm.frameLength)).map { Float($0) / 32768 }) }
+                }
+            }
+            let seconds = Double(samples.count) / rate
+            let silence = Self.innerSilence(samples, rate: rate)
+            let wall = Date().timeIntervalSince(start)
+            print(String(format: "SYSPATH write %@: finished=%@ audio=%.2fs wall=%.2fs firstBuffer=%.0fms buffers=%d rate=%.0f longestInnerSilence=%.2fs silences=%@",
+                         name, finished ? "yes" : "NO", seconds, wall, (arrivals.first?.0 ?? -1) * 1000, arrivals.count, rate,
+                         silence.longest, "\(silence.runs)"))
+            if !finished { failures.append("\(name): did not finish within 60 s") }
+            if seconds < 1.0 { failures.append("\(name): only \(seconds) s audio") }
+            if silence.longest > 0.7 { failures.append("\(name): \(silence.longest) s silence inside speech") }
+        }
+        XCTAssertTrue(failures.isEmpty, failures.joined(separator: "; "))
+    }
+
+    /// speak() is the real-time path; the delegate's timing shows whether playback stalls.
+    @MainActor
+    func testSystemSpeakPathFinishesInRealTime() async throws {
+        let voice = try await emaVoice()
+        final class Observer: NSObject, AVSpeechSynthesizerDelegate {
+            var started: Date?, finished: Date?, cancelled = false, ranges = 0
+            var onEnd: (() -> Void)?
+            func speechSynthesizer(_ s: AVSpeechSynthesizer, didStart u: AVSpeechUtterance) { started = Date() }
+            func speechSynthesizer(_ s: AVSpeechSynthesizer, willSpeakRangeOfSpeechString r: NSRange, utterance u: AVSpeechUtterance) { ranges += 1 }
+            func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) { finished = Date(); onEnd?() }
+            func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) { cancelled = true; finished = Date(); onEnd?() }
+        }
+        var failures: [String] = []
+        for (name, text) in Self.phrases {
+            let synthesizer = AVSpeechSynthesizer()
+            let observer = Observer(); synthesizer.delegate = observer
+            let utterance = AVSpeechUtterance(string: text); utterance.voice = voice
+            let begin = Date()
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                var resumed = false
+                observer.onEnd = { if !resumed { resumed = true; continuation.resume() } }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 60) { if !resumed { resumed = true; continuation.resume() } }
+                synthesizer.speak(utterance)
+            }
+            let startMs = observer.started.map { $0.timeIntervalSince(begin) * 1000 } ?? -1
+            let total = observer.finished.map { $0.timeIntervalSince(begin) } ?? -1
+            print(String(format: "SYSPATH speak %@: didStart=%.0fms total=%.2fs cancelled=%@ wordCallbacks=%d",
+                         name, startMs, total, observer.cancelled ? "yes" : "no", observer.ranges))
+            if observer.finished == nil { failures.append("\(name): never finished") }
+            if observer.cancelled { failures.append("\(name): cancelled by the system") }
+        }
+        XCTAssertTrue(failures.isEmpty, failures.joined(separator: "; "))
+    }
+}
