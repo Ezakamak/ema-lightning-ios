@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE   /* usleep on glibc */
+#endif
 #include "ema_core.h"
 #include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #define EMA_MAX_SLOTS 8
 
@@ -117,7 +121,7 @@ void ema_stream_release(ema_stream *s, uint32_t slot) { atomic_store_explicit(&s
 uint64_t ema_stream_written(const ema_stream *s, uint32_t slot) { return atomic_load(&s->slots[slot].write_pos); }
 uint64_t ema_stream_pending(const ema_stream *s, uint32_t slot) { return atomic_load(&s->slots[slot].write_pos) - atomic_load(&s->slots[slot].read_pos); }
 
-uint32_t ema_stream_render(ema_stream *s, float *out, uint32_t frames, int32_t *complete) {
+static uint32_t take(ema_stream *s, float *out, uint32_t frames, int32_t *complete, int fill_and_count) {
     *complete = 0;
     int32_t cur = atomic_load_explicit(&s->current_slot, memory_order_acquire);
     if (cur < 0) { memset(out, 0, frames * sizeof(float)); *complete = 1; return 0; }
@@ -136,14 +140,36 @@ uint32_t ema_stream_render(ema_stream *s, float *out, uint32_t frames, int32_t *
         atomic_store_explicit(&sl->started, 1, memory_order_relaxed);
         atomic_fetch_add_explicit(&s->rendered, n, memory_order_relaxed);
     }
-    if (n < frames) memset(out + n, 0, (frames - n) * sizeof(float));
+    if (fill_and_count && n < frames) memset(out + n, 0, (frames - n) * sizeof(float));
     if (finished && r + n == w) {
         *complete = 1;
         if (!atomic_exchange_explicit(&sl->counted, 1, memory_order_relaxed)) atomic_fetch_add_explicit(&s->completed, 1, memory_order_relaxed);
-    } else if (n < frames && atomic_load_explicit(&sl->started, memory_order_relaxed)) {
+    } else if (fill_and_count && n < frames && atomic_load_explicit(&sl->started, memory_order_relaxed)) {
         atomic_fetch_add_explicit(&s->underruns, frames - n, memory_order_relaxed);
     }
     return n;
+}
+
+uint32_t ema_stream_render(ema_stream *s, float *out, uint32_t frames, int32_t *complete) {
+    return take(s, out, frames, complete, 1);
+}
+
+uint32_t ema_stream_render_wait(ema_stream *s, float *out, uint32_t frames, int32_t *complete, uint32_t timeout_ms) {
+    uint32_t filled = 0;
+    uint64_t waited_us = 0, limit_us = (uint64_t)timeout_ms * 1000;
+    *complete = 0;
+    for (;;) {
+        int32_t done = 0;
+        filled += take(s, out + filled, frames - filled, &done, 0);
+        if (done) { *complete = 1; break; }
+        if (filled == frames || waited_us >= limit_us) break;
+        usleep(1000); waited_us += 1000;
+    }
+    if (filled < frames) {
+        memset(out + filled, 0, (frames - filled) * sizeof(float));
+        if (!*complete) atomic_fetch_add_explicit(&s->underruns, frames - filled, memory_order_relaxed);   // timed out
+    }
+    return filled;
 }
 
 void ema_stream_stats_get(const ema_stream *s, ema_stream_stats *o) {

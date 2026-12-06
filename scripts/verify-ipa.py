@@ -41,7 +41,7 @@ with zipfile.ZipFile(sys.argv[1]) as archive:
     assert ext + 'Info.plist' in names, 'Missing PlugIns/EMASpeechProvider.appex'
     ext_info = plistlib.loads(archive.read(ext + 'Info.plist'))
     assert ext_info['CFBundleIdentifier'] == info['CFBundleIdentifier'] + '.speechprovider'
-    assert ext_info['NSExtension']['NSExtensionPointIdentifier'] == 'com.apple.AudioUnit'
+    assert ext_info['NSExtension']['NSExtensionPointIdentifier'] == 'com.apple.AudioUnit-Speech'  # what Apple's own speech synthesizers declare
     comp = ext_info['NSExtension']['NSExtensionAttributes']['AudioComponents'][0]
     assert comp['type'] == 'ausp' and comp['sandboxSafe'] is True
     assert ext_info['CFBundleShortVersionString'] == info['CFBundleShortVersionString'], 'Extension/app version mismatch'

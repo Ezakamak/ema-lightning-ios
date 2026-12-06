@@ -6,7 +6,8 @@ import os
 
 /// Offline Turkish EMA voice for VoiceOver, Speak Screen and AVSpeechSynthesizer.
 /// - No network, no WebKit, no logging of request text. Inference runs on the service's worker
-///   thread; the render block only copies PCM from a lock-free ring buffer.
+///   thread; the render block copies PCM from a lock-free ring buffer and, because providers are rendered offline,
+///   waits (without locks) for audio that is not produced yet instead of returning silence.
 public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUnit {
     /// Stable for the life of the product: changing it resets every user's selected voice.
     public static let voiceIdentifier = "net.ekatech.ema-lightning-ios.voice.tr-TR.ema"
@@ -92,7 +93,9 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
             }
             guard let out = target else { return kAudioUnitErr_Uninitialized }
             var complete = false
-            let n = service.render(into: out, frames: frameCount, complete: &complete)
+            // Speech providers are rendered offline (Apple's ausp template): the host pulls as fast as it can. Returning
+            // silence while synthesis is behind put that silence into the speech, so wait for real audio instead.
+            let n = service.renderWaiting(into: out, frames: frameCount, timeoutMilliseconds: 20_000, complete: &complete)
             buffers[0].mDataByteSize = frameCount * UInt32(MemoryLayout<Float>.size)
             if complete { actionFlags.pointee = .offlineUnitRenderAction_Complete }
             trace.record(frames: frameCount, real: n, complete: complete)

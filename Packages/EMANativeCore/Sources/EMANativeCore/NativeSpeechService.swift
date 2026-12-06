@@ -135,6 +135,16 @@ public final class NativeSpeechService: @unchecked Sendable {
         return n
     }
 
+    /// For offline hosts. iOS renders speech synthesis providers offline, pulling as fast as it can: returning silence
+    /// while the producer is behind inserted that silence into the speech (device: pauses, and a preview that started
+    /// minutes late after the model load was filled with silence). Waits for real audio instead; no lock is taken.
+    public func renderWaiting(into out: UnsafeMutablePointer<Float>, frames: UInt32, timeoutMilliseconds: UInt32, complete: inout Bool) -> UInt32 {
+        var flag: Int32 = 0
+        let n = ema_stream_render_wait(streamPointer, out, frames, &flag, timeoutMilliseconds)
+        complete = flag != 0
+        return n
+    }
+
     // MARK: Worker
 
     private func fail(_ category: String) {
