@@ -159,6 +159,16 @@ jobs:
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO -resultBundlePath build/NativeSimulator.xcresult 2>&1 | tee build/simulator-tests.log
           grep -E "Test Case .*(passed|failed|skipped)" build/simulator-tests.log || true
+      - name: Collect provider and system speech logs
+        if: always()
+        run: |
+          device=$(cat build/simulator-id 2>/dev/null || true)
+          [ -n "$device" ] || exit 0
+          xcrun simctl spawn "$device" log show --last 40m --info --debug --style compact \
+            --predicate 'subsystem == "net.ekatech.ema-lightning-ios.speechprovider" OR process == "EMASpeechProvider" OR process CONTAINS[c] "speech" OR subsystem CONTAINS[c] "speech" OR eventMessage CONTAINS[c] "EMASpeechProvider"' \
+            > build/provider-log.txt 2>&1 || true
+          wc -l build/provider-log.txt
+          grep -E "EMASpeechProvider|speechprovider" build/provider-log.txt | tail -n 300 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -167,6 +177,7 @@ jobs:
             build/NativeSimulator.xcresult
             build/simulator-tests.log
             build/simulator-boot.log
+            build/provider-log.txt
 
   ipa:
     name: Unsigned device IPA with embedded extension

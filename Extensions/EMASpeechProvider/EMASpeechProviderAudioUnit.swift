@@ -21,6 +21,8 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
     private static let maximumFrames: AUAudioFrameCount = 4096
     private let scratch = UnsafeMutablePointer<Float>.allocate(capacity: Int(maximumFrames))
     private var currentRequest: AVSpeechSynthesisProviderRequest?
+    /// Render-thread breadcrumbs, written without locks and logged off the render thread by the diagnostics timer.
+    private let renderTrace = RenderTrace()
     private let diagnostics = ProviderDiagnosticsWriter(appGroup: EMASpeechProviderAudioUnit.appGroup)
 
     @objc
@@ -45,7 +47,7 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
         try super.init(componentDescription: componentDescription, options: options)
         _outputBusses = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [outputBus])
         maximumFramesToRender = Self.maximumFrames
-        diagnostics.begin(service: service, state: "idle")
+        diagnostics.begin(service: service, state: "idle", trace: renderTrace)
     }
 
     deinit { service.cancel(); scratch.deallocate() }
@@ -66,9 +68,11 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
     public override func allocateRenderResources() throws {
         try super.allocateRenderResources()
         service.setOutputSampleRate(outputBus.format.sampleRate)
+        diagnostics.event("allocate rate=\(Int(outputBus.format.sampleRate)) ch=\(outputBus.format.channelCount) max=\(maximumFramesToRender)")
     }
 
     public override func deallocateRenderResources() {
+        diagnostics.event("deallocate")
         service.cancel()
         super.deallocateRenderResources()
     }
@@ -77,6 +81,7 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
         let service = self.service
         let scratch = self.scratch
         let limit = Self.maximumFrames
+        let trace = renderTrace
         return { actionFlags, _, frameCount, _, outputData, _, _ in
             let buffers = UnsafeMutableAudioBufferListPointer(outputData)
             guard buffers.count > 0 else { return noErr }
@@ -87,16 +92,18 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
             }
             guard let out = target else { return kAudioUnitErr_Uninitialized }
             var complete = false
-            _ = service.render(into: out, frames: frameCount, complete: &complete)
+            let n = service.render(into: out, frames: frameCount, complete: &complete)
             buffers[0].mDataByteSize = frameCount * UInt32(MemoryLayout<Float>.size)
             if complete { actionFlags.pointee = .offlineUnitRenderAction_Complete }
+            trace.record(frames: frameCount, real: n, complete: complete)
             return noErr
         }
     }
 
     public override func synthesizeSpeechRequest(_ speechRequest: AVSpeechSynthesisProviderRequest) {
         currentRequest = speechRequest
-        diagnostics.begin(service: service, state: "running")
+        diagnostics.event("synthesize ssml=\(speechRequest.ssmlRepresentation.utf16.count)u16 rate=\(Int(outputBus.format.sampleRate))")
+        diagnostics.begin(service: service, state: "running", trace: renderTrace)
         let sink = speechSynthesisOutputMetadataBlock
         // The system's text is processed in memory only; nothing about it is logged or stored.
         service.speak(NativeSpeechRequest(text: speechRequest.ssmlRepresentation, isSSML: true)) { [weak speechRequest] marker in
@@ -113,6 +120,7 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
     }
 
     public override func cancelSpeechRequest() {
+        diagnostics.event("cancel")
         service.cancel()
         currentRequest = nil
     }
@@ -131,6 +139,10 @@ final class ProviderDiagnosticsWriter: @unchecked Sendable {
     private var baseline = 0
     private var state = "idle"
     private var ticks = 0
+    private var events: [String] = []
+    private var trace: RenderTrace?
+    private var lastTraceLine = ""
+    private static let log = Logger(subsystem: "net.ekatech.ema-lightning-ios.speechprovider", category: "host")
 
     init(appGroup: String) {
         url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
@@ -138,8 +150,22 @@ final class ProviderDiagnosticsWriter: @unchecked Sendable {
     }
 
     /// Starts reporting for one request (or writes a single idle snapshot).
-    func begin(service: NativeSpeechService, state newState: String) {
-        guard url != nil else { return }
+    /// Host call sequence (no text). Kept to the last 40 entries and mirrored to the unified log.
+    func event(_ name: String) {
+        let t = Date()
+        queue.async { [self] in
+            Self.log.info("\(name, privacy: .public)")
+            events.append(String(format: "%.3f ", t.timeIntervalSince1970.truncatingRemainder(dividingBy: 1000)) + name)
+            if events.count > 40 { events.removeFirst(events.count - 40) }
+        }
+    }
+
+    func begin(service: NativeSpeechService, state newState: String, trace newTrace: RenderTrace) {
+        queue.async { [self] in
+            trace = newTrace
+            if newState == "running" { newTrace.reset() }
+        }
+        guard url != nil || newState == "running" else { return }
         queue.async { [self] in
             timer?.cancel(); timer = nil
             state = newState; startedAt = Date(); ticks = 0; peakMB = 0
@@ -151,6 +177,10 @@ final class ProviderDiagnosticsWriter: @unchecked Sendable {
             t.schedule(deadline: .now() + 0.25, repeating: 0.25)
             t.setEventHandler { [self] in
                 ticks += 1
+                if let line = trace?.summary(), line != lastTraceLine {
+                    lastTraceLine = line
+                    Self.log.info("render \(line, privacy: .public)")
+                }
                 let d = service.diagnostics
                 if d.completed + d.cancelled + d.failures > baseline {
                     state = d.failures > 0 && d.lastError != nil && d.completed + d.cancelled == 0 ? "failed" : (d.cancelled > 0 && d.completed == 0 ? "cancelled" : "finished")
@@ -172,7 +202,11 @@ final class ProviderDiagnosticsWriter: @unchecked Sendable {
     }
 
     private func write(_ d: NativeSpeechDiagnostics) {
-        guard let url else { return }
+        guard let url else {
+            let u = d.stream.underrun_frames
+            Self.log.info("stats requests=\(d.requests) completed=\(d.completed) cancelled=\(d.cancelled) failures=\(d.failures) error=\(d.lastError ?? "-", privacy: .public) underrunFrames=\(u) rendered=\(d.stream.rendered_samples)")
+            return
+        }
         let footprint = Self.footprintMB()
         peakMB = max(peakMB, footprint)
         let report: [String: Any] = [
@@ -194,9 +228,32 @@ final class ProviderDiagnosticsWriter: @unchecked Sendable {
             "underrunSeconds": Double(d.stream.underrun_frames) / 48_000,
             "droppedSeconds": Double(d.stream.dropped_samples) / 48_000,
             "dictionary": d.dictionaryStatus,
+            "events": events,
+            "render": trace?.summary() ?? "",
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]) else { return }
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: url, options: .atomic)
+    }
+}
+
+/// Lock-free counters written by the render thread only. Read (racily, for diagnostics) by the timer.
+final class RenderTrace: @unchecked Sendable {
+    private let values = UnsafeMutablePointer<UInt64>.allocate(capacity: 8)
+    init() { values.initialize(repeating: 0, count: 8) }
+    deinit { values.deallocate() }
+    func reset() { for i in 0..<8 { values[i] = 0 } }
+    /// 0 calls, 1 frames requested, 2 real frames, 3 calls before first audio, 4 complete flags, 5 last frameCount,
+    /// 6 calls that got fewer real frames than requested after audio started, 7 max frameCount
+    func record(frames: UInt32, real: UInt32, complete: Bool) {
+        values[0] &+= 1; values[1] &+= UInt64(frames); values[2] &+= UInt64(real)
+        if values[2] == 0 { values[3] &+= 1 }
+        if complete { values[4] &+= 1 }
+        values[5] = UInt64(frames)
+        if values[2] > 0 && real < frames && !complete { values[6] &+= 1 }
+        if UInt64(frames) > values[7] { values[7] = UInt64(frames) }
+    }
+    func summary() -> String {
+        "calls=\(values[0]) requested=\(values[1]) real=\(values[2]) beforeAudio=\(values[3]) completeFlags=\(values[4]) short=\(values[6]) frameCount=\(values[5]) maxFrameCount=\(values[7])"
     }
 }

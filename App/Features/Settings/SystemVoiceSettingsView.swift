@@ -59,6 +59,7 @@ struct ProviderReport: Decodable {
     var lastError: String, modelInitMs: Double, timeToFirstPCMMs: Double
     var audioSeconds: Double, realTimeFactor: Double
     var renderedSeconds: Double, underrunSeconds: Double, droppedSeconds: Double
+    var events: [String]?, render: String?
 
     static func load() -> ProviderReport? {
         guard let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: PronunciationSnapshotPublisher.appGroup)?
@@ -177,6 +178,8 @@ struct SystemVoiceSettingsView: View {
         lines.append(String(format: "İlk ses: %.0f ms. Üretilen ses: %.1f sn. Üretim hızı çarpanı: %.2f.", r.timeToFirstPCMMs, r.audioSeconds, r.realTimeFactor))
         lines.append(String(format: "Çalınan: %.1f sn. Kesinti (boşluk): %.1f sn. Atılan: %.1f sn.", r.renderedSeconds, r.underrunSeconds, r.droppedSeconds))
         lines.append("İstek: \(r.requests), tamam: \(r.completed), iptal: \(r.cancelled), hata: \(r.failures). Model yükleme: \(Int(r.modelInitMs)) ms.")
+        if let render = r.render, !render.isEmpty { lines.append("Çalma: \(render)") }
+        if let events = r.events, !events.isEmpty { lines.append("iOS çağrıları: " + events.suffix(12).joined(separator: " · ")) }
         return lines.joined(separator: "\n")
     }
     private var snapshotText: String {
