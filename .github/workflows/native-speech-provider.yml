@@ -215,9 +215,10 @@ jobs:
     steps:
       - name: Apple speech extensions in the iOS simulator runtime
         run: |
+          set +e +o pipefail
           sudo xcode-select -s /Applications/Xcode_26.5.app/Contents/Developer
           xcrun simctl list runtimes || true
-          roots=$(find /Library/Developer/CoreSimulator -maxdepth 16 -type d -name RuntimeRoot 2>/dev/null | head -5)
+          roots=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; print('\\n'.join(r['runtimeRoot'] for r in json.load(sys.stdin)['runtimes'] if r.get('platform')=='iOS' and r.get('runtimeRoot')))" || true)
           echo "roots: $roots"
           for root in $roots; do
             find "$root" -name "*.appex" \( -iname "*AUSP*" -o -iname "*Synthesizer*" -o -iname "*TTS*" \) 2>/dev/null | head -12 | while read appex; do
@@ -228,6 +229,7 @@ jobs:
           done
       - name: Xcode speech synthesizer template
         run: |
+          set +e +o pipefail
           t="/Applications/Xcode_26.5.app/Contents/Developer/Library/Xcode/Templates/Project Templates/MultiPlatform/Application Extension/Audio Unit Extension.xctemplate"
           plutil -convert json -o /tmp/template.json "$t/TemplateInfo.plist"
           python3 - <<'PY'
