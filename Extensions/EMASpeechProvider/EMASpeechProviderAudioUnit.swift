@@ -21,6 +21,7 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
     private static let maximumFrames: AUAudioFrameCount = 4096
     private let scratch = UnsafeMutablePointer<Float>.allocate(capacity: Int(maximumFrames))
     private var currentRequest: AVSpeechSynthesisProviderRequest?
+    private let diagnostics = ProviderDiagnosticsWriter(appGroup: EMASpeechProviderAudioUnit.appGroup)
 
     @objc
     override init(componentDescription: AudioComponentDescription, options: AudioComponentInstantiationOptions) throws {
@@ -44,6 +45,7 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
         try super.init(componentDescription: componentDescription, options: options)
         _outputBusses = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [outputBus])
         maximumFramesToRender = Self.maximumFrames
+        diagnostics.begin(service: service, state: "idle")
     }
 
     deinit { service.cancel(); scratch.deallocate() }
@@ -94,6 +96,7 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
 
     public override func synthesizeSpeechRequest(_ speechRequest: AVSpeechSynthesisProviderRequest) {
         currentRequest = speechRequest
+        diagnostics.begin(service: service, state: "running")
         let sink = speechSynthesisOutputMetadataBlock
         // The system's text is processed in memory only; nothing about it is logged or stored.
         service.speak(NativeSpeechRequest(text: speechRequest.ssmlRepresentation, isSSML: true)) { [weak speechRequest] marker in
@@ -112,5 +115,88 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
     public override func cancelSpeechRequest() {
         service.cancel()
         currentRequest = nil
+    }
+}
+
+/// Technical, text-free report for the app's "Sistem Sesi" screen. It exists because the extension cannot be debugged
+/// on a device without a Mac: the app shows what the last request did (memory, first audio, gaps, failures).
+/// If the process is killed during a request the file keeps state "running" with a stale update time, which the app
+/// reports as an unexpected stop.
+final class ProviderDiagnosticsWriter: @unchecked Sendable {
+    private let url: URL?
+    private let queue = DispatchQueue(label: "net.ekatech.ema.provider-diagnostics", qos: .utility)
+    private var timer: DispatchSourceTimer?
+    private var peakMB = 0.0
+    private var startedAt = Date()
+    private var baseline = 0
+    private var state = "idle"
+    private var ticks = 0
+
+    init(appGroup: String) {
+        url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
+            .appendingPathComponent("Library/Application Support/EMA/provider-diagnostics.json")
+    }
+
+    /// Starts reporting for one request (or writes a single idle snapshot).
+    func begin(service: NativeSpeechService, state newState: String) {
+        guard url != nil else { return }
+        queue.async { [self] in
+            timer?.cancel(); timer = nil
+            state = newState; startedAt = Date(); ticks = 0; peakMB = 0
+            let d = service.diagnostics
+            baseline = d.completed + d.cancelled + d.failures
+            write(service.diagnostics)
+            guard newState == "running" else { return }
+            let t = DispatchSource.makeTimerSource(queue: queue)
+            t.schedule(deadline: .now() + 0.25, repeating: 0.25)
+            t.setEventHandler { [self] in
+                ticks += 1
+                let d = service.diagnostics
+                if d.completed + d.cancelled + d.failures > baseline {
+                    state = d.failures > 0 && d.lastError != nil && d.completed + d.cancelled == 0 ? "failed" : (d.cancelled > 0 && d.completed == 0 ? "cancelled" : "finished")
+                    write(d); timer?.cancel(); timer = nil
+                } else if ticks > 2400 { timer?.cancel(); timer = nil }   // 10 minutes
+                else { write(d) }
+            }
+            timer = t; t.resume()
+        }
+    }
+
+    private static func footprintMB() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return result == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+    }
+
+    private func write(_ d: NativeSpeechDiagnostics) {
+        guard let url else { return }
+        let footprint = Self.footprintMB()
+        peakMB = max(peakMB, footprint)
+        let report: [String: Any] = [
+            "schema": 1,
+            "state": state,
+            "pid": Int(getpid()),
+            "startedAt": startedAt.timeIntervalSince1970,
+            "updatedAt": Date().timeIntervalSince1970,
+            "footprintMB": footprint,
+            "peakFootprintMB": peakMB,
+            "availableMB": Double(os_proc_available_memory()) / 1_048_576,
+            "requests": d.requests, "completed": d.completed, "cancelled": d.cancelled, "failures": d.failures,
+            "lastError": d.lastError ?? "",
+            "modelInitMs": d.modelInitializationMs,
+            "timeToFirstPCMMs": d.lastStats.timeToFirstPCMMs,
+            "audioSeconds": d.lastStats.audioSeconds,
+            "realTimeFactor": d.lastStats.realTimeFactor,
+            "renderedSeconds": Double(d.stream.rendered_samples) / 48_000,
+            "underrunSeconds": Double(d.stream.underrun_frames) / 48_000,
+            "droppedSeconds": Double(d.stream.dropped_samples) / 48_000,
+            "dictionary": d.dictionaryStatus,
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: report, options: [.sortedKeys]) else { return }
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: url, options: .atomic)
     }
 }
