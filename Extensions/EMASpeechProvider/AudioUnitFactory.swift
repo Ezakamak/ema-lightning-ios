@@ -3,8 +3,7 @@ import AVFoundation
 import CoreAudioKit
 
 /// Creates the speech synthesis audio unit. Contract verified against Apple's sample project
-/// "Creating a custom speech synthesizer" (type `ausp`). Extension point com.apple.AudioUnit-Speech, as declared by
-/// Apple's own speech synthesizers (SiriAUSP, MacinTalkAUSP, MauiAUSP); iOS discovers speech voices there.
+/// "Creating a custom speech synthesizer" (com.apple.AudioUnit extension point, type `ausp`).
 public final class AudioUnitFactory: NSObject, AUAudioUnitFactory {
     private var audioUnit: AUAudioUnit?
     public func beginRequest(with context: NSExtensionContext) {}
