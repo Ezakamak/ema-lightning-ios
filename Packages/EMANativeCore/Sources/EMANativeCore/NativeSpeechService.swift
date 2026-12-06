@@ -50,10 +50,16 @@ public final class NativeSpeechService: @unchecked Sendable {
         public var dictionarySnapshotURL: URL?
         public var bundledDictionaryURL: URL?
         public var outputSampleRate: Double = 48_000
-        public var slotSeconds: Double = 2
+        /// How far the producer may run ahead of playback. Each piece's text and sound models run before any of its audio
+        /// exists; with only 2 s of lead a slower CPU ran the ring empty there and the listener heard a pause (device report).
+        /// 12 s x 3 slots x 48 kHz Float32 is about 6.9 MB.
+        public var slotSeconds: Double = 12
         public var maximumSectionCharacters = 600
         /// A request is abandoned when the host stops pulling audio for this long (the ring is full and nothing drains).
-        public var consumerStallTimeout: TimeInterval = 10
+        /// Only a safety net for a host that vanished without cancelling: the provider's deinit and cancel paths end the
+        /// request at once. 10 s cut real requests short when the host paused pulling (HostLifecycleTests: 12 of 16.7 s
+        /// played), which matches the device report of speech stopping before the end.
+        public var consumerStallTimeout: TimeInterval = 300
         public var synthesizer = EMASynthesizer.Configuration()
         public init(modelDirectory: URL) { self.modelDirectory = modelDirectory }
     }
@@ -125,6 +131,16 @@ public final class NativeSpeechService: @unchecked Sendable {
     public func render(into out: UnsafeMutablePointer<Float>, frames: UInt32, complete: inout Bool) -> UInt32 {
         var flag: Int32 = 0
         let n = ema_stream_render(streamPointer, out, frames, &flag)
+        complete = flag != 0
+        return n
+    }
+
+    /// For offline hosts. iOS renders speech synthesis providers offline, pulling as fast as it can: returning silence
+    /// while the producer is behind inserted that silence into the speech (device: pauses, and a preview that started
+    /// minutes late after the model load was filled with silence). Waits for real audio instead; no lock is taken.
+    public func renderWaiting(into out: UnsafeMutablePointer<Float>, frames: UInt32, timeoutMilliseconds: UInt32, complete: inout Bool) -> UInt32 {
+        var flag: Int32 = 0
+        let n = ema_stream_render_wait(streamPointer, out, frames, &flag, timeoutMilliseconds)
         complete = flag != 0
         return n
     }
