@@ -1,6 +1,6 @@
 # System voice: "EMA Lightning – Türkçe" (1.3.0)
 
-EMA Lightning ships an Apple **Speech Synthesis Provider** audio-unit extension (`ausp`, `com.apple.AudioUnit`) that exposes one offline Turkish voice (`tr-TR`, identifier `net.ekatech.ema-lightning-ios.voice.tr-TR.ema`). It runs the native engine in the extension process, so it works when the app is not running.
+EMA Lightning ships an Apple **Speech Synthesis Provider** audio-unit extension (`ausp`, `com.apple.AudioUnit-Speech`) that exposes one offline Turkish voice (`tr-TR`, identifier `net.ekatech.ema-lightning-ios.voice.tr-TR.ema`). It runs the native engine in the extension process, so it works when the app is not running.
 
 ## Using it
 1. Install the app. 2. Settings > Accessibility > Spoken Content > Voices > Turkish > EMA Lightning, or Settings > Accessibility > VoiceOver > Speech > Voice. 3. In the app: Settings > "Sistem Sesi ve Erişilebilirlik" has availability status, guides and a listening test.

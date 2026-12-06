@@ -89,6 +89,10 @@ uint64_t ema_stream_pending(const ema_stream *stream, uint32_t slot);
 /// Render thread. Fills `out` (zero padded). Sets *complete to 1 when the current request has been
 /// rendered to its end, was cancelled, or none is active. Returns real (non-padding) samples.
 uint32_t ema_stream_render(ema_stream *stream, float *out, uint32_t frames, int32_t *complete);
+/// Offline hosts (speech synthesis providers are rendered offline): waits up to timeout_ms for real audio instead of
+/// returning silence, so a producer that is momentarily behind never inserts a gap. Returns early when the request
+/// finishes or is cancelled (complete = 1). Zero-fills only what is left after completion or a timeout.
+uint32_t ema_stream_render_wait(ema_stream *stream, float *out, uint32_t frames, int32_t *complete, uint32_t timeout_ms);
 void ema_stream_stats_get(const ema_stream *stream, ema_stream_stats *stats);
 
 #ifdef __cplusplus
