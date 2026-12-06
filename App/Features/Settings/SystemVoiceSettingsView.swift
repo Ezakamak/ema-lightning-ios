@@ -11,6 +11,7 @@ final class SystemVoiceProbe: NSObject, ObservableObject, AVSpeechSynthesizerDel
     static let voiceIdentifier = "net.ekatech.ema-lightning-ios.voice.tr-TR.ema"
 
     @Published private(set) var availability: Availability = .checking
+    @Published private(set) var report: ProviderReport?
     @Published private(set) var previewState: PreviewState = .idle
     enum PreviewState: Equatable { case idle, speaking, finished, voiceUnavailable }
     private let synthesizer = AVSpeechSynthesizer()
@@ -28,6 +29,7 @@ final class SystemVoiceProbe: NSObject, ObservableObject, AVSpeechSynthesizerDel
 
     func refresh() {
         availability = AVSpeechSynthesisVoice.speechVoices().contains { $0.identifier == Self.voiceIdentifier } ? .registered : .notRegistered
+        report = ProviderReport.load()
     }
 
     /// Speaks through the *system* with EMA's provider voice, i.e. through the extension.
@@ -46,6 +48,23 @@ final class SystemVoiceProbe: NSObject, ObservableObject, AVSpeechSynthesizerDel
     }
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         Task { @MainActor in if self.previewState == .speaking { self.previewState = .idle } }
+    }
+}
+
+/// Written by the speech extension into the App Group (see ProviderDiagnosticsWriter). Contains no text.
+struct ProviderReport: Decodable {
+    var state: String, updatedAt: Double
+    var footprintMB: Double, peakFootprintMB: Double, availableMB: Double
+    var requests: Int, completed: Int, cancelled: Int, failures: Int
+    var lastError: String, modelInitMs: Double, timeToFirstPCMMs: Double
+    var audioSeconds: Double, realTimeFactor: Double
+    var renderedSeconds: Double, underrunSeconds: Double, droppedSeconds: Double
+
+    static func load() -> ProviderReport? {
+        guard let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: PronunciationSnapshotPublisher.appGroup)?
+            .appendingPathComponent("Library/Application Support/EMA/provider-diagnostics.json"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(ProviderReport.self, from: data)
     }
 }
 
@@ -69,6 +88,7 @@ struct SystemVoiceSettingsView: View {
                     statusRow(title: "Seçili ses", value: "iOS bu bilgiyi uygulamalarla paylaşmaz. Seçimi aşağıdaki adımlarla kendiniz yaparsınız.")
                     statusRow(title: "Çevrimdışı çalışma", value: "Ses modeli uygulamanın içindedir; ağ erişimi kullanılmaz.")
                     statusRow(title: "Kişisel sözlük", value: snapshotText)
+                    statusRow(title: "Son okuma ölçümü", value: reportText)
                     Button("Durumu yenile") { probe.refresh(); pronunciations.publishSnapshot() }
                         .buttonStyle(.bordered)
                     note("Sağlayıcı kaydı, iOS’un EMA sesini ses listesinde görüp görmediğini gösterir. Uygulama yüklendikten sonra listede görünmesi bir süre alabilir.")
@@ -140,6 +160,24 @@ struct SystemVoiceSettingsView: View {
         case .registered: return "Kayıtlı: iOS EMA Lightning – Türkçe sesini görüyor."
         case .notRegistered: return "Henüz bulunamadı."
         }
+    }
+    private var reportText: String {
+        guard let r = probe.report else { return "Henüz ölçüm yok. Sistem sesiyle bir şey okutup “Durumu yenile”ye basın." }
+        let age = Int(Date().timeIntervalSince1970 - r.updatedAt)
+        var lines: [String] = []
+        switch r.state {
+        case "running" where age > 5: lines.append("Okuma sırasında eklenti beklenmedik şekilde kapanmış olabilir (\(age) sn önce son kayıt).")
+        case "running": lines.append("Okuma sürüyor.")
+        case "finished": lines.append("Son okuma tamamlandı.")
+        case "cancelled": lines.append("Son okuma iptal edildi.")
+        case "failed": lines.append("Son okuma hata verdi: \(r.lastError).")
+        default: lines.append("Eklenti boşta.")
+        }
+        lines.append(String(format: "Bellek: %.0f MB (tepe %.0f MB), iOS’un verdiği kalan pay: %.0f MB.", r.footprintMB, r.peakFootprintMB, r.availableMB))
+        lines.append(String(format: "İlk ses: %.0f ms. Üretilen ses: %.1f sn. Üretim hızı çarpanı: %.2f.", r.timeToFirstPCMMs, r.audioSeconds, r.realTimeFactor))
+        lines.append(String(format: "Çalınan: %.1f sn. Kesinti (boşluk): %.1f sn. Atılan: %.1f sn.", r.renderedSeconds, r.underrunSeconds, r.droppedSeconds))
+        lines.append("İstek: \(r.requests), tamam: \(r.completed), iptal: \(r.cancelled), hata: \(r.failures). Model yükleme: \(Int(r.modelInitMs)) ms.")
+        return lines.joined(separator: "\n")
     }
     private var snapshotText: String {
         switch pronunciations.snapshotOutcome {
