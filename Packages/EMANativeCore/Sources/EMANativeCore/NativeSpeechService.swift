@@ -56,7 +56,10 @@ public final class NativeSpeechService: @unchecked Sendable {
         public var slotSeconds: Double = 12
         public var maximumSectionCharacters = 600
         /// A request is abandoned when the host stops pulling audio for this long (the ring is full and nothing drains).
-        public var consumerStallTimeout: TimeInterval = 10
+        /// Only a safety net for a host that vanished without cancelling: the provider's deinit and cancel paths end the
+        /// request at once. 10 s cut real requests short when the host paused pulling (HostLifecycleTests: 12 of 16.7 s
+        /// played), which matches the device report of speech stopping before the end.
+        public var consumerStallTimeout: TimeInterval = 300
         public var synthesizer = EMASynthesizer.Configuration()
         public init(modelDirectory: URL) { self.modelDirectory = modelDirectory }
     }
