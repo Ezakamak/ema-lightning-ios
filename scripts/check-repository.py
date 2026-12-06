@@ -101,7 +101,7 @@ assert 'APPLICATION_EXTENSION_API_ONLY = YES' in project and 'Embed Foundation E
 
 ext = root / 'Extensions/EMASpeechProvider'
 ext_info = plistlib.loads((ext / 'Info.plist').read_bytes())
-assert ext_info['NSExtension']['NSExtensionPointIdentifier'] == 'com.apple.AudioUnit-Speech'  # what Apple's own speech synthesizers declare
+assert ext_info['NSExtension']['NSExtensionPointIdentifier'] == 'com.apple.AudioUnit'
 component = ext_info['NSExtension']['NSExtensionAttributes']['AudioComponents'][0]
 assert component['type'] == 'ausp' and component['tags'] == ['Speech Synthesizer'] and component['sandboxSafe'] is True
 ent = plistlib.loads((ext / 'EMASpeechProvider.entitlements').read_bytes())
