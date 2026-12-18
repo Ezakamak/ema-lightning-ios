@@ -544,7 +544,7 @@ final class LongTextQuickModeTests: XCTestCase {
         XCTAssertGreaterThan(model.text.count, SpeechRequest.maximumLength)
         model.speak()
         XCTAssertNil(model.errorMessage)
-        try await waitUntilIdle(model, seconds: 420)
+        try await waitUntilIdle(model, seconds: 200)
         XCTAssertNil(model.errorMessage, model.errorMessage ?? "")
         XCTAssertEqual(library.recordings.count, 1, "one joined recording, not one per part")
         let recording = try XCTUnwrap(library.recordings.first)
@@ -578,7 +578,7 @@ final class LongTextQuickModeTests: XCTestCase {
         // A new short request works right away.
         model.text = "Merhaba dünya."
         model.speak()
-        try await waitUntilIdle(model, seconds: 240)
+        try await waitUntilIdle(model, seconds: 120)
         XCTAssertNil(model.errorMessage, model.errorMessage ?? "")
         XCTAssertEqual(library.recordings.count, 1)
     }
