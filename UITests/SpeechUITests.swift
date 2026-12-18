@@ -114,6 +114,13 @@ final class AccessibilityUITests: XCTestCase {
         // (paste → review, job → done), on different elements each run, and never in the later passes of the same screen.
         // Let the list finish its layout and animations before the first audit.
         Thread.sleep(forTimeInterval: 2.0)
+        // CI showed the unstable findings only in the first audit run after a screen change, on texts that measurably do scale
+        // (testAudiobookReviewTextsReallyGrowAtLargestAccessibilityTextSize). One unchecked warm-up run lets the audit's own
+        // text-size round trip settle; the four checked passes below are unchanged, so a real finding still fails (it repeats in every pass).
+        var warmup = 0
+        try? app.performAccessibilityAudit(for: [.dynamicType]) { issue in warmup += 1; return true }
+        print("AUDIT-WARMUP ignored \(warmup) finding(s)")
+        Thread.sleep(forTimeInterval: 1.0)
         for pass in 0..<4 {
             // Visible content area: below the navigation bar and above the app's own tab bar.
             let window = app.windows.firstMatch.frame
@@ -299,6 +306,7 @@ final class AccessibilityUITests: XCTestCase {
                 var attempts = 0
                 while !element.exists && attempts < 8 { app.swipeUp(); attempts += 1 }
                 if element.exists { heights[name] = element.frame.height }
+                else { print("DYNTYPE-MISSING \(name) texts=\(app.staticTexts.allElementsBoundByIndex.prefix(40).map { String($0.label.prefix(50)) })") }
             }
             let close = app.buttons["Kapat"].firstMatch
             if close.exists { heights["Kapat(button)"] = close.frame.height }
