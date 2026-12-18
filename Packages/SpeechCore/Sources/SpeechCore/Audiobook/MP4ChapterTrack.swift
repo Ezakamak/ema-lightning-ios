@@ -64,6 +64,142 @@ public enum MP4ChapterTrack {
     ///     (QuickTime's "English" code).
     public static func addingChapterTrack(to file: Data, chapters: [Chapter], totalDuration: TimeInterval,
                                           language: String? = "tur") throws -> Data {
+        let file = file.startIndex == 0 ? file : Data(file)
+        let plan = try makePlan(DataSource(data: file), chapters: chapters, totalDuration: totalDuration, language: language)
+        var out = Data()
+        out.reserveCapacity(file.count + plan.moov.count - (plan.moovEnd - plan.moovStart) + plan.textMdat.count)
+        out.append(file[0..<plan.moovStart])
+        out.append(contentsOf: plan.moov)
+        out.append(file[plan.moovEnd..<file.count])
+        out.append(contentsOf: plan.textMdat)
+        return out
+    }
+
+    /// Same result as the `Data` variant (byte for byte), but file to file with memory proportional to the `moov` box only:
+    /// the audio `mdat` is copied in 1 MiB blocks and never held in memory. Writes to a temporary file next to `output` and
+    /// renames it over `output` when complete; the temporary file is removed on any failure. `input` and `output` may be the same file.
+    public static func addingChapterTrack(from input: URL, to output: URL, chapters: [Chapter], totalDuration: TimeInterval,
+                                          language: String? = "tur") throws {
+        let source = try FileSource(url: input)
+        defer { try? source.handle.close() }
+        let plan = try makePlan(source, chapters: chapters, totalDuration: totalDuration, language: language)
+
+        let temporary = output.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).chapters.tmp")
+        guard FileManager.default.createFile(atPath: temporary.path, contents: nil) else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: temporary.path])
+        }
+        do {
+            let target = try FileHandle(forWritingTo: temporary)
+            defer { try? target.close() }
+            try copy(source, 0..<plan.moovStart, to: target)
+            try target.write(contentsOf: Data(plan.moov))
+            try copy(source, plan.moovEnd..<source.count, to: target)
+            try target.write(contentsOf: Data(plan.textMdat))
+            try target.synchronize()
+            try target.close()
+            guard rename(temporary.path, output.path) == 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: temporary)
+            throw error
+        }
+    }
+
+    // MARK: - Planning (shared by both entry points)
+
+    /// What changes in the file: `[moovStart, moovEnd)` is replaced by `moov`, and `textMdat` is appended at the end.
+    private struct Plan {
+        let moovStart: Int
+        let moovEnd: Int
+        let moov: [UInt8]
+        let textMdat: [UInt8]
+    }
+
+    private protocol Source {
+        var count: Int { get }
+        func bytes(_ range: Range<Int>) throws -> [UInt8]
+    }
+
+    private struct DataSource: Source {
+        let data: Data   // start index 0
+        var count: Int { data.count }
+        func bytes(_ range: Range<Int>) throws -> [UInt8] {
+            guard range.lowerBound >= 0, range.upperBound <= data.count else { throw Failure.truncated }
+            return Array(data[range])
+        }
+    }
+
+    private final class FileSource: Source {
+        let handle: FileHandle
+        let count: Int
+        init(url: URL) throws {
+            handle = try FileHandle(forReadingFrom: url)
+            do {
+                let end = try handle.seekToEnd()
+                guard end <= UInt64(Int.max) else { throw Failure.tooLarge }
+                count = Int(end)
+            } catch { try? handle.close(); throw error }
+        }
+        func bytes(_ range: Range<Int>) throws -> [UInt8] {
+            guard range.lowerBound >= 0, range.upperBound <= count else { throw Failure.truncated }
+            guard !range.isEmpty else { return [] }
+            try handle.seek(toOffset: UInt64(range.lowerBound))
+            guard let data = try handle.read(upToCount: range.count), data.count == range.count else { throw Failure.truncated }
+            return [UInt8](data)
+        }
+    }
+
+    /// Releases the temporary `Data` of every block on Apple platforms, where a long copy loop would otherwise pile them up.
+    private static func pooled<T>(_ body: () throws -> T) rethrows -> T {
+        #if canImport(ObjectiveC)
+        return try autoreleasepool(invoking: body)
+        #else
+        return try body()
+        #endif
+    }
+
+    private static func copy(_ source: FileSource, _ range: Range<Int>, to target: FileHandle) throws {
+        guard !range.isEmpty else { return }
+        try source.handle.seek(toOffset: UInt64(range.lowerBound))
+        var position = range.lowerBound
+        while position < range.upperBound {
+            let length = min(1 << 20, range.upperBound - position)
+            try pooled {
+                guard let block = try source.handle.read(upToCount: length), block.count == length else { throw Failure.truncated }
+                try target.write(contentsOf: block)
+            }
+            position += length
+        }
+    }
+
+    /// Top-level boxes, reading only their headers (a box with size 0 extends to the end of the file).
+    private static func topLevelBoxes(_ source: Source) throws -> [Box] {
+        var result: [Box] = []
+        var p = 0
+        while p < source.count {
+            guard source.count - p >= 8 else { throw Failure.truncated }
+            let head = try source.bytes(p..<min(p + 16, source.count))
+            var size = Int(u32(head, 0))
+            var header = 8
+            let type = fourcc(head, 4)
+            if size == 1 {
+                guard head.count >= 16 else { throw Failure.truncated }
+                let large = u64(head, 8)
+                guard large <= UInt64(Int.max) else { throw Failure.tooLarge }
+                size = Int(large); header = 16
+            } else if size == 0 {
+                size = source.count - p
+            }
+            guard size >= header else { throw Failure.malformed("\(type) kutusu boyutu") }
+            guard size <= source.count - p else { throw Failure.truncated }
+            result.append(Box(type: type, start: p, header: header, end: p + size))
+            p += size
+        }
+        return result
+    }
+
+    private static func makePlan(_ source: Source, chapters: [Chapter], totalDuration: TimeInterval, language: String?) throws -> Plan {
         // --- validate the request
         guard !chapters.isEmpty else { throw Failure.noChapters }
         guard totalDuration.isFinite, totalDuration > 0, totalDuration < 4_000_000 else { throw Failure.invalidDuration }
@@ -79,17 +215,17 @@ public enum MP4ChapterTrack {
         let languageCode = try packLanguage(language)
 
         // --- parse the container (absolute indices == offsets from the start of the file)
-        let file = file.startIndex == 0 ? file : Data(file)
-        guard file.count >= 16 else { throw file.isEmpty ? Failure.notMP4 : Failure.truncated }
-        let top = try boxes(file, in: 0..<file.count)
+        guard source.count >= 16 else { throw source.count == 0 ? Failure.notMP4 : Failure.truncated }
+        let top = try topLevelBoxes(source)
         guard top.contains(where: { $0.type == "ftyp" }) else { throw Failure.notMP4 }
         if top.contains(where: { $0.type == "moof" || $0.type == "sidx" }) { throw Failure.fragmented }
         let moovBoxes = top.filter { $0.type == "moov" }
         guard let moov = moovBoxes.first else { throw Failure.missingMoov }
         guard moovBoxes.count == 1 else { throw Failure.malformed("birden fazla moov") }
         guard moov.header == 8 else { throw Failure.malformed("moov 64 bit boyutlu") }
+        guard moov.end - moov.contentStart <= 256 << 20 else { throw Failure.tooLarge }
 
-        let moovBytes = Array(file[moov.contentStart..<moov.end])
+        let moovBytes = try source.bytes(moov.contentStart..<moov.end)
         let children = try boxes(moovBytes, in: 0..<moovBytes.count)
         if children.contains(where: { $0.type == "mvex" }) { throw Failure.fragmented }
         let mvhdBoxes = children.filter { $0.type == "mvhd" }
@@ -139,7 +275,7 @@ public enum MP4ChapterTrack {
         let sizeProbe = textTrak(chunkOffset: 0)
         let growth = (rebuiltAudio.count - audioTrack.bytes.count) + sizeProbe.count
         let newMoovSize = 8 + moovBytes.count + growth
-        let afterMoov = file.count - moov.end
+        let afterMoov = source.count - moov.end
         let textChunkOffset = moov.start + newMoovSize + afterMoov + 8
         guard newMoovSize <= Int(UInt32.max), textChunkOffset <= Int(UInt32.max) else { throw Failure.tooLarge }
         let delta = newMoovSize - (8 + moovBytes.count)
@@ -159,17 +295,11 @@ public enum MP4ChapterTrack {
         }
         guard newMoov.count == newMoovSize else { throw Failure.malformed("iç hata: moov boyutu") }
 
-        // --- output: untouched head, new moov, untouched tail, new mdat with the text samples
+        // --- the new mdat with the text samples goes behind everything else
         let textPayload = samples.flatMap { $0 }
-        var out = Data()
-        out.reserveCapacity(file.count + growth + textPayload.count + 8)
-        out.append(file[0..<moov.start])
-        out.append(contentsOf: newMoov)
-        out.append(file[moov.end..<file.count])
-        out.append(contentsOf: be32(UInt32(truncatingIfNeeded: textPayload.count + 8)) + Array("mdat".utf8))
-        out.append(contentsOf: textPayload)
         guard textPayload.count + 8 <= Int(UInt32.max) else { throw Failure.tooLarge }
-        return out
+        let textMdat = be32(UInt32(textPayload.count + 8)) + Array("mdat".utf8) + textPayload
+        return Plan(moovStart: moov.start, moovEnd: moov.end, moov: newMoov, textMdat: textMdat)
     }
 
     // MARK: - Box parsing

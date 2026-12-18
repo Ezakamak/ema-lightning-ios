@@ -68,9 +68,8 @@ enum M4AChapterWriter {
             try? FileManager.default.removeItem(at: destination)
             throw MediaExportError.failed(writer.error?.localizedDescription ?? "M4A dosyası tamamlanamadı.")
         }
-        let audioFile = try Data(contentsOf: temporary, options: .mappedIfSafe)
-        let marked = try MP4ChapterTrack.addingChapterTrack(
-            to: audioFile, chapters: chapters.map { MP4ChapterTrack.Chapter(title: $0.title, start: $0.start) }, totalDuration: total)
-        try marked.write(to: destination, options: .atomic)
+        // File to file: the finished audio is copied in 1 MiB blocks, never held in memory (long books are hundreds of MB).
+        try MP4ChapterTrack.addingChapterTrack(
+            from: temporary, to: destination, chapters: chapters.map { MP4ChapterTrack.Chapter(title: $0.title, start: $0.start) }, totalDuration: total)
     }
 }
