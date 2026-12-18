@@ -411,6 +411,17 @@ final class AudiobookIntegrationTests: XCTestCase {
             XCTAssertEqual(info.sampleRate, 48_000); XCTAssertGreaterThan(info.duration, 0.3)
         }
 
+        // Per-chapter M4A: files really open and keep the audio duration.
+        let packed = try await job.chapterFiles(m4a: true)
+        defer { packed.forEach { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
+        XCTAssertEqual(packed.count, 2)
+        for (index, file) in packed.enumerated() {
+            XCTAssertEqual(file.pathExtension, "m4a")
+            let player = try AVAudioPlayer(contentsOf: file)
+            let wavDuration = try WAVFile.info(at: files[index]).duration
+            XCTAssertEqual(player.duration, wavDuration, accuracy: 0.25)
+        }
+
         // A new job object over the same manifest sees the finished parts, and notices a missing one.
         let resumed = AudiobookJob(manifest: job.manifest, engine: engine)
         XCTAssertEqual(resumed.state, .completed)

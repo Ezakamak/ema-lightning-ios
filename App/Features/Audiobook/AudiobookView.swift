@@ -167,6 +167,7 @@ private struct JobSection: View {
     let share: ([URL]) -> Void
     let report: (String?) -> Void
     @State private var working = false
+    @State private var chooseFormat = false
 
     var body: some View {
         Section {
@@ -197,9 +198,13 @@ private struct JobSection: View {
             case .completed:
                 Button("Kayıtlara tek dosya olarak ekle", systemImage: "waveform") { run { try await job.addToLibrary(libraryHolder.library) } }
                     .disabled(working)
-                Button("Bölümleri ayrı WAV dosyaları olarak paylaş", systemImage: "square.and.arrow.up.on.square") {
-                    run { share(try await job.chapterFiles()) }
-                }.disabled(working)
+                Button("Bölümleri ayrı dosyalar olarak paylaş", systemImage: "square.and.arrow.up.on.square") { chooseFormat = true }
+                    .disabled(working).accessibilityHint("Her bölüm numaralı ayrı bir ses dosyası olur")
+                    .confirmationDialog("Dosya biçimi", isPresented: $chooseFormat, titleVisibility: .visible) {
+                        Button("WAV · kayıpsız") { run { share(try await job.chapterFiles()) } }
+                        Button("M4A · küçük dosya") { run { share(try await job.chapterFiles(m4a: true)) } }
+                        Button("Vazgeç", role: .cancel) { }
+                    }
             }
             if working { HStack { ProgressView(); Text("Dosya hazırlanıyor…") }.accessibilityElement(children: .combine) }
             Button("İşi sil", systemImage: "trash", role: .destructive) { job.discard(); close() }
