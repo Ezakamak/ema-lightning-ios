@@ -315,6 +315,38 @@ final class AccessibilityUITests: XCTestCase {
         }
     }
 
+    /// History (empty state), Settings and the pronunciation dictionary: the other screens of the app, audited like the rest.
+    private func openLibrarySettingsAndPronunciation(_ app: XCUIApplication, audit: Bool) throws {
+        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 30))
+        app.buttons["tab-1"].tap()
+        XCTAssertTrue(app.navigationBars["Geçmiş"].waitForExistence(timeout: 10))
+        if audit { try auditWholeScreen(app) } else { assertButtonsInsideWindow(app) }
+        app.buttons["tab-2"].tap()
+        XCTAssertTrue(app.navigationBars["Ayarlar"].waitForExistence(timeout: 10))
+        if audit { try auditWholeScreen(app) } else { assertButtonsInsideWindow(app) }
+        let dictionary = app.buttons["Telaffuz sözlüğü"]
+        var attempts = 0
+        while !dictionary.isHittable && attempts < 8 { app.swipeUp(); attempts += 1 }
+        dictionary.tap()
+        XCTAssertTrue(app.navigationBars["Telaffuz sözlüğü"].waitForExistence(timeout: 10))
+        if audit { try auditWholeScreen(app) } else { assertButtonsInsideWindow(app) }
+    }
+
+    func testHistorySettingsAndPronunciationScreensPassAccessibilityAudit() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-clean", "-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR"]
+        app.launch()
+        try openLibrarySettingsAndPronunciation(app, audit: true)
+    }
+
+    func testHistorySettingsAndPronunciationAtLargestAccessibilityTextSize() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-clean", "-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        try openLibrarySettingsAndPronunciation(app, audit: false)
+    }
+
     func testReadButtonReachableAtLargestAccessibilityTextSize() {
         let app = XCUIApplication()
         app.launchArguments = ["--uitest-clean", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
