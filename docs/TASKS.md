@@ -32,7 +32,7 @@ physical-device run. Last handoff: [HANDOFF.md](HANDOFF.md).
 | PDF import | DONE-VERIFIED (simulator, generated PDFs) | PDFKit text layer + outline chapters + reflow; scanned (image-only) PDF refused (no OCR). Not yet run on real-world books (multi-column, TOC) |
 | User reviews extracted text | DONE (UI) | Chapter list + editable text; build-verified only |
 | Single-file book export | PARTIAL | `AudiobookJob.addToLibrary` streams a stitched WAV into the archive; then WAV/M4A/MP3 per existing share flow. MP3 encoding already streams the file in 1152-frame blocks (checked in `MP3Encoder.swift`); long-duration speed on device not measured |
-| Per-chapter export | DONE (UI, WAV only) | numbered `NN - Title.wav` via share sheet; M4A/MP3 per chapter: TODO |
+| Per-chapter export | DONE-VERIFIED (simulator) | numbered `NN - Title.wav` or `.m4a` via share sheet; M4A files open and match duration in the simulator test. Per-chapter MP3: TODO |
 | Per-part synthesis cost | TODO | `EMASpeechEngine.render` boots the loopback server + page + worker for each part. A batch/persistent-session API would be much faster for books; measure on device before optimizing |
 | More female/male narrators | RESEARCH | No honest option yet (see model evaluation). No pitch-shifted fake voices added |
 
