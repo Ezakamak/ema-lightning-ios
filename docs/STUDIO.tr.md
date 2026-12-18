@@ -41,4 +41,4 @@ Oluştur ▸ metin seçenekleri (⋯) ▸ **Uzun metin / sesli kitap…**
 3. **Oluştur:** Metin ≤600 karakterlik parçalara (paragraf → cümle → söz öbeği sınırlarında) bölünür; her parça sırayla seslendirilir ve diske yazılır. Duraklat/Devam et destekli; uygulama kapanırsa kayıtlı iş listeden sürdürülür. iOS arka planda sınırsız çalışmayı garanti etmez: uygulama arka plana geçince iş duraklatılır, biten parçalar korunur.
 4. **Çıktı:** tek WAV olarak Geçmiş'e eklenir (oradan WAV/M4A/MP3/MP4 paylaşılabilir) veya bölümler numaralı ayrı WAV dosyaları olarak paylaşılır. Parça birleşimlerinde kenar sessizlikleri kırpılır ve cümle/paragraf araları 0,15 / 0,55 sn olur. Geçmişte kitap için yalnızca ilk ~900 karakter saklanır.
 
-Sınırlar: 4 GB üstü WAV üretilmez (≈11,5 saat; bölümleri ayrı verin). Metin zamanlaması (MP4) yaklaşıktır.
+Sınırlar: 4 GB üstü WAV üretilmez (≈12 saat; bölümleri ayrı verin). Metin zamanlaması (MP4) yaklaşıktır.
