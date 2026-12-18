@@ -358,4 +358,184 @@ final class MP4ChapterTrackTests: XCTestCase {
         return ((0..<u32(d, co.content + 4)).map { u32(d, co.content + 8 + $0 * 4) },
                 (0..<u32(d, sz.content + 8)).map { u32(d, sz.content + 12 + $0 * 4) })
     }
+
+    // MARK: - File to file API
+
+    func scratch() throws -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("mp4chap-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        return dir
+    }
+
+    func testFileApiIsByteIdenticalToDataApi() throws {
+        let dir = try scratch()
+        let inputs: [(String, Data)] = [("plain-ffmpeg", try fixture("plain-ffmpeg.m4a")), ("plain-faststart", try fixture("plain-faststart.m4a")),
+                                        ("moovLast", moovLast()), ("moovFirst", moovFirst())]
+        for (name, data) in inputs {
+            for language in ["tur", nil] as [String?] {
+                let input = dir.appendingPathComponent("\(name).m4a"), output = dir.appendingPathComponent("\(name)-out.m4a")
+                try data.write(to: input)
+                let expected = try MP4ChapterTrack.addingChapterTrack(to: data, chapters: ffmpegChapters, totalDuration: 2.0, language: language)
+                try MP4ChapterTrack.addingChapterTrack(from: input, to: output, chapters: ffmpegChapters, totalDuration: 2.0, language: language)
+                XCTAssertEqual(try Data(contentsOf: output), expected, "\(name) \(language ?? "nil")")
+                XCTAssertEqual(try Data(contentsOf: input), data, "\(name): input must stay untouched")
+            }
+        }
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: dir.path).allSatisfy { !$0.hasSuffix(".tmp") }, "temporary file left behind")
+    }
+
+    func testFileApiCanReplaceItsOwnInput() throws {
+        let dir = try scratch(), file = dir.appendingPathComponent("book.m4a")
+        let data = try fixture("plain-ffmpeg.m4a")
+        try data.write(to: file)
+        try MP4ChapterTrack.addingChapterTrack(from: file, to: file, chapters: ffmpegChapters, totalDuration: 2.0)
+        XCTAssertEqual(try Data(contentsOf: file), try MP4ChapterTrack.addingChapterTrack(to: data, chapters: ffmpegChapters, totalDuration: 2.0))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), ["book.m4a"])
+    }
+
+    func testFileApiFailuresLeaveNoOutputAndNoTemporaryFile() throws {
+        let dir = try scratch()
+        let good = dir.appendingPathComponent("good.m4a"), junk = dir.appendingPathComponent("junk.m4a"), out = dir.appendingPathComponent("out.m4a")
+        try fixture("plain-ffmpeg.m4a").write(to: good)
+        try Data(cat(box("free", audioPayload), box("mdat", audioPayload))).write(to: junk)   // well-formed boxes, no ftyp
+        func failure(_ input: URL, chapters: [MP4ChapterTrack.Chapter], total: Double) -> MP4ChapterTrack.Failure? {
+            do { try MP4ChapterTrack.addingChapterTrack(from: input, to: out, chapters: chapters, totalDuration: total); return nil }
+            catch { return error as? MP4ChapterTrack.Failure }
+        }
+        XCTAssertEqual(failure(junk, chapters: ffmpegChapters, total: 2), .notMP4)
+        XCTAssertEqual(failure(good, chapters: [], total: 2), .noChapters)
+        XCTAssertEqual(failure(good, chapters: ffmpegChapters, total: 0), .invalidDuration)
+        XCTAssertThrowsError(try MP4ChapterTrack.addingChapterTrack(from: dir.appendingPathComponent("missing.m4a"), to: out, chapters: ffmpegChapters, totalDuration: 2))
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path).sorted(), ["good.m4a", "junk.m4a"])
+
+        // truncated: header promises more than the file holds
+        let whole = try fixture("plain-ffmpeg.m4a")
+        let cut = dir.appendingPathComponent("cut.m4a")
+        try whole.prefix(whole.count - 40).write(to: cut)
+        XCTAssertNotNil(failure(cut, chapters: ffmpegChapters, total: 2))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: out.path))
+    }
+
+    // MARK: - Large file, constant memory
+
+    /// FNV-1a over `range` of a file, in 1 MiB blocks.
+    func digest(_ url: URL, _ range: Range<Int>) throws -> UInt64 {
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        try handle.seek(toOffset: UInt64(range.lowerBound))
+        var hash: UInt64 = 0xcbf29ce484222325, left = range.count
+        while left > 0 {
+            let block = try XCTUnwrap(try handle.read(upToCount: min(1 << 20, left)))
+            XCTAssertFalse(block.isEmpty)
+            block.withUnsafeBytes { raw in
+                var i = 0
+                while i + 8 <= raw.count { hash = (hash ^ raw.loadUnaligned(fromByteOffset: i, as: UInt64.self)) &* 0x100000001b3; i += 8 }
+                while i < raw.count { hash = (hash ^ UInt64(raw[i])) &* 0x100000001b3; i += 1 }
+            }
+            left -= block.count
+        }
+        return hash
+    }
+
+    func peakResidentKilobytes() -> Int? {
+        #if os(Linux)
+        guard let status = try? String(contentsOfFile: "/proc/self/status", encoding: .utf8),
+              let line = status.split(separator: "\n").first(where: { $0.hasPrefix("VmHWM:") }) else { return nil }
+        return Int(line.split(whereSeparator: { $0 == " " || $0 == "\t" }).dropFirst().first ?? "")
+        #else
+        return nil
+        #endif
+    }
+    func resetPeakResident() -> Bool {
+        #if os(Linux)
+        return (try? "5".write(toFile: "/proc/self/clear_refs", atomically: false, encoding: .utf8)) != nil
+        #else
+        return false
+        #endif
+    }
+
+    /// Writes ftyp / mdat(megabytes) / moov or ftyp / moov / mdat. The first 15 payload bytes are the three samples the moov describes.
+    func writeBigFile(_ url: URL, megabytes: Int, moovFirst first: Bool) throws {
+        FileManager.default.createFile(atPath: url.path, contents: nil)
+        let handle = try FileHandle(forWritingTo: url)
+        defer { try? handle.close() }
+        let payloadCount = megabytes << 20
+        let moov: [UInt8] = first
+            ? box("moov", cat(mvhd(), audioTrak(chunkOffset: ftyp.count + box("moov", cat(mvhd(), audioTrak(chunkOffset: 0))).count + 8)))
+            : box("moov", cat(mvhd(), audioTrak(chunkOffset: ftyp.count + 8)))
+        try handle.write(contentsOf: Data(ftyp))
+        if first { try handle.write(contentsOf: Data(moov)) }
+        try handle.write(contentsOf: Data(cat(be32(payloadCount + 8), Array("mdat".utf8))))
+        var base = [UInt8](repeating: 0, count: 1 << 20)
+        for i in 0..<base.count { base[i] = UInt8(truncatingIfNeeded: i &* 31 &+ 5) }
+        for index in 0..<megabytes {
+            var block = base
+            block[8] = UInt8(truncatingIfNeeded: index); block[9] = UInt8(truncatingIfNeeded: index >> 8)   // every block differs
+            if index == 0 { block.replaceSubrange(0..<15, with: audioPayload) }
+            try handle.write(contentsOf: Data(block))
+        }
+        if !first { try handle.write(contentsOf: Data(moov)) }
+    }
+
+    /// The output with every box above 1 MiB cut down to its header and first 15 payload bytes, at the original offsets,
+    /// so that the independent reader can inspect a 200 MB file.
+    func sparseCopy(_ url: URL) throws -> Data {
+        let size = try XCTUnwrap(try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int)
+        var out = Data(count: size)
+        let handle = try FileHandle(forReadingFrom: url)
+        defer { try? handle.close() }
+        var p = 0
+        while p < size {
+            try handle.seek(toOffset: UInt64(p))
+            let head = [UInt8](try XCTUnwrap(try handle.read(upToCount: 8)))
+            let length = u32(head, 0)
+            let keep = length > (1 << 20) ? 8 + 15 : length
+            try handle.seek(toOffset: UInt64(p))
+            let bytes = try XCTUnwrap(try handle.read(upToCount: keep))
+            out.replaceSubrange(p..<p + keep, with: bytes)
+            p += length
+        }
+        return out
+    }
+
+    func runLargeFile(moovFirst first: Bool) throws {
+        let dir = try scratch()
+        let input = dir.appendingPathComponent("big.m4a"), output = dir.appendingPathComponent("big-chapters.m4a")
+        let megabytes = 200
+        try writeBigFile(input, megabytes: megabytes, moovFirst: first)
+
+        let canMeasure = resetPeakResident()
+        let before = peakResidentKilobytes()
+        try MP4ChapterTrack.addingChapterTrack(from: input, to: output, chapters: three, totalDuration: 4.0)
+        let after = peakResidentKilobytes()
+        if canMeasure, let before, let after {
+            print("MP4-LARGE moovFirst=\(first) peak growth \((after - before) / 1024) MB")
+            XCTAssertLessThan(after - before, 64 * 1024, "the whole file must not be held in memory (peak grew \((after - before) / 1024) MB)")
+        }
+
+        let r = try analyse(try sparseCopy(output))
+        XCTAssertEqual(r.textTrack.titles, ["Bir", "İki", "Üç ğ"])
+        XCTAssertEqual(r.chapReferences, [r.textTrack.id])
+        XCTAssertEqual(r.audioSampleSizes, [4, 5, 6])
+        let originalStart = first ? ftyp.count + box("moov", cat(mvhd(), audioTrak(chunkOffset: 0))).count + 8 : ftyp.count + 8
+        XCTAssertEqual(try digest(output, r.audioChunkOffsets[0]..<r.audioChunkOffsets[0] + (megabytes << 20)),
+                       try digest(input, originalStart..<originalStart + (megabytes << 20)), "audio payload changed")
+        XCTAssertEqual(r.top.map(\.type), first ? ["ftyp", "moov", "mdat", "mdat"] : ["ftyp", "mdat", "moov", "mdat"])
+    }
+
+    func testTwoHundredMegabyteFileMoovLastIsStreamedInConstantMemory() throws { try runLargeFile(moovFirst: false) }
+    func testTwoHundredMegabyteFileMoovFirstIsStreamedInConstantMemory() throws { try runLargeFile(moovFirst: true) }
+
+    /// Control for the measurement above: the in-memory API on the same big file must show a large peak,
+    /// otherwise "0 MB growth" would only mean the probe is blind.
+    func testPeakMeasurementDetectsTheInMemoryApi() throws {
+        let dir = try scratch(), input = dir.appendingPathComponent("big.m4a")
+        try writeBigFile(input, megabytes: 100, moovFirst: false)
+        guard resetPeakResident(), let before = peakResidentKilobytes() else { throw XCTSkip("peak memory probe needs Linux /proc") }
+        let data = try Data(contentsOf: input)
+        _ = try MP4ChapterTrack.addingChapterTrack(to: data, chapters: three, totalDuration: 4.0)
+        let grown = (peakResidentKilobytes() ?? 0) - before
+        XCTAssertGreaterThan(grown, 90 * 1024, "probe did not see the 100 MB copy (grew \(grown / 1024) MB)")
+    }
 }
