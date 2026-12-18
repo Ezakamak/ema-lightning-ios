@@ -86,8 +86,7 @@ Manifest/parça/snapshot doğrulaması bitmeden active dosya atomik rename ile d
 Önceki snapshot korunur; bozuk active dosyasında önceki doğrulanmış snapshot yüklenir.
 Kesilmiş indirmeler aktif sözlüğü bozmaz; doğrulanmış parça dosyaları sonraki denemede kullanılır.
 Başarısız ağ kontrolü günlük/backoff mekanizmasını korur. Diskte abandoned parçalar başarılı
-aktivasyondan sonra temizlenir. Uzun süre hiç tamamlanmayan güncellemelerde disk kotası
-ayrıca geliştirilmelidir. Büyük snapshot diskten okuma/hash işleri async yardımcıda yapılır.
+aktivasyondan sonra temizlenir. Tamamlanmayan güncellemelerden kalan parçalar 32 MiB ile sınırlanır (en eskiler silinir); 96 MiB üstü manifest reddedilir. Büyük snapshot diskten okuma/hash işleri async yardımcıda yapılır.
 
 Swift prefix indeksi yalnızca metinde bulunabilecek kuralları WebKit'e yollar. Kişisel
 kayıt değişimi ve merkezi sürüm değişimi indeksi geçersizleştirir. JS iki trie kullanır;
