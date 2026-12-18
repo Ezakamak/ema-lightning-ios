@@ -16,10 +16,16 @@ Kaynak: Hugging Face model sayfaları, README ve dosya listeleri (resmî sayfala
 | Cihaz / RAM / gecikme | iPhone için uygun değil | iPhone için uygun değil | Ölçülmedi. 402 MB FP32 ağırlık eklenti belleği (uzantı sınırları) için risklidir; yalnızca ana uygulamada isteğe bağlı indirme düşünülebilir |
 | Uzun metin | `max_len=4096` token; parçalama yok | Aynı | README: girdi otomatik parçalanır (300 karakter varsayılan), parçalar araya sessizlik koyarak birleştirilir (bizim `TextSegmenter`/`WAVStitcher` ile uyumlu fikir) |
 
+## Ek doğrulama: NeuVoice ↔ Supertonic-3 (HF LFS sha256 karşılaştırması, 2026-12-18)
+
+- `thelamapi/neuvoice` içindeki **dört ONNX ağırlık dosyası** (`duration_predictor`, `text_encoder`, `vector_estimator`, `vocoder`) `Supertone/supertonic-3` ile **bayt bayt aynıdır** (aynı LFS sha256). Yalnızca `tts.json` ve `unicode_indexer.json` farklıdır; ses stilleri Lamapi'ye özgü 12 JSON'dur. Yani "Supertonic-3 tabanlı" iddiası doğrulandı; ağırlıklarda ek eğitim/ince ayar yok (değişiklik yapılandırma ve ses stillerinde).
+- Birincil kaynak `Supertone/supertonic-3`: model **OpenRAIL-M**, örnek kod **MIT**, Türkçe (`tr`) dahil 31 dil, 10 hazır ses stili `F1–F5` ve `M1–M5` (dosya adı kadın/erkek ayrımını ima eder; kulakla doğrulanmadı), README: "daha kararlı okuma, ifade etiketleri". Yani NeuVoice yerine doğrudan upstream ile prototip yapmak hem lisans hem ses-cinsiyeti etiketi açısından daha temiz görünüyor.
+- Ağırlıklar FP32 gibi görünen ≈398 MB (ONNX toplamı; nicemleme sürümü bu oturumda incelenmedi).
+
 ## Sonuç
 
 - **Trendyol-TTS ve MLX portu:** GB'lar mertebesinde, GPU/Apple Silicon Python gerektiriyor; hafif, çevrimdışı, eski cihazlarda çalışan çekirdek hedefiyle uyumsuz. **Benimsenmedi.**
-- **NeuVoice:** tek teknik olarak makul aday (ONNX, 12 ses). Ancak (1) OpenRAIL/Supertonic-3 lisans incelemesi, (2) Türkçe dinleme değerlendirmesi, (3) ardışık düzenin iOS'ta yeniden uygulanması, (4) RAM/gecikme ölçümü yapılmadan ürüne **eklenmedi**. Eklenecekse: isteğe bağlı indirilen paket, yalnızca ana uygulamada, EMA varsayılan kalır, ses seçici gerçek ayrı stilleri gösterir.
+- **NeuVoice / Supertonic-3:** tek teknik olarak makul aday (ONNX, 10–12 ses; NeuVoice ağırlıkları upstream ile aynı). Ancak (1) OpenRAIL/Supertonic-3 lisans incelemesi, (2) Türkçe dinleme değerlendirmesi, (3) ardışık düzenin iOS'ta yeniden uygulanması, (4) RAM/gecikme ölçümü yapılmadan ürüne **eklenmedi**. Eklenecekse: isteğe bağlı indirilen paket, yalnızca ana uygulamada, EMA varsayılan kalır, ses seçici gerçek ayrı stilleri gösterir.
 - Sahte ses seçeneği, perde kaydırma ile "yeni anlatıcı" eklenmedi.
 
 ## Önerilen küçük prototip (sonraki oturum)
