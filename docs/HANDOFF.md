@@ -1,7 +1,49 @@
-# Handoff — 2026-12-18 (written for 14:58 TR time stop)
+# Handoff — 2026-12-18, second session (continuation)
 
-Branch: `claude/adoring-franklin-fidz3s` (not merged, no PR opened). Authoritative task list: [TASKS.md](TASKS.md).
-Rules that still apply: `AGENTS.md` (Actions are unrestricted for this public repo; never skip/weaken tests; no device claims; signing secrets untouched; bundle id fixed).
+Branch: `claude/adoring-franklin-fidz3s` (not merged, **no PR**). Authoritative task list: [TASKS.md](TASKS.md).
+Rules that still apply: `AGENTS.md` (never skip/weaken tests; no device claims; signing secrets untouched; bundle id fixed; nothing released).
+Nothing on Cloudflare (live, D1, Workers) was touched; no payments/donations/paid voices/new models; `ekatech-study-ios` untouched.
+
+## Was GitHub Actions used? Yes — and why
+Owner instruction for this repo: Actions are unlimited, run `native-speech-provider.yml` and `pronunciation.yml` (workflow_dispatch) after changes and read the logs. Simulator tests cannot be run on this Linux container, so Actions was the only way to run them. Every red run was read before the next dispatch. Wasted runs, honestly: one (50298807797) for a UITests compile error I introduced; two iPhone jobs died on runner `simctl` timeouts before any test ran (fixed in `scripts/boot-sync-simulator.py`: retries for `simctl list`, tolerated `simctl boot` timeout).
+
+## What was done this session
+1. **Real-file import** (`IntegrationTests/DocumentImportFixtureTests.swift`, fixtures in `IntegrationTests/Fixtures/` with `README.md` for sources/licences): bugs found and fixed — CRLF counted twice (every line a paragraph), Project Gutenberg licence read aloud (`ProjectGutenberg.strip`, also in `EPUBReader`), PDF running headers/footers/page numbers/contents pages (`PDFPageCleaner`), PDF paragraph inference, PDFKit `the- mselves` repair. `DocumentCleanupTests` (15) → SpeechCore 55/55 on Linux.
+2. **Render cost + session** (`RenderCostMeasurementTests`): measured, then `EMASpeechEngine.RenderSession` (+ `bridge.js`/`worker.js` session API, `ASSETS.json` hashes updated, `check-repository.py` passes) used by `AudiobookJob.run`.
+3. **Per-chapter MP3** done and verified (simulator). **Single M4A with chapter markers: not working** (see TASKS.md; button hidden).
+4. **Pronunciation**: worklist CSV with `listened(yes)` + `--import-csv` human-only gate; runbook step updated. **0 approvals, no reviewer records created.**
+5. **Accessibility**: new audits for review and job screens, XXXL test, iPad job (`ipad-accessibility` in the native workflow, `EMA_SIMULATOR_FAMILY=iPad`). Result: findings, not green (below).
+6. **NeuVoice/Supertonic prototype: not done**, on purpose (reason in TASKS.md).
+
+## Final CI state (head `6119d99`, simulator = **not a device**)
+| Run | Result |
+| --- | --- |
+| [Native · 50320239555 @ 6119d99](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50320239555) | success: repository validation, extension declarations, native core on Linux, iOS build + embedded extension, unsigned IPA. **failure**: iPhone simulator job and iPad job (tests below) |
+| [Pronunciation swift_only · 50320243851 @ 6119d99](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50320243851) | success |
+
+iPhone simulator, passing: all 5 `DocumentImportFixtureTests` (EPUB 4 chapters, TXT CRLF, multi-column PDF, row-major PDF 12/12, Turkish PDF), `testPDFWithTextLayer…`, `testTXTImport…`, `testPerPartRenderCostBreakdown`, `testRenderSessionIsIdenticalFasterAndRecoversFromCancel` (identical audio; 1.72× in this run), audiobook entry screen audit, XXXL read button, Studio/system-voice audits. `SpeechProviderTests`/`SystemSpeechPathTests` skipped by the simulator as before.
+
+**Red, on purpose (real findings, tests not weakened):**
+- `testRealSynthesisJobCompletesResumesAndStitchesChapters` — only the 3 chapter-readback assertions fail (AVFoundation reads 0 chapters from the written file); WAV/M4A/MP3 per-chapter and resume checks pass.
+- `testCancelledSessionLeavesEngineUsableAndOverlapIsRefused` — `wasm Out of memory` when booting right after a cancel.
+- `testAudiobookImportReviewScreenPassesAudit`, `testAudiobookJobProgressScreenPassesAuditWhileRunningAndWhenDone` (iPhone and iPad), `testAudiobookScreensAtLargestAccessibilityTextSize` (iPad) — Dynamic Type audit; element differs every run.
+
+## Still PENDING / BEKLEYEN (needs a physical device or a human)
+- Physical iPhone and iPad: VoiceOver on the new screens, real Dynamic Type/iPad layout, Audio Unit/system speech (`SYSTEM-SPEECH-DEVICE-TESTING.tr.md`, 22 steps).
+- Listening to stitched audiobook seams; a 1-hour book; memory, latency, battery; pause/resume after a long job (cancel→boot OOM seen in the simulator).
+- Real EPUB/PDF from the Files app (fixtures are public-domain files and **generated** PDFs).
+- Opening the per-chapter M4A/MP3 files in real players.
+- Pronunciation: a human must listen; then import the CSV and follow the runbook. Owner decisions: donations/paid voices, OCR, production Cloudflare release.
+
+## Suggested next steps
+1. Chapters in one M4A: try a real text chapter track (`tx3g`) in `.mp4`/`.m4b`, verify `availableChapterLocales`, then restore the button (commented in `AudiobookView.swift`).
+2. Cancel → boot OOM: recycle the web content (make the `WKWebView` replaceable) or wait for worker teardown; verify with the red test.
+3. Dynamic Type audit: reproduce locally in Xcode on the review/job screens (the element changes per run; likely SwiftUI List re-layout during the audit's size toggling), then fix at the source.
+4. Everything in the device list above.
+
+---
+
+# Earlier handoff (first session of the day) — kept for history
 
 ## What was added this session
 1. **SpeechCore (pure Swift, tested)** — `Packages/SpeechCore/Sources/SpeechCore/Audiobook/`: `TextSegmenter`, `TextCleaning` (+`TextDecoding`), `ZipArchive`, `MarkupScanner`, `EPUBReader`/`HTMLText`, `WAVStitcher`/`WAVFile`, `AudiobookManifest`. Tests: `Tests/SpeechCoreTests/AudiobookTests.swift`. 37 tests pass locally on Linux (Swift 6.0.3 toolchain from download.swift.org, `swift test` in `Packages/SpeechCore`); the Apple-only deflate test runs in the macOS CI job.
@@ -15,15 +57,7 @@ Rules that still apply: `AGENTS.md` (Actions are unrestricted for this public re
 - CI (workflow_dispatch on this branch): see the table in the last section; results are copied from the Actions pages, not assumed.
 - **Not performed:** anything on a physical iPhone; VoiceOver by a person; listening to stitched audio; real EPUB/PDF files from the Files app; memory/latency/battery numbers; live Cloudflare/D1 (nothing deployed, no Cloudflare resource touched).
 
-## Open work, in suggested order
-1. Read the last CI results; fix anything red (dispatch again after fixes: `gh api -X POST repos/Ezakamak/ema-lightning-ios/actions/workflows/native-speech-provider.yml/dispatches -f ref=claude/adoring-franklin-fidz3s`; `pronunciation.yml` with `-F inputs[swift_only]=true`).
-2. Real-file import tests: add small public-domain TXT/EPUB/PDF fixtures and run `DocumentImporter` in a simulator integration test (PDF path is untested).
-3. `EMASpeechEngine.render` restarts server+page+worker per part: add a batch/persistent-session API after measuring cost on a device; until then a long book is slow.
-4. Per-chapter M4A/MP3; chapter markers in M4A (AVAssetExportSession metadata) — not done.
-5. Pronunciation: staged-release triage (Turkish-usage prioritisation needs human/data input), staging D1/Worker rehearsal, main-thread index build and RAM measurements.
-6. Device checklist: `SYSTEM-SPEECH-DEVICE-TESTING.tr.md` (22 steps, untouched) plus audiobook cases: interruption/termination mid-job, low disk, 1-hour book, stitched seams by ear, VoiceOver on the new screens, Dynamic Type XXXL, iPad layout.
-7. Model prototype only if the owner wants it: steps at the end of `MODEL-EVALUATION.tr.md`.
-8. Owner decisions pending: donations/paid voices (nothing implemented), OCR for scanned PDFs, any production Cloudflare release.
+(The old "Open work" list was superseded by the section above.)
 
 ## CI results (filled at the end of the session)
 
