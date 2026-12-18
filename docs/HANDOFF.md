@@ -15,7 +15,8 @@ Owner instruction for this repo: Actions are unlimited, run `native-speech-provi
 5. **Accessibility**: new audits for review and job screens, XXXL test, iPad job (`ipad-accessibility` in the native workflow, `EMA_SIMULATOR_FAMILY=iPad`). Result: findings, not green (below).
 6. **NeuVoice/Supertonic prototype: not done**, on purpose (reason in TASKS.md).
 
-## Final CI state (head `6119d99`, simulator = **not a device**)
+## Final CI state (simulator = **not a device**)
+Latest code run: [Native · 50340006677 @ 512cd5b](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50340006677): build/IPA/Linux/declarations jobs success; the cancel→boot OOM is **fixed** (web view recycled after an aborted operation) and `testCancelledSessionLeavesEngineUsableAndOverlapIsRefused` passes; session test 1.58× with identical audio. Still red there: the chapter-readback test and the Dynamic Type audits listed below. The table below is the earlier head `6119d99`.
 | Run | Result |
 | --- | --- |
 | [Native · 50320239555 @ 6119d99](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50320239555) | success: repository validation, extension declarations, native core on Linux, iOS build + embedded extension, unsigned IPA. **failure**: iPhone simulator job and iPad job (tests below) |
@@ -25,19 +26,18 @@ iPhone simulator, passing: all 5 `DocumentImportFixtureTests` (EPUB 4 chapters, 
 
 **Red, on purpose (real findings, tests not weakened):**
 - `testRealSynthesisJobCompletesResumesAndStitchesChapters` — only the 3 chapter-readback assertions fail (AVFoundation reads 0 chapters from the written file); WAV/M4A/MP3 per-chapter and resume checks pass.
-- `testCancelledSessionLeavesEngineUsableAndOverlapIsRefused` — `wasm Out of memory` when booting right after a cancel.
 - `testAudiobookImportReviewScreenPassesAudit`, `testAudiobookJobProgressScreenPassesAuditWhileRunningAndWhenDone` (iPhone and iPad), `testAudiobookScreensAtLargestAccessibilityTextSize` (iPad) — Dynamic Type audit; element differs every run.
 
 ## Still PENDING / BEKLEYEN (needs a physical device or a human)
 - Physical iPhone and iPad: VoiceOver on the new screens, real Dynamic Type/iPad layout, Audio Unit/system speech (`SYSTEM-SPEECH-DEVICE-TESTING.tr.md`, 22 steps).
-- Listening to stitched audiobook seams; a 1-hour book; memory, latency, battery; pause/resume after a long job (cancel→boot OOM seen in the simulator).
+- Listening to stitched audiobook seams; a 1-hour book; memory, latency, battery; pause/resume after a long job on a device (the simulator OOM after a cancel is fixed, device untested).
 - Real EPUB/PDF from the Files app (fixtures are public-domain files and **generated** PDFs).
 - Opening the per-chapter M4A/MP3 files in real players.
 - Pronunciation: a human must listen; then import the CSV and follow the runbook. Owner decisions: donations/paid voices, OCR, production Cloudflare release.
 
 ## Suggested next steps
 1. Chapters in one M4A: try a real text chapter track (`tx3g`) in `.mp4`/`.m4b`, verify `availableChapterLocales`, then restore the button (commented in `AudiobookView.swift`).
-2. Cancel → boot OOM: recycle the web content (make the `WKWebView` replaceable) or wait for worker teardown; verify with the red test.
+2. (done) Cancel → boot OOM fixed by recycling the web view.
 3. Dynamic Type audit: reproduce locally in Xcode on the review/job screens (the element changes per run; likely SwiftUI List re-layout during the audit's size toggling), then fix at the source.
 4. Everything in the device list above.
 
