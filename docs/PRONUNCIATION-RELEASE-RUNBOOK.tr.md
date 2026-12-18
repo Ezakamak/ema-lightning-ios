@@ -6,7 +6,7 @@ Ayrıntılar: [PRONUNCIATION-V2.tr.md](PRONUNCIATION-V2.tr.md), `cloudflare/pron
 
 ## 0. Girdi yalnızca insan dinlemesinden gelir
 1. `python3 scripts/pronunciation-review-gate.py --worklist build/queue.csv 300` — dinleme kuyruğu (öncelik sırası yalnızca emek sırasıdır).
-2. İnsan dinler; kararlar `data/pronunciation/reviews.jsonl` içine (`method: "listening"`, adlı `reviewer`) yazılır. Otomatik/AI kaydı kabul edilmez.
+2. İnsan dinler ve CSV'deki satırları doldurur: `verdict(approve/reject)`, `reviewer` (adı), `date` (YYYY-AA-GG) ve **`listened(yes)` = yes** (kişi gerçekten dinledi). Doldurulmuş CSV `python3 scripts/pronunciation-review-gate.py --import-csv build/queue.csv` ile `data/pronunciation/reviews.jsonl` kayıtlarına (`method: "listening"`) dönüşür; bu işlem **yalnızca** dört alanı da dolu satırları alır, eksik/yanlış satır varsa hiçbir şey yazmaz. Otomatik/AI kaydı kabul edilmez; bu betik kimsenin yerine dinlemez.
 3. `python3 scripts/pronunciation-review-gate.py --report` sıfır problem vermeli; `--emit-batch build/batch.json 500` onaylı kayıtları üretir.
 4. Batch, gözden geçirilmiş seed'e (`scripts/prepare-pronunciation-seed.mjs` çıktısı) eklenir; Türkçe bağlam/çakışma/lisans kontrolü (CMUdict BSD-benzeri, `data/pronunciation/CMUDICT-LICENSE`) ayrıca işaretlenir.
 

@@ -119,7 +119,9 @@ final class AccessibilityUITests: XCTestCase {
             let bottom = tabBar.exists && tabBar.isHittable ? tabBar.frame.minY : window.maxY
             let visible = CGRect(x: window.minX, y: top, width: window.width, height: max(0, bottom - top))
             try app.performAccessibilityAudit(for: [.sufficientElementDescription, .dynamicType]) { issue in
-                guard issue.auditType == .dynamicType, let frame = issue.element?.frame else { return false }
+                let element = issue.element
+                print("AUDIT-ISSUE pass=\(pass) type=\(issue.auditType.rawValue) \(issue.compactDescription) | element type=\(element?.elementType.rawValue ?? 0) label=\"\(element?.label ?? "")\" id=\"\(element?.identifier ?? "")\" frame=\(element?.frame ?? .zero) visible=\(visible)")
+                guard issue.auditType == .dynamicType, let frame = element?.frame else { return false }
                 return !visible.contains(frame)
             }
             if pass < 3 { app.swipeUp() }
@@ -178,7 +180,13 @@ final class AccessibilityUITests: XCTestCase {
         var attempts = 0
         while !editor.isHittable && attempts < 4 { app.swipeUp(); attempts += 1 }
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
-        editor.tap()
+        var focused = false
+        for _ in 0..<4 where !focused {
+            editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+            Thread.sleep(forTimeInterval: 0.8)
+            focused = (editor.value(forKey: "hasKeyboardFocus") as? Bool) ?? app.keyboards.count > 0
+        }
+        XCTAssertTrue(focused, "text editor did not receive keyboard focus")
         editor.typeText(text)
         let importButton = app.buttons["Metni içe aktar"]
         attempts = 0
