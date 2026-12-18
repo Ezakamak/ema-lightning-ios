@@ -73,7 +73,8 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
     }
 
     let displayName = "EMA Lightning · ONNX / CPU"
-    let webView: WKWebView
+    /// Replaced (never mutated) after an aborted operation: see `recycleWebView()`. Hosts read it through the engine.
+    private(set) var webView: WKWebView
     let diagnostics: EMADiagnostics
     let pronunciations: PronunciationStore
     private let timing: EMATiming
@@ -86,21 +87,46 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
     init(diagnostics: EMADiagnostics? = nil, timing: EMATiming = EMATiming(), fault: EMATestFault = .none, pronunciations: PronunciationStore? = nil) {
         self.pronunciations = pronunciations ?? PronunciationStore()
         self.diagnostics = diagnostics ?? EMADiagnostics(); self.timing = timing; self.fault = fault
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
         let handler = WeakEMAMessageHandler()
-        config.userContentController.add(handler, name: "emaDiagnostics")
-        webView = WKWebView(frame: .zero, configuration: config)
+        webView = Self.makeWebView(handler: handler)
         super.init()
         handler.engine = self
         webView.navigationDelegate = self
-        webView.scrollView.isScrollEnabled = false
-        webView.isUserInteractionEnabled = false
-        webView.isInspectable = false
-        webView.isOpaque = false
-        webView.backgroundColor = .clear
-        webView.scrollView.backgroundColor = .clear
         webView.loadHTMLString(Self.idleHTML, baseURL: nil)
+    }
+
+    private static func makeWebView(handler: WeakEMAMessageHandler) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.userContentController.add(handler, name: "emaDiagnostics")
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.scrollView.isScrollEnabled = false
+        view.isUserInteractionEnabled = false
+        view.isInspectable = false
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.scrollView.backgroundColor = .clear
+        return view
+    }
+
+    /// An operation that ended abnormally (stop, timeout, error) may leave its Worker and ONNX/WASM memory alive in the
+    /// WebContent process; the next boot in the same view then failed with "wasm RangeError: Out of memory" (CI simulator,
+    /// `testCancelledSessionLeavesEngineUsableAndOverlapIsRefused`). Replace the view instead of reusing it: the old one is
+    /// released (WebKit ends its content process), the new one takes its place in the same host view with the same frame.
+    private func recycleWebView() {
+        let old = webView
+        let host = old.superview, frame = old.frame
+        old.navigationDelegate = nil
+        old.configuration.userContentController.removeScriptMessageHandler(forName: "emaDiagnostics")
+        old.stopLoading()
+        old.removeFromSuperview()
+        let handler = WeakEMAMessageHandler()
+        handler.engine = self
+        let fresh = Self.makeWebView(handler: handler)
+        fresh.navigationDelegate = self
+        webView = fresh
+        fresh.loadHTMLString(Self.idleHTML, baseURL: nil)
+        if let host { host.addSubview(fresh); fresh.frame = frame; hostDidChange() }
     }
     private static let idleHTML = """
     <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:transparent;height:100%;display:grid;place-items:center}div{display:flex;gap:2px;align-items:center}i{display:block;width:3px;background:#e41635;border-radius:3px;height:8px}i:nth-child(2),i:nth-child(4){height:14px}i:nth-child(3){height:22px}</style><div aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
@@ -400,9 +426,9 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
             mounted?.resume(throwing: error)
         }
         loading?.resume(throwing: error); javascript?.resume(throwing: error); playback?.resume(throwing: error)
-        teardown(op)
+        teardown(op, recycle: true)
     }
-    fileprivate func teardown(_ op: Operation) {
+    fileprivate func teardown(_ op: Operation, recycle: Bool = false) {
         op.overallTimer?.cancel()
         for timer in op.timers.values { timer.cancel() }
         op.timers.removeAll()
@@ -410,6 +436,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         guard active?.id == op.id else { return }
         active = nil
         player?.delegate = nil; player?.stop(); player = nil
+        if recycle { recycleWebView(); return }
         webView.stopLoading()
         webView.evaluateJavaScript("window.cancelSynthesis?.('\(op.id.uuidString)')")
         // Navigation also tears down workers if WebKit cannot execute the cancellation script.
