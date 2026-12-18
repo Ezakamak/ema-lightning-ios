@@ -329,3 +329,94 @@ final class SystemSpeechPathTests: XCTestCase {
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "; "))
     }
 }
+
+/// Import and resumable-synthesis checks on the real app pipeline (simulator; not a physical-device result).
+final class AudiobookIntegrationTests: XCTestCase {
+    private func temporaryDirectory() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("audiobook-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    func testTXTImportDecodesWindows1254AndRejectsEmptyFiles() async throws {
+        let dir = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: dir) }
+        let ansi = dir.appendingPathComponent("kitap.txt")
+        try Data([0x47, 0xFC, 0xE7, 0x20, 0xFD, 0xFE, 0xF0, 0xDD]).write(to: ansi) // "Güç ışğİ" in Windows-1254
+        let document = try await DocumentImporter.load(url: ansi)
+        XCTAssertEqual(document.chapters.count, 1)
+        XCTAssertEqual(document.chapters[0].text, "Güç ışğİ")
+        let empty = dir.appendingPathComponent("bos.txt")
+        try Data().write(to: empty)
+        do { _ = try await DocumentImporter.load(url: empty); XCTFail("empty file must be rejected") }
+        catch { XCTAssertEqual(error as? DocumentImportError, .empty) }
+        let other = dir.appendingPathComponent("a.docx")
+        try Data("x".utf8).write(to: other)
+        do { _ = try await DocumentImporter.load(url: other); XCTFail("unsupported type must be rejected") }
+        catch { XCTAssertTrue(error is DocumentImportError) }
+    }
+
+    func testPDFWithTextLayerImportsAndScannedPDFIsRefused() async throws {
+        let dir = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: dir) }
+        let bounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let text = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
+            for page in 1...2 {
+                context.beginPage()
+                let body = String(repeating: "Merhaba dünya, bu \(page). sayfanın okunabilir metnidir. ", count: 6)
+                (body as NSString).draw(in: bounds.insetBy(dx: 40, dy: 40), withAttributes: [.font: UIFont.systemFont(ofSize: 14)])
+            }
+        }
+        let textURL = dir.appendingPathComponent("metin.pdf"); try text.write(to: textURL)
+        let document = try await DocumentImporter.load(url: textURL)
+        XCTAssertFalse(document.chapters.isEmpty)
+        XCTAssertTrue(document.chapters.map(\.text).joined().contains("Merhaba dünya"))
+        XCTAssertTrue(document.warnings.contains { $0.contains("okuma sırası") })
+
+        let scanned = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
+            context.beginPage(); UIColor.gray.setFill(); context.fill(bounds.insetBy(dx: 50, dy: 50)) // image-only page
+        }
+        let scannedURL = dir.appendingPathComponent("tarama.pdf"); try scanned.write(to: scannedURL)
+        do { _ = try await DocumentImporter.load(url: scannedURL); XCTFail("scanned PDF must not become an empty book") }
+        catch { XCTAssertEqual(error as? DocumentImportError, .noText) }
+    }
+
+    @MainActor
+    func testRealSynthesisJobCompletesResumesAndStitchesChapters() async throws {
+        let engine = EMASpeechEngine()
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        let host = InferenceHostView(engine: engine)
+        controller.view.addSubview(host)
+        host.frame = CGRect(x: 0, y: 0, width: 32, height: 24)
+        host.layoutIfNeeded()
+        defer { engine.stop(); window.isHidden = true }
+
+        let manifest = AudiobookManifest(title: "Deneme", chapters: [("Bir", "Merhaba dünya."), ("İki", "Bugün hava çok güzel. Yarın görüşürüz.")])
+        XCTAssertEqual(manifest.segments.count, 2)
+        let job = AudiobookJob(manifest: manifest, engine: engine)
+        defer { job.discard() }
+        job.start()
+        var waited = 0.0
+        while job.state == .running || job.state == .idle, waited < 300 { try await Task.sleep(nanoseconds: 500_000_000); waited += 0.5 }
+        XCTAssertEqual(job.state, .completed, job.status)
+        XCTAssertTrue(job.manifest.isComplete)
+
+        let files = try await job.chapterFiles()
+        defer { files.forEach { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
+        XCTAssertEqual(files.count, 2)
+        XCTAssertTrue(files[0].lastPathComponent.hasPrefix("01 - Bir"))
+        for file in files {
+            let info = try WAVFile.info(at: file)
+            XCTAssertEqual(info.sampleRate, 48_000); XCTAssertGreaterThan(info.duration, 0.3)
+        }
+
+        // A new job object over the same manifest sees the finished parts, and notices a missing one.
+        let resumed = AudiobookJob(manifest: job.manifest, engine: engine)
+        XCTAssertEqual(resumed.state, .completed)
+        try FileManager.default.removeItem(at: resumed.partURL(0))
+        let afterLoss = AudiobookJob(manifest: job.manifest, engine: engine)
+        XCTAssertEqual(afterLoss.manifest.nextPending, 0)
+        XCTAssertNotEqual(afterLoss.state, .completed)
+    }
+}
