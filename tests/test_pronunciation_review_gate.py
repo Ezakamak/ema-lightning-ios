@@ -32,6 +32,13 @@ class Gate(unittest.TestCase):
         approved, _, problems = self.run_gate([{**GOOD, "word": "Active", "pronunciation": "ektiv"}], active={"active"})
         self.assertEqual(approved, []); self.assertTrue(problems)
 
+    def test_worklist_excludes_collisions_reviewed_and_active_and_orders_technical_first(self):
+        cands = [dict(c) for c in CAND] + [{"word": "Kernel", "candidate_pronunciation": "kırnıl", "status": "needs_review", "quality_class": "multiple_variants", "category_candidate": "Teknik terim", "confidence": 0.5}]
+        queue = gate.worklist(cands, {"designed"}, {"active"})
+        self.assertEqual([c["word"] for c in queue], ["Kernel"])
+        queue = gate.worklist(cands, set(), {"active"})
+        self.assertEqual([c["word"] for c in queue], ["Kernel", "Designed"])
+
     def test_real_data_has_no_human_approvals_and_valid_statuses(self):
         approved, rejected, problems = gate.evaluate(gate.load_candidates(), gate.load_reviews(), set())
         self.assertEqual(problems, [])

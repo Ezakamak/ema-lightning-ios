@@ -12,6 +12,11 @@ Records written by automation, without a reviewer name, or whose pronunciation d
 and reported. Usage:
   pronunciation-review-gate.py --report                 # counts + problems, exit 1 on invariant violations
   pronunciation-review-gate.py --emit-batch out.json 500  # approved, still-valid entries (at most N) for release-v2
+  pronunciation-review-gate.py --worklist out.csv 300     # next N candidates to LISTEN to (a queue, not an approval)
+
+The worklist order is a heuristic for reviewer effort only (technical terms first, single-variant readings before
+multi-variant ones, shorter words first, no Turkish collisions, nothing already reviewed). It says nothing about
+correctness; every row needs a human listening verdict written to reviews.jsonl.
 """
 import argparse, collections, gzip, json, pathlib, sys
 
@@ -71,10 +76,19 @@ def evaluate(candidates, reviews, active_words):
     return approved, rejected, problems
 
 
+def worklist(candidates, reviewed, active_words):
+    """Listening-queue order: technical terms, then single-variant, then shorter words. Reviewer effort only."""
+    pool = [c for c in candidates
+            if c.get("status") == "needs_review" and c.get("quality_class") != "turkish_collision"
+            and key(c["word"]) not in reviewed and key(c["word"]) not in active_words]
+    return sorted(pool, key=lambda c: (c.get("category_candidate") != "Teknik terim", c.get("quality_class") == "multiple_variants", len(c["word"]), key(c["word"])))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--emit-batch", nargs=2, metavar=("OUT", "N"))
+    ap.add_argument("--worklist", nargs=2, metavar=("OUT", "N"))
     args = ap.parse_args(argv)
     candidates = load_candidates()
     active = {key(r["word"]) for r in json.loads(ACTIVE.read_text(encoding="utf-8"))}
@@ -89,6 +103,18 @@ def main(argv=None):
         batch = [{"word": r["word"], "pronunciation": r["pronunciation"], "reviewer": r["reviewer"], "date": r["date"]} for r in approved[:n]]
         pathlib.Path(out).write_text(json.dumps(batch, ensure_ascii=False, indent=1), encoding="utf-8")
         print(f"wrote {len(batch)} approved entries to {out}")
+    if args.worklist:
+        import csv
+        out, n = args.worklist[0], int(args.worklist[1])
+        done = {key(r["word"]) for r in approved + rejected}
+        queue = worklist(candidates, done, active)[:n]
+        with open(out, "w", encoding="utf-8", newline="") as handle:
+            writer = csv.writer(handle)
+            writer.writerow(["word", "candidate_pronunciation", "alternatives", "category", "source_language", "warnings", "verdict(approve/reject)", "reviewer", "date", "note"])
+            for c in queue:
+                writer.writerow([c["word"], c["candidate_pronunciation"], " | ".join(a["suggestion"] for a in c.get("alternatives", [])),
+                                 c.get("category_candidate", ""), c.get("source_language", ""), "; ".join(c.get("warnings", [])), "", "", "", ""])
+        print(f"wrote {len(queue)} review rows to {out}")
     return 1 if problems and args.report else 0
 
 
