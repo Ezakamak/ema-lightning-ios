@@ -30,6 +30,7 @@ struct SpeechView: View {
                             DiagnosticsPanel(diagnostics: model.diagnostics)
                         }.padding(18).background(StudioStyle.card, in: RoundedRectangle(cornerRadius: 24))
                     }
+                    audiobookCard
                     recent
                     HStack(spacing: 6) { Image(systemName: "lock.shield"); Text("Cihazında oluşturulur. Sana ait kalır.") }
                         .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.bottom, 12)
@@ -102,6 +103,23 @@ struct SpeechView: View {
             Text(settings.developerMode ? message : "İşlem tamamlanamadı. Yeniden deneyebilirsin. Ayrıntılar için Ayarlar’dan Geliştirici Modu’nu aç.")
                 .font(.footnote).foregroundStyle(.secondary).textSelection(.enabled).accessibilityIdentifier("engineError")
         }.padding(18).frame(maxWidth: .infinity, alignment: .leading).background(StudioStyle.card, in: RoundedRectangle(cornerRadius: 20))
+    }
+    private var audiobookCard: some View {
+        Button { showBook = true } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "books.vertical").font(.title3).foregroundStyle(StudioStyle.accent)
+                    .frame(width: 46, height: 46).background(StudioStyle.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 14)).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Uzun metin / sesli kitap").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+                    Text("TXT, EPUB, PDF içe aktar; bölümlere ayır").font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 6)
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+            }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(StudioStyle.card, in: RoundedRectangle(cornerRadius: 22))
+                .contentShape(RoundedRectangle(cornerRadius: 22))
+        }.buttonStyle(.plain).disabled(model.isGenerating)
+            .accessibilityElement(children: .combine).accessibilityHint("Uzun metinleri ve kitapları bölümlere ayırarak seslendirir")
+            .accessibilityIdentifier("audiobookEntry")
     }
     private var recent: some View {
         VStack(alignment: .leading, spacing: 14) {
