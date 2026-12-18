@@ -129,6 +129,31 @@ final class DocumentCleanupTests: XCTestCase {
         XCTAssertEqual(result.pages[2], "Gerçek ilk sayfa metni burada başlar.")
     }
 
+    func testReflowFindsParagraphsInTextWithoutBlankLines() {
+        // What PDFKit returns: visual lines only. The short last line of a paragraph is the only signal.
+        let lines = [
+            "Sabahın ilk ışıkları limana vurduğunda balıkçı kayıkları",
+            "çoktan denize açılmıştı. Rıhtımda yalnızca yaşlı Şükrü",
+            "Kaptan kalmıştı; sisteydi.",
+            "Çocuklar okul yolunda rıhtımdan geçerken ona el sallardı.",
+            "İçlerinden en küçüğü Ece, her sabah aynı soruyu sorardı:",
+            "balıkların uykusu? Kaptan güldü.",
+            "Öğleye doğru rüzgâr değişti. Kuzeyden gelen soğuk hava",
+            "çarşıdaki pazarcıların tezgâhlarını örtmesine yetecek",
+            "kadar sertti."]
+        let out = TextCleaning.reflow(lines.joined(separator: "\n"), dropRunningHeaders: false)
+        XCTAssertEqual(out.components(separatedBy: "\n\n").count, 3, out)
+        XCTAssertFalse(out.contains("sisteydi. Çocuklar"))
+    }
+
+    func testReflowKeepsAWrappedSentenceTogetherEvenWhenALineIsShort() {
+        let lines = ["Uzun bir cümlenin ilk satırı burada bitiyor ve devam", "eden", "ikinci kısım küçük harfle başlar, sonra sürer burada.",
+                     "Bir başka uzun satır daha geliyor bu paragrafta, evet", "tam öyle.", "Son satır da yeterince uzun olsun diye yazılmış bir cümle.",
+                     "Bir tane daha uzun satır ekleyelim ki ölçüt oluşsun hadi", "ve bitirelim."]
+        let out = TextCleaning.reflow(lines.joined(separator: "\n"), dropRunningHeaders: false)
+        XCTAssertTrue(out.hasPrefix("Uzun bir cümlenin ilk satırı burada bitiyor ve devam eden ikinci kısım"), out)
+    }
+
     func testSentencesWithEllipsisAreNotContentsLines() {
         XCTAssertFalse(PDFPageCleaner.isContentsLine("Ve sonra… 3"))
         XCTAssertFalse(PDFPageCleaner.isContentsLine("Bölüm 3. Devam"))
