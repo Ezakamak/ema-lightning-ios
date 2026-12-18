@@ -1,0 +1,28 @@
+# Handoff — 2026-12-18 (written for 14:58 TR time stop)
+
+Branch: `claude/adoring-franklin-fidz3s` (not merged, no PR opened). Authoritative task list: [TASKS.md](TASKS.md).
+Rules that still apply: `AGENTS.md` (Actions are unrestricted for this public repo; never skip/weaken tests; no device claims; signing secrets untouched; bundle id fixed).
+
+## What was added this session
+1. **SpeechCore (pure Swift, tested)** — `Packages/SpeechCore/Sources/SpeechCore/Audiobook/`: `TextSegmenter`, `TextCleaning` (+`TextDecoding`), `ZipArchive`, `MarkupScanner`, `EPUBReader`/`HTMLText`, `WAVStitcher`/`WAVFile`, `AudiobookManifest`. Tests: `Tests/SpeechCoreTests/AudiobookTests.swift`. 37 tests pass locally on Linux (Swift 6.0.3 toolchain from download.swift.org, `swift test` in `Packages/SpeechCore`); the Apple-only deflate test runs in the macOS CI job.
+2. **App** — `App/Features/Audiobook/` (`AudiobookJob`, `DocumentImporter`, `AudiobookView`), entry card + ⋯ menu item on the Create tab, `RecordingStore.addFile`, WAV/M4A in `ExportCoordinator`, 4-format adaptive grid in `RecordingDetailView`. Registered manually in `EMALightning.xcodeproj/project.pbxproj` (ids `…0501–0504`; the project lists files explicitly).
+3. **Pronunciation** — `scripts/pronunciation-review-gate.py` (+ `tests/test_pronunciation_review_gate.py`): promotion only with a named human *listening* review in `data/pronunciation/reviews.jsonl` (file does not exist yet = 0 approved). Sync cache quota (`trimStaleChunks`, 96 MiB manifest cap).
+4. **Docs** — `TASKS.md`, `MODEL-EVALUATION.tr.md`, `STUDY-VOICEOVER-CHECKLIST.md`, `STUDIO.tr.md` audiobook section, `CHANGELOG.md`, feedback doc statuses.
+5. UI test `testAudiobookScreenIsReachableLabelledAndAudited` (menu → screen → labelled controls → accessibility audit).
+
+## Verification actually performed
+- Local: SpeechCore 37/37 (Linux), `cloudflare/pronunciation-api` `npm test` 13/13, `node tests/test-text-preparation.mjs`, `tests/test-pronunciation-scale.mjs`, `python3 scripts/check-repository.py`, review-gate unit tests 5/5.
+- CI (workflow_dispatch on this branch): see the table in the last section; results are copied from the Actions pages, not assumed.
+- **Not performed:** anything on a physical iPhone; VoiceOver by a person; listening to stitched audio; real EPUB/PDF files from the Files app; memory/latency/battery numbers; live Cloudflare/D1 (nothing deployed, no Cloudflare resource touched).
+
+## Open work, in suggested order
+1. Read the last CI results; fix anything red (dispatch again after fixes: `gh api -X POST repos/Ezakamak/ema-lightning-ios/actions/workflows/native-speech-provider.yml/dispatches -f ref=claude/adoring-franklin-fidz3s`; `pronunciation.yml` with `-F inputs[swift_only]=true`).
+2. Real-file import tests: add small public-domain TXT/EPUB/PDF fixtures and run `DocumentImporter` in a simulator integration test (PDF path is untested).
+3. `EMASpeechEngine.render` restarts server+page+worker per part: add a batch/persistent-session API after measuring cost on a device; until then a long book is slow.
+4. Per-chapter M4A/MP3; chapter markers in M4A (AVAssetExportSession metadata) — not done.
+5. Pronunciation: staged-release triage (Turkish-usage prioritisation needs human/data input), staging D1/Worker rehearsal, main-thread index build and RAM measurements.
+6. Device checklist: `SYSTEM-SPEECH-DEVICE-TESTING.tr.md` (22 steps, untouched) plus audiobook cases: interruption/termination mid-job, low disk, 1-hour book, stitched seams by ear, VoiceOver on the new screens, Dynamic Type XXXL, iPad layout.
+7. Model prototype only if the owner wants it: steps at the end of `MODEL-EVALUATION.tr.md`.
+8. Owner decisions pending: donations/paid voices (nothing implemented), OCR for scanned PDFs, any production Cloudflare release.
+
+## CI results (filled at the end of the session)
