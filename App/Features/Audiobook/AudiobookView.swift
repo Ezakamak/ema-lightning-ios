@@ -33,7 +33,17 @@ struct AudiobookView: View {
             .listStyle(.insetGrouped).scrollContentBackground(.hidden).background(StudioStyle.background)
             .navigationTitle("Sesli kitap")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Kapat") { if let job, job.state == .running { job.pause() }; dismiss() } } }
+            .scrollDismissesKeyboard(.interactively)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) { Button("Kapat") { if let job, job.state == .running { job.pause() }; dismiss() } }
+                // The text boxes of this screen have no Return-to-finish: without this the keyboard hides the import button
+                // (large text sizes, VoiceOver and Switch Control users had no way to put it away).
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Bitti") { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+                        .accessibilityIdentifier("dismissKeyboard").accessibilityHint("Klavyeyi kapatır")
+                }
+            }
             .fileImporter(isPresented: $picking, allowedContentTypes: Self.types) { result in
                 switch result {
                 case .success(let url): load(url)
