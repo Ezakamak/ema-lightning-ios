@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import SwiftUI
+import SpeechCore
 
 @MainActor
 struct SpeechView: View {
