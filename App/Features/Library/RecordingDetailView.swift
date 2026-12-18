@@ -26,18 +26,18 @@ struct RecordingDetailView: View {
                     }.padding(22).frame(maxWidth: .infinity).background(StudioStyle.card, in: RoundedRectangle(cornerRadius: 28))
                     VStack(alignment: .leading, spacing: 14) {
                         Text("Paylaşmaya hazır").font(.title3.weight(.bold))
-                        HStack(spacing: 12) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 12)], spacing: 12) {
                             ForEach(ExportFormat.allCases) { format in
                                 Button { playback.pause(); exporter.export(recording, source: library.url(for: recording), format: format) } label: {
                                     VStack(alignment: .leading, spacing: 10) {
                                         Image(systemName: format.icon).font(.title2)
                                         Text(format.rawValue).font(.headline)
                                         Text(format.detail).font(.caption).foregroundStyle(.secondary)
-                                    }.frame(maxWidth: .infinity, alignment: .leading).padding(18).background(StudioStyle.card, in: RoundedRectangle(cornerRadius: 22))
+                                    }.accessibilityElement(children: .combine).frame(maxWidth: .infinity, alignment: .leading).padding(18).background(StudioStyle.card, in: RoundedRectangle(cornerRadius: 22))
                                 }.buttonStyle(.plain).disabled(exporter.isExporting || model.isGenerating).accessibilityIdentifier("export-\(format.rawValue)")
                             }
                         }
-                        Text("MP4: 9:16 dikey video ve ilerleyen metin. Metin geçişleri ses süresine göre yaklaşık eşleştirilir.").font(.caption).foregroundStyle(.secondary)
+                        Text("WAV kayıpsızdır; M4A (AAC) ve MP3 küçük dosyalardır. MP4: 9:16 dikey video ve ilerleyen metin; metin geçişleri ses süresine göre yaklaşık eşleştirilir, kesin kelime hizalaması değildir.").font(.caption).foregroundStyle(.secondary)
                     }
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {

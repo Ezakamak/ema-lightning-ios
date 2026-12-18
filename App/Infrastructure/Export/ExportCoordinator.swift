@@ -3,12 +3,20 @@ import Foundation
 import Combine
 import SwiftUI
 import UIKit
+import AVFoundation
 
 enum ExportFormat: String, CaseIterable, Identifiable {
-    case mp3 = "MP3", mp4 = "MP4"
+    case wav = "WAV", m4a = "M4A", mp3 = "MP3", mp4 = "MP4"
     var id: String { rawValue }
-    var detail: String { self == .mp3 ? "Ses dosyası · 128 kbps" : "Dikey video · ilerleyen metin" }
-    var icon: String { self == .mp3 ? "waveform" : "text.below.photo" }
+    var detail: String {
+        switch self {
+        case .wav: return "Kayıpsız · 48 kHz mono"
+        case .m4a: return "AAC · küçük dosya"
+        case .mp3: return "Ses dosyası · 128 kbps"
+        case .mp4: return "Dikey video · ilerleyen metin"
+        }
+    }
+    var icon: String { self == .mp4 ? "text.below.photo" : "waveform" }
 }
 struct ShareFile: Identifiable {
     let id = UUID()
@@ -40,7 +48,11 @@ final class ExportCoordinator: ObservableObject {
             let url = directory.appendingPathComponent("EMA-\(String(title.prefix(48))).\(format.rawValue.lowercased())")
             do {
                 try Task.checkCancellation()
-                if format == .mp3 {
+                if format == .wav {
+                    try FileManager.default.copyItem(at: source, to: url)
+                } else if format == .m4a {
+                    try await M4AExporter.export(source: source, destination: url)
+                } else if format == .mp3 {
                     guard let library else { throw MediaExportError.failed("Paketlenmiş MP3 kodlayıcı bulunamadı.") }
                     try MP3Encoder.encode(source: source, destination: url, library: library)
                 } else {
@@ -85,4 +97,26 @@ struct FileShareSheet: UIViewControllerRepresentable {
     let file: ShareFile
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: [file.url], applicationActivities: nil) }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) { }
+}
+
+/// WAV → AAC in an .m4a container with the system encoder (no extra dependency, runs offline, streams from disk).
+enum M4AExporter {
+    static func export(source: URL, destination: URL) async throws {
+        let asset = AVURLAsset(url: source)
+        guard let session = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else {
+            throw MediaExportError.failed("M4A kodlayıcı oluşturulamadı.")
+        }
+        session.outputURL = destination
+        session.outputFileType = .m4a
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                session.exportAsynchronously { continuation.resume() }
+            }
+        } onCancel: { session.cancelExport() }
+        switch session.status {
+        case .completed: return
+        case .cancelled: throw CancellationError()
+        default: throw MediaExportError.failed(session.error?.localizedDescription ?? "M4A dışa aktarma başarısız oldu.")
+        }
+    }
 }

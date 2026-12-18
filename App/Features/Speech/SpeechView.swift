@@ -10,6 +10,7 @@ struct SpeechView: View {
     @ObservedObject var exporter: ExportCoordinator
     @FocusState private var editing: Bool
     @State private var confirmClear = false
+    @State private var showBook = false
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -38,6 +39,9 @@ struct SpeechView: View {
                 .toolbar { ToolbarItem(placement: .topBarTrailing) { if editing { Button("Bitti") { editing = false } } } }
                 .navigationDestination(for: SpeechRecording.self) { recording in
                     RecordingDetailView(recordingID: recording.id, library: library, playback: playback, exporter: exporter, model: model)
+                }
+                .sheet(isPresented: $showBook) {
+                    AudiobookView(model: model).environmentObject(LibraryHolder(library))
                 }
                 .confirmationDialog("Metin temizlensin mi?", isPresented: $confirmClear, titleVisibility: .visible) {
                     Button("Metni temizle", role: .destructive) { model.text = "" }
@@ -71,6 +75,7 @@ struct SpeechView: View {
                 Spacer()
                 Menu {
                     Button("Örnek metin", systemImage: "text.quote") { model.text = SpeechViewModel.exampleText }
+                    Button("Uzun metin / sesli kitap…", systemImage: "books.vertical") { showBook = true }
                     Button("Metni temizle", systemImage: "trash", role: .destructive) { confirmClear = true }
                 } label: { Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary).frame(minWidth: 44, minHeight: 44) }
                     .disabled(model.isGenerating).accessibilityLabel("Metin seçenekleri")
