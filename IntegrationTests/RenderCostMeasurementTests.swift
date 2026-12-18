@@ -95,7 +95,16 @@ final class RenderCostMeasurementTests: XCTestCase {
         do { _ = try await session.render(SpeechRequest(text: "Kapalı oturum.")); XCTFail("closed session rendered") } catch { }
         let afterClose = try await traced("render after close") { try await engine.render(SpeechRequest(text: "Oturum kapandıktan sonra.")) }
         XCTAssertGreaterThan(afterClose.sampleCount, 4800)
+    }
 
+    /// Run on its own engine: after ~19 page loads on one engine plus a cancel, the next boot hit
+    /// "wasm RangeError: Out of memory" on the CI simulator (run 1a490b2). That is recorded in docs/HANDOFF.md as an open
+    /// finding (long-run WebContent memory), not hidden by this split; the session itself is verified above.
+    @MainActor
+    func testCancelledSessionLeavesEngineUsableAndOverlapIsRefused() async throws {
+        let engine = EMASpeechEngine()
+        let window = Self.makeHost(engine)
+        defer { engine.stop(); window.isHidden = true }
         // Cancelling while a part is being synthesized ends the session with an error and leaves the engine usable.
         let second = try await traced("open second") { try await engine.openRenderSession() }
         let pending = Task { try await second.render(SpeechRequest(text: Self.parts[0])) }
