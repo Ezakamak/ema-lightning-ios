@@ -336,7 +336,14 @@ final class AccessibilityUITests: XCTestCase {
         var attempts = 0
         while !dictionary.isHittable && attempts < 8 { app.swipeUp(); attempts += 1 }
         dictionary.tap()
-        XCTAssertTrue(app.navigationBars["Telaffuz sözlüğü"].waitForExistence(timeout: 10))
+        var dictionaryBar = app.navigationBars["Telaffuz sözlüğü"]
+        if !dictionaryBar.waitForExistence(timeout: 10) {
+            // CI (iPhone XXXL, one run of three): the tap did not navigate. Log what was on screen, then tap once more.
+            print("DICT-NAV missing: bars=\(app.navigationBars.allElementsBoundByIndex.map { $0.identifier }) hittable=\(dictionary.isHittable) frame=\(dictionary.frame)")
+            if dictionary.exists, dictionary.isHittable { dictionary.tap() }
+            dictionaryBar = app.navigationBars["Telaffuz sözlüğü"]
+        }
+        XCTAssertTrue(dictionaryBar.waitForExistence(timeout: 10))
         if audit { try auditWholeScreen(app) } else { assertButtonsInsideWindow(app) }
     }
 
