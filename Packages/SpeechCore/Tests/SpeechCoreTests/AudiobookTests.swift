@@ -59,6 +59,22 @@ final class TextSegmenterTests: XCTestCase {
         XCTAssertEqual(s.map(\.text).joined(), text)
     }
 
+    /// Deterministic fuzz: random mixes of words, punctuation, quotes, newlines and long runs never lose or reorder words.
+    func testRandomTextsNeverLoseOrReorderWords() {
+        var state: UInt64 = 0x9E37_79B9_7F4A_7C15
+        func next(_ n: Int) -> Int { state = state &* 6364136223846793005 &+ 1442695040888963407; return Int((state >> 33) % UInt64(n)) }
+        let vocabulary = ["Merhaba", "dünya", "İstanbul'da", "Iğdır", "çağrı", "Dr.", "vb.", "3.", "gün", "\"Evet,\"", "dedi.", "Nasıl?", "Tamam!", "…", "ve", "ama", "kitap", "123,45", "e-posta", "😀", "👨‍👩‍👧‍👦"]
+        let separators = [" ", " ", " ", "\n", "\n\n", "  ", "\t"]
+        for round in 0..<200 {
+            var text = ""
+            for _ in 0..<(1 + next(400)) { text += vocabulary[next(vocabulary.count)] + separators[next(separators.count)] }
+            let maximum = 20 + next(300)
+            let segments = TextSegmenter.segments(from: text, maximum: maximum)
+            XCTAssertTrue(segments.allSatisfy { $0.text.count <= maximum }, "round \(round)")
+            XCTAssertEqual(words(segments.map(\.text).joined(separator: " ")), words(text), "round \(round)")
+        }
+    }
+
     func testEmptyAndWhitespaceOnly() {
         XCTAssertTrue(TextSegmenter.segments(from: "").isEmpty)
         XCTAssertTrue(TextSegmenter.segments(from: " \n\n \t ").isEmpty)
@@ -185,6 +201,26 @@ final class EPUBTests: XCTestCase {
         XCTAssertEqual(String(decoding: try archive.read("a.txt"), as: UTF8.self), text)
     }
 #endif
+
+    /// Malformed markup, truncated tags, odd entities and random bytes must produce errors or text, never a crash.
+    func testMalformedInputNeverCrashes() {
+        var state: UInt64 = 42
+        func next(_ n: Int) -> Int { state = state &* 6364136223846793005 &+ 1442695040888963407; return Int((state >> 33) % UInt64(n)) }
+        let pieces = ["<", ">", "</", "<p", "<p>", "</p>", "<script>", "</script", "<!--", "-->", "<![CDATA[", "]]>", "&", "&#", "&#x", "&amp;", "&bogus;", ";", "\"", "'", "=", " ", "metin", "<a href=\"x", "<br/>", "<?xml", "<!DOCTYPE", "ğüş"]
+        for _ in 0..<500 {
+            var html = ""
+            for _ in 0..<(1 + next(60)) { html += pieces[next(pieces.count)] }
+            _ = MarkupScanner.tokens(html)
+            _ = HTMLText.extract(html)
+            _ = MarkupScanner.decodeEntities(html)
+        }
+        for _ in 0..<200 {
+            let bytes = Data((0..<(1 + next(300))).map { _ in UInt8(next(256)) })
+            XCTAssertThrowsError(try EPUBReader.read(bytes))
+            _ = try? TextDecoding.decode(bytes)
+        }
+        XCTAssertThrowsError(try EPUBReader.read(Data(count: 22))) // all-zero "archive"
+    }
 
     func testEntityDecoding() {
         XCTAssertEqual(MarkupScanner.decodeEntities("&#350;&#x15F; &lt;b&gt; &unknown; &"), "Şş <b> &unknown; &")
