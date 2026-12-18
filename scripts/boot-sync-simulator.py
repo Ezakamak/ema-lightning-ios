@@ -12,7 +12,17 @@ def run(args, timeout=30, check=True):
     return subprocess.run(args, timeout=timeout, check=check)
 
 try:
-    listing = subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '-j'], timeout=60)
+    # CoreSimulatorService occasionally needs minutes to answer on a fresh runner (seen twice: 60 s timeout, nothing else wrong).
+    # Retry with a longer budget instead of failing the whole job before any test runs.
+    listing = None
+    for attempt, budget in enumerate((90, 180, 300), start=1):
+        try:
+            listing = subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '-j'], timeout=budget)
+            break
+        except subprocess.TimeoutExpired:
+            print(f'simctl list timed out after {budget} s (attempt {attempt}/3)', flush=True)
+    if listing is None:
+        raise RuntimeError('simctl list never answered')
     devices = json.loads(listing)['devices']
     runtimes = sorted((k for k in devices if '.iOS-' in k),
                       key=lambda k: tuple(map(int, k.split('.iOS-')[1].split('-'))), reverse=True)
