@@ -16,7 +16,7 @@ physical-device run. Last handoff: [HANDOFF.md](HANDOFF.md).
 | MP3 export | DONE-VERIFIED (pre-existing) | lamejs LGPL component retained, sources/notices bundled. Not touched |
 | MP4 caption video | DONE-VERIFIED (pre-existing) | Timing stays "approximate", not word alignment |
 | Additional Turkish models | RESEARCH — result recorded | [MODEL-EVALUATION.tr.md](MODEL-EVALUATION.tr.md): none adoptable in the lightweight/offline iOS core today |
-| Donations / paid voices | NOT APPROVED | No payment code exists or was added. Owner decision required |
+| Donations / paid voices | NOT APPROVED | Verified by search: no donation link, StoreKit, subscription or payment code exists in the repo; none added. Owner decision required (and App Store review rules apply to any in-app donation) |
 | EkaTech Study VoiceOver | SEPARATE REPO | Checklist: [STUDY-VOICEOVER-CHECKLIST.md](STUDY-VOICEOVER-CHECKLIST.md). `ekatech-study-ios` was not modified |
 
 ## Feedback B — audiobook workflow

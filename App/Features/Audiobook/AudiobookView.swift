@@ -30,6 +30,7 @@ struct AudiobookView: View {
                 else { startSection }
                 if let message { Section { Text(message).foregroundStyle(.red).accessibilityIdentifier("audiobookMessage") } }
             }
+            .listStyle(.insetGrouped).scrollContentBackground(.hidden).background(StudioStyle.background)
             .navigationTitle("Sesli kitap")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Kapat") { dismiss() } } }
@@ -40,6 +41,7 @@ struct AudiobookView: View {
                 }
             }
             .sheet(isPresented: $sharing) { ActivityShareSheet(urls: shareURLs).presentationDetents([.medium, .large]) }
+            .tint(StudioStyle.accent)
             .onAppear { if stored.isEmpty && job == nil { stored = AudiobookJob.stored(engine: model.ema) } }
             .onChange(of: scenePhase) { _, phase in
                 // iOS does not promise background processing for this work: pause honestly and keep finished parts.
@@ -51,8 +53,19 @@ struct AudiobookView: View {
     private var startSection: some View {
         Group {
             Section {
+                VStack(spacing: 14) {
+                    Image(systemName: "books.vertical").font(.system(size: 34, weight: .light)).foregroundStyle(StudioStyle.accent)
+                        .frame(width: 72, height: 72).background(StudioStyle.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 24)).accessibilityHidden(true)
+                    Text("Kitabını sese dönüştür").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    Text("TXT, EPUB veya metin katmanlı PDF seç. Her şey cihazında, çevrimdışı işlenir.")
+                        .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }.frame(maxWidth: .infinity).padding(.vertical, 8).accessibilityElement(children: .combine)
+            }.listRowBackground(Color.clear)
+            Section {
                 Button { picking = true } label: { Label("TXT, EPUB veya PDF seç", systemImage: "doc.badge.plus") }
-                    .disabled(busy).accessibilityHint("Dosyalar uygulamasından bir belge seçer")
+                    .buttonStyle(StudioPrimaryButtonStyle()).disabled(busy)
+                    .accessibilityHint("Dosyalar uygulamasından bir belge seçer").accessibilityIdentifier("pickDocument")
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
                 if busy { HStack { ProgressView(); Text("Belge okunuyor…") }.accessibilityElement(children: .combine) }
             } footer: {
                 Text("Yalnızca seslendirme hakkına sahip olduğun metinleri kullan. Parola veya DRM korumalı dosyalar açılmaz. Taranmış (görüntü) PDF’ler için OCR henüz yok.")
@@ -110,7 +123,8 @@ struct AudiobookView: View {
                 }
                 Section {
                     Button { create(document) } label: { Label("Sesli kitabı oluştur", systemImage: "waveform.badge.plus") }
-                        .disabled(document.chapters.isEmpty || model.isGenerating)
+                        .buttonStyle(StudioPrimaryButtonStyle()).disabled(document.chapters.isEmpty || model.isGenerating)
+                        .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).accessibilityIdentifier("createAudiobook")
                     Button("Vazgeç", role: .cancel) { self.document = nil }
                 } footer: {
                     Text("Metin paragraf ve cümle sınırlarından parçalara bölünür; her parça sırayla seslendirilir ve diske kaydedilir. Uygulama kapanırsa kaldığın yerden devam edebilirsin.")
@@ -155,19 +169,30 @@ private struct JobSection: View {
 
     var body: some View {
         Section {
-            Text(job.manifest.title).font(.headline).accessibilityAddTraits(.isHeader)
-            ProgressView(value: job.manifest.progress)
-                .accessibilityLabel("İlerleme").accessibilityValue("Yüzde \(Int(job.manifest.progress * 100)), \(job.manifest.completedCount) / \(job.manifest.segments.count) parça")
-            Text(job.status).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("audiobookStatus")
+            VStack(alignment: .leading, spacing: 10) {
+                Text(job.manifest.title).font(.headline).accessibilityAddTraits(.isHeader)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("%\(Int(job.manifest.progress * 100))").font(.system(.largeTitle, design: .rounded).weight(.bold)).monospacedDigit()
+                    Spacer()
+                    Text("\(job.manifest.completedCount) / \(job.manifest.segments.count) parça").font(.subheadline).foregroundStyle(.secondary)
+                }
+                ProgressView(value: job.manifest.progress).tint(StudioStyle.accent)
+                Text(job.status).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("audiobookStatus")
+            }.padding(.vertical, 6)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(job.manifest.title)
+            .accessibilityValue("Yüzde \(Int(job.manifest.progress * 100)), \(job.manifest.completedCount) / \(job.manifest.segments.count) parça. \(job.status)")
         }
         .onChange(of: job.state) { _, state in announce(state) }
         Section {
             switch job.state {
             case .running:
-                Button("Duraklat", systemImage: "pause.fill") { job.pause() }
+                Button { job.pause() } label: { Label("Duraklat", systemImage: "pause.fill") }
+                    .buttonStyle(StudioPrimaryButtonStyle()).listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             case .idle, .paused, .failed:
-                Button(job.manifest.completedCount == 0 ? "Başlat" : "Devam et", systemImage: "play.fill") { report(nil); job.start() }
-                    .disabled(model.isGenerating)
+                Button { report(nil); job.start() } label: { Label(job.manifest.completedCount == 0 ? "Başlat" : "Devam et", systemImage: "play.fill") }
+                    .buttonStyle(StudioPrimaryButtonStyle()).disabled(model.isGenerating)
+                    .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             case .completed:
                 Button("Kayıtlara tek dosya olarak ekle", systemImage: "waveform") { run { try await job.addToLibrary(libraryHolder.library) } }
                     .disabled(working)
@@ -198,6 +223,18 @@ private struct JobSection: View {
         case .paused: UIAccessibility.post(notification: .announcement, argument: "İşlem duraklatıldı")
         default: break
         }
+    }
+}
+
+/// Same look as the Create tab's Read button: filled accent, 52 pt tall, rounded, Dynamic Type friendly.
+struct StudioPrimaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.font(.body.weight(.semibold)).foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 52).padding(.horizontal, 12)
+            .background(StudioStyle.accent, in: RoundedRectangle(cornerRadius: 16))
+            .opacity(enabled ? (configuration.isPressed ? 0.8 : 1) : 0.5)
+            .contentShape(RoundedRectangle(cornerRadius: 16))
     }
 }
 
