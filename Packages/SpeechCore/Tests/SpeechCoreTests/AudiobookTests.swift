@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import XCTest
+#if canImport(Compression)
+import Compression
+#endif
 @testable import SpeechCore
 
 final class TextSegmenterTests: XCTestCase {
@@ -158,6 +161,30 @@ final class EPUBTests: XCTestCase {
         data[range.lowerBound + 8] |= 1
         XCTAssertThrowsError(try EPUBReader.read(data)) { XCTAssertEqual($0 as? ZipError, .encrypted) }
     }
+
+#if canImport(Compression)
+    /// Apple platforms only: a real deflate (method 8) entry is decoded by the same path EPUB files use.
+    func testDeflatedEntryRoundTrips() throws {
+        let text = String(repeating: "Türkçe karakterler: çğıöşü ÇĞİÖŞÜ. ", count: 200)
+        let raw = Data(text.utf8)
+        var packed = Data(count: raw.count)
+        let size = packed.withUnsafeMutableBytes { out in raw.withUnsafeBytes { input in
+            compression_encode_buffer(out.bindMemory(to: UInt8.self).baseAddress!, raw.count, input.bindMemory(to: UInt8.self).baseAddress!, raw.count, nil, COMPRESSION_ZLIB) } }
+        XCTAssertGreaterThan(size, 0)
+        packed = packed.prefix(size)
+        func le16(_ v: Int) -> [UInt8] { [UInt8(v & 0xFF), UInt8((v >> 8) & 0xFF)] }
+        func le32(_ v: Int) -> [UInt8] { le16(v & 0xFFFF) + le16((v >> 16) & 0xFFFF) }
+        let name = Data("a.txt".utf8)
+        var zip = Data(le32(0x0403_4b50) + le16(20) + le16(0) + le16(8) + le16(0) + le16(0) + le32(0) + le32(packed.count) + le32(raw.count) + le16(name.count) + le16(0))
+        zip += name; zip += packed
+        let dirOffset = zip.count
+        let central = Data(le32(0x0201_4b50) + le16(20) + le16(20) + le16(0) + le16(8) + le16(0) + le16(0) + le32(0) + le32(packed.count) + le32(raw.count) + le16(name.count) + le16(0) + le16(0) + le16(0) + le16(0) + le32(0) + le32(0)) + name
+        zip += central
+        zip += Data(le32(0x0605_4b50) + le16(0) + le16(0) + le16(1) + le16(1) + le32(central.count) + le32(dirOffset) + le16(0))
+        let archive = try ZipArchive(data: zip)
+        XCTAssertEqual(String(decoding: try archive.read("a.txt"), as: UTF8.self), text)
+    }
+#endif
 
     func testEntityDecoding() {
         XCTAssertEqual(MarkupScanner.decodeEntities("&#350;&#x15F; &lt;b&gt; &unknown; &"), "Şş <b> &unknown; &")
