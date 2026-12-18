@@ -21,10 +21,12 @@ enum DocumentImporter {
             case "txt", "text", "md":
                 let data = try Data(contentsOf: url, options: .mappedIfSafe)
                 let decoded = try TextDecoding.decode(data)
-                let text = TextCleaning.normalize(decoded.text).trimmingCharacters(in: .whitespacesAndNewlines)
+                var text = TextCleaning.normalize(decoded.text).trimmingCharacters(in: .whitespacesAndNewlines)
+                var warnings = ["Kodlama: \(decoded.encodingName)"]
+                let stripped = ProjectGutenberg.strip(text)
+                if stripped.removed { text = stripped.text; warnings.append("Project Gutenberg başlık ve lisans metni çıkarıldı (kitap metni korundu).") }
                 guard !text.isEmpty else { throw DocumentImportError.empty }
-                return ImportedDocument(title: name, chapters: [ImportedChapter(id: 0, title: "Metin", text: text)],
-                                        warnings: ["Kodlama: \(decoded.encodingName)"])
+                return ImportedDocument(title: name, chapters: [ImportedChapter(id: 0, title: "Metin", text: text)], warnings: warnings)
             case "epub":
                 var document = try EPUBReader.read(try Data(contentsOf: url, options: .mappedIfSafe))
                 if document.title == "Kitap" { document.title = name }
@@ -46,6 +48,7 @@ enum DocumentImporter {
         pages.reserveCapacity(count)
         for i in 0..<count { pages.append(pdf.page(at: i)?.string ?? "") }
         let letters = pages.reduce(0) { $0 + $1.filter(\.isLetter).count }
+        let rawPages = pages
         // Scanned documents have no text layer. They are refused instead of being turned into an empty book.
         guard letters >= 25 * count / 2 || letters >= 200 else { throw DocumentImportError.noText }
         var starts: [(String, Int)] = []
@@ -57,6 +60,10 @@ enum DocumentImporter {
                 }
             }
         }
+        // Running headers, page numbers and contents-page leader lines are found across the whole document (page by page),
+        // not per chapter: a chapter of two or three pages would otherwise keep its header and read it aloud.
+        let cleaned = PDFPageCleaner.clean(pages: pages)
+        pages = cleaned.pages
         starts.sort { $0.1 < $1.1 }
         if starts.isEmpty || starts[0].1 > 0 { starts.insert(("Başlangıç", 0), at: 0) }
         var chapters: [ImportedChapter] = []
@@ -67,7 +74,10 @@ enum DocumentImporter {
         }
         guard !chapters.isEmpty else { throw DocumentImportError.noText }
         var warnings = ["PDF metni sayfa düzeninden çıkarıldı: içindekiler, altbilgiler ve çok sütunlu sayfalarda okuma sırası bozulabilir. Metni dinlemeden önce gözden geçirin."]
-        let empty = pages.filter { $0.filter(\.isLetter).count < 5 }.count
+        if cleaned.removedRunningLines + cleaned.removedContentsLines > 0 {
+            warnings.append("Sayfa başlığı/altbilgisi ve içindekiler satırları ayıklandı (\(cleaned.removedRunningLines + cleaned.removedContentsLines) satır).")
+        }
+        let empty = rawPages.filter { $0.filter(\.isLetter).count < 5 }.count
         if empty > 0 { warnings.append("\(empty) sayfada metin katmanı yok (görüntü olabilir); bu sayfalar atlandı. OCR desteklenmiyor.") }
         let title = (pdf.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? fallbackTitle
         return ImportedDocument(title: title, chapters: chapters, warnings: warnings)
