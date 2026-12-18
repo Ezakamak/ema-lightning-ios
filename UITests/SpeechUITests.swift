@@ -200,6 +200,8 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(focused, "text editor did not receive keyboard focus")
         editor.typeText(text)
         // The keyboard covers the import button; at AccessibilityXXXL four swipes were not enough (CI: not hittable). Dismiss it, then scroll further.
+        let done = app.buttons["dismissKeyboard"]
+        if done.waitForExistence(timeout: 3) { done.tap(); Thread.sleep(forTimeInterval: 0.8) }
         if app.keyboards.count > 0 {
             let hide = app.keyboards.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'hide' OR label CONTAINS[c] 'gizle'")).firstMatch
             if hide.exists { hide.tap() } else { app.navigationBars.firstMatch.tap() }
