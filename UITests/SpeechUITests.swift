@@ -300,7 +300,8 @@ final class AccessibilityUITests: XCTestCase {
                 ("footer", NSPredicate(format: "label BEGINSWITH %@", "Metin paragraf")),
             ]
             for (name, predicate) in probes {
-                for _ in 0..<6 { app.swipeDown() }   // each probe starts from the top: the footer alone is several screens tall at XXXL
+                // No swipeDown here: on an iPad form sheet (and at the top of an iPhone sheet) it dismisses the sheet, which is what made
+                // this test lose the review screen on some launches (CI hierarchy dump). The probes are ordered top to bottom instead.
                 var element = app.staticTexts.matching(predicate).firstMatch
                 var attempts = 0
                 if !element.waitForExistence(timeout: 3) {
