@@ -8,38 +8,38 @@ Nothing on Cloudflare (live, D1, Workers) was touched; no payments/donations/pai
 Owner instruction for this repo: Actions are unlimited, run `native-speech-provider.yml` and `pronunciation.yml` (workflow_dispatch) after changes and read the logs. Simulator tests cannot be run on this Linux container, so Actions was the only way to run them. Every red run was read before the next dispatch. Wasted runs, honestly: one (50298807797) for a UITests compile error I introduced; two iPhone jobs died on runner `simctl` timeouts before any test ran (fixed in `scripts/boot-sync-simulator.py`: retries for `simctl list`, tolerated `simctl boot` timeout).
 
 ## What was done this session
-1. **Real-file import** (`IntegrationTests/DocumentImportFixtureTests.swift`, fixtures in `IntegrationTests/Fixtures/` with `README.md` for sources/licences): bugs found and fixed — CRLF counted twice (every line a paragraph), Project Gutenberg licence read aloud (`ProjectGutenberg.strip`, also in `EPUBReader`), PDF running headers/footers/page numbers/contents pages (`PDFPageCleaner`), PDF paragraph inference, PDFKit `the- mselves` repair. `DocumentCleanupTests` (15) → SpeechCore 55/55 on Linux.
-2. **Render cost + session** (`RenderCostMeasurementTests`): measured, then `EMASpeechEngine.RenderSession` (+ `bridge.js`/`worker.js` session API, `ASSETS.json` hashes updated, `check-repository.py` passes) used by `AudiobookJob.run`.
-3. **Per-chapter MP3** done and verified (simulator). **Single M4A with chapter markers: not working** (see TASKS.md; button hidden).
-4. **Pronunciation**: worklist CSV with `listened(yes)` + `--import-csv` human-only gate; runbook step updated. **0 approvals, no reviewer records created.**
-5. **Accessibility**: new audits for review and job screens, XXXL test, iPad job (`ipad-accessibility` in the native workflow, `EMA_SIMULATOR_FAMILY=iPad`). Result: findings, not green (below).
-6. **NeuVoice/Supertonic prototype: not done**, on purpose (reason in TASKS.md).
+1. **Real-file import** (`IntegrationTests/DocumentImportFixtureTests.swift`, fixtures in `IntegrationTests/Fixtures/`): bugs found and fixed (CRLF counted twice; Project Gutenberg licence read aloud). Passing on the iPhone simulator.
+2. **Render cost + session** (`RenderCostMeasurementTests`): `EMASpeechEngine.RenderSession` used by `AudiobookJob.run`; identical audio, 1.5–1.9× faster. **Cancel → boot OOM fixed** (the web view is recycled after an aborted operation).
+3. **Per-chapter WAV/M4A/MP3** done and verified (simulator). **Single M4A with chapters now works**: `MP4ChapterTrack` (SpeechCore) adds a real QuickTime text chapter track; streaming file-to-file (constant memory); AVFoundation reads `["Bir","İki"]` back in the simulator (run 50350399130). Button restored in `AudiobookView.swift`. Apple Books/real players: DEVICE.
+4. **Create box without the visible 1,000 limit** (latest request): `SpeechPlan` (SpeechCore) + `SpeechViewModel.speakLong` — long text is segmented in the background (parts ≤600 chars, the engine's 1,000 limit untouched), rendered through an ephemeral resumable `AudiobookJob`, joined into one history recording and played; Stop cancels without leaving a recording or part files; box ceiling 200,000 characters, beyond which the message points to the audiobook mode (import, chapters, pause/resume, per-chapter export stay there). Tests: `SpeechPlanTests` (Linux), `LongTextQuickModeTests` (simulator, results below).
+5. **Pronunciation**: worklist CSV with `listened(yes)` + `--import-csv` human-only gate. **0 approvals, no reviewer records created.**
+6. **Accessibility**: audits of audiobook screens, History, Settings and pronunciation dictionary; XXXL tests; iPad job; measured text growth test. Remaining finding: Apple's Dynamic Type audit false-positives on the review/job screens (details in TASKS.md).
+7. **Model research** (no third-party code executed): Supertonic-3 measured offline on Linux x86 — 398 MB, ≈607 MB peak RSS, RTF 0.30–0.34 (1 thread) / ≈0.16 (4 threads); not added to the app.
 
 ## Final CI state (simulator = **not a device**)
-Latest code run: [Native · 50340006677 @ 512cd5b](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50340006677): build/IPA/Linux/declarations jobs success; the cancel→boot OOM is **fixed** (web view recycled after an aborted operation) and `testCancelledSessionLeavesEngineUsableAndOverlapIsRefused` passes; session test 1.58× with identical audio. Still red there: the chapter-readback test and the Dynamic Type audits listed below. The table below is the earlier head `6119d99`.
-| Run | Result |
-| --- | --- |
-| [Native · 50320239555 @ 6119d99](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50320239555) | success: repository validation, extension declarations, native core on Linux, iOS build + embedded extension, unsigned IPA. **failure**: iPhone simulator job and iPad job (tests below) |
-| [Pronunciation swift_only · 50320243851 @ 6119d99](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50320243851) | success |
+Latest full run: [Native · 50361313378 @ ce7de48](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50361313378): repository validation, extension declarations, native core on Linux, iOS build + embedded extension, unsigned IPA = **success**. Simulator jobs (iPhone + iPad) = **failure**, tests below. [Pronunciation swift_only · 50356427460 @ 5b8e864](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50356427460) = success (SpeechCore 80 tests on macOS incl. `SpeechPlanTests`; no SpeechCore change after it).
 
-iPhone simulator, passing: all 5 `DocumentImportFixtureTests` (EPUB 4 chapters, TXT CRLF, multi-column PDF, row-major PDF 12/12, Turkish PDF), `testPDFWithTextLayer…`, `testTXTImport…`, `testPerPartRenderCostBreakdown`, `testRenderSessionIsIdenticalFasterAndRecoversFromCancel` (identical audio; 1.72× in this run), audiobook entry screen audit, XXXL read button, Studio/system-voice audits. `SpeechProviderTests`/`SystemSpeechPathTests` skipped by the simulator as before.
+Run history for this stretch: 50350399130 (chapter track proven), 50354529833 (build broke: missing `import SpeechCore` in `SpeechView` — my error, fixed in `5b8e864`), 50356421842 (build green; `LongTextQuickModeTests` were not yet in the workflow's test list → added in `ce7de48`), 50361313378.
 
-**Red, on purpose (real findings, tests not weakened):**
-- `testRealSynthesisJobCompletesResumesAndStitchesChapters` — only the 3 chapter-readback assertions fail (AVFoundation reads 0 chapters from the written file); WAV/M4A/MP3 per-chapter and resume checks pass.
-- `testAudiobookImportReviewScreenPassesAudit`, `testAudiobookJobProgressScreenPassesAuditWhileRunningAndWhenDone` (iPhone and iPad), `testAudiobookScreensAtLargestAccessibilityTextSize` (iPad) — Dynamic Type audit; element differs every run.
+iPhone simulator, **passing** (simulator, not a device): `testRealSynthesisJobCompletesResumesAndStitchesChapters` (`M4A-CHAPTERS count=2 ["Bir","İki"] starts 0.00/1.43`), all 5 `DocumentImportFixtureTests`, TXT/PDF import tests, render-cost and session tests, **all 4 `LongTextQuickModeTests`** (long text is split in order within the engine limit; ceiling message points to the audiobook mode without mentioning 1.000; **real EMA: 1,300 characters → one joined recording, duration equals the file, no temporary part files left (38 s)**; Stop leaves no recording and a new request works), `testAudiobookReviewTextsReallyGrowAtLargestAccessibilityTextSize` (iPhone and iPad), `testAudiobookScreenIsReachableLabelledAndAudited`, `testReadButtonReachableAtLargestAccessibilityTextSize`, `testStudioAndSystemVoiceScreensPassAccessibilityAudit`, `testAudiobookScreensAtLargestAccessibilityTextSize` (iPhone), `testHistorySettingsAndPronunciationAtLargestAccessibilityTextSize` (iPad).
+
+**Red, on purpose (tests not weakened):**
+- Apple's `.dynamicType` audit: `testAudiobookImportReviewScreenPassesAudit`, `testAudiobookJobProgressScreenPassesAuditWhileRunningAndWhenDone`, `testHistorySettingsAndPronunciationScreensPassAccessibilityAudit` (iPhone and iPad), `testAudiobookScreensAtLargestAccessibilityTextSize` (iPad). It flags plain static texts that the growth test proves do scale (14.3→51.3 pt, 61.7→566.7 pt), different elements per run, once with no element at all; the sheet's "Kapat" system button never scales by design. A warm-up pass was tried and did not help (removed). Needs local Xcode reproduction.
+- `testHistorySettingsAndPronunciationAtLargestAccessibilityTextSize` on iPhone: failed once in the dictionary navigation step (passed in the previous run, iPad passes); retry + diagnostics (`DICT-NAV`) added, result pending the next run.
+
 
 ## Still PENDING / BEKLEYEN (needs a physical device or a human)
 - Physical iPhone and iPad: VoiceOver on the new screens, real Dynamic Type/iPad layout, Audio Unit/system speech (`SYSTEM-SPEECH-DEVICE-TESTING.tr.md`, 22 steps).
-- Listening to stitched audiobook seams; a 1-hour book; memory, latency, battery; pause/resume after a long job on a device (the simulator OOM after a cancel is fixed, device untested).
+- Listening to stitched audiobook seams; a 1-hour book; memory, latency, battery; pause/resume after a long job on a device; the new long-text box with a real multi-minute text on a phone.
 - Real EPUB/PDF from the Files app (fixtures are public-domain files and **generated** PDFs).
-- Opening the per-chapter M4A/MP3 files in real players.
-- Pronunciation: a human must listen; then import the CSV and follow the runbook. Owner decisions: donations/paid voices, OCR, production Cloudflare release.
+- Opening the per-chapter M4A/MP3 files **and the single chaptered M4A** in real players (Apple Books).
+- Supertonic-3 on a phone (memory/latency/heat/energy) and listening to its Turkish voices; legal review of its OpenRAIL-M obligations.
+- Pronunciation: a human must listen; then import the CSV and follow the runbook. Owner decisions: donations/paid voices, OCR, production Cloudflare release, adding any new model.
 
 ## Suggested next steps
-1. Chapters in one M4A: try a real text chapter track (`tx3g`) in `.mp4`/`.m4b`, verify `availableChapterLocales`, then restore the button (commented in `AudiobookView.swift`).
-2. (done) Cancel → boot OOM fixed by recycling the web view.
-3. Dynamic Type audit: reproduce locally in Xcode on the review/job screens (the element changes per run; likely SwiftUI List re-layout during the audit's size toggling), then fix at the source.
-4. Everything in the device list above.
+1. Read the CI results above; any red test is a finding (do not re-run without diagnosing).
+2. Dynamic Type audit: reproduce locally in Xcode on the review/job screens; the measured growth test already proves the texts scale.
+3. Everything in the device list above.
 
 ---
 
