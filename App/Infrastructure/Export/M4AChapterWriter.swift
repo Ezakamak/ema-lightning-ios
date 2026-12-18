@@ -41,7 +41,9 @@ enum M4AChapterWriter {
         guard reader.canAdd(output) else { throw MediaExportError.failed("WAV okuyucu hazırlanamadı.") }
         reader.add(output)
 
-        let writer = try AVAssetWriter(outputURL: destination, fileType: .m4a)
+        // `.m4a` (Apple M4A) accepts audio inputs only: CI showed canAdd(metadata) == false. MPEG-4 holds the chapter track; the file
+        // keeps the .m4a extension and audio players read it as an audio-only MPEG-4.
+        let writer = try AVAssetWriter(outputURL: destination, fileType: .mp4)
         let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: bitRate])
         let titleIdentifier = AVMetadataIdentifier.commonIdentifierTitle
@@ -55,7 +57,8 @@ enum M4AChapterWriter {
         let chapterTrack = AVAssetWriterInput(mediaType: .metadata, outputSettings: nil, sourceFormatHint: description)
         chapterTrack.expectsMediaDataInRealTime = false
         let adaptor = AVAssetWriterInputMetadataAdaptor(assetWriterInput: chapterTrack)
-        guard writer.canAdd(audio), writer.canAdd(chapterTrack) else { throw MediaExportError.failed("M4A yazıcısı ses ve bölüm izini kabul etmedi.") }
+        guard writer.canAdd(audio) else { throw MediaExportError.failed("M4A yazıcısı ses izini kabul etmedi.") }
+        guard writer.canAdd(chapterTrack) else { throw MediaExportError.failed("M4A yazıcısı bölüm izini kabul etmedi.") }
         writer.add(audio); writer.add(chapterTrack)
         guard audio.canAddTrackAssociation(withTrackOf: chapterTrack, type: AVAssetTrack.AssociationType.chapterList.rawValue) else {
             throw MediaExportError.failed("Bölüm izi ses iziyle ilişkilendirilemedi.")
