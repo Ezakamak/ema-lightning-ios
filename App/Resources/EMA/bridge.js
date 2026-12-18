@@ -10,6 +10,7 @@ function settle(state, error, result) {
   if (error) state.reject(error); else state.resolve(result);
 }
 window.cancelSynthesis = (requestID) => {
+  closeSession(requestID, new Error('Synthesis cancelled'));
   if (!pending || (requestID && pending.id !== requestID)) return;
   const state = pending;
   settle(state, new Error('Synthesis cancelled'));
@@ -64,5 +65,82 @@ window.synthesize = (text, requestID = crypto.randomUUID(), options = {}) => {
     } catch (error) { fail(error); }
   });
 };
+// ---- Render session: one Worker (and its loaded ONNX sessions) serves many parts of a book ----
+let session = null;
+function closeSession(requestID, error) {
+  if (!session || (requestID && session.id !== requestID)) return;
+  const state = session;
+  session = null;
+  clearTimeout(state.bootTimer);
+  state.worker?.terminate();
+  for (const part of state.parts.values()) { clearTimeout(part.timer); part.reject(error || new Error('Session closed')); }
+  state.parts.clear();
+}
+window.openSession = (requestID, options = {}) => new Promise((resolve, reject) => {
+  if (pending || session) return reject(new Error('A synthesis request is already running'));
+  const state = { id: requestID, worker: null, parts: new Map(), counter: 0, stage: 'worker' };
+  session = state;
+  const report = (data) => emit({ ...data, requestID });
+  const fail = (error) => {
+    if (session !== state) return;
+    report({ kind: 'error', stage: state.stage, detail: String(error?.message || error), stack: error?.stack || '' });
+    closeSession(requestID, error instanceof Error ? error : new Error(String(error)));
+    reject(error instanceof Error ? error : new Error(String(error)));
+  };
+  report({ stage: 'worker', status: 'running', detail: 'Worker constructor çağrılıyor (oturum)' });
+  try {
+    const url = new URL(options.workerFile || 'worker.js', import.meta.url);
+    if (url.origin !== location.origin) throw new Error('Worker must be bundled on the local origin');
+    url.searchParams.set('request', requestID);
+    const worker = new Worker(url, { type: 'module' });
+    state.worker = worker;
+    state.bootTimer = setTimeout(() => fail(new Error('Worker hazır mesajı zaman aşımı')), options.bootTimeoutMs || 20000);
+    worker.onmessage = ({ data }) => {
+      if (session !== state || data.requestID !== requestID) return;
+      if (data.type === 'ready') {
+        clearTimeout(state.bootTimer);
+        report({ stage: 'worker', status: 'success', detail: 'Worker modülü yürütüldü ve hazır mesajı alındı (oturum)' });
+        state.stage = 'runtime';
+        resolve(true);
+      } else if (data.type === 'event') {
+        if (data.status === 'running') state.stage = data.stage;
+        report(data);
+      } else if (data.type === 'error') {
+        if (data.stage) state.stage = data.stage;
+        const error = new Error(data.error || 'Worker error');
+        if (data.stack) error.stack = data.stack;
+        const part = state.parts.get(data.partID);
+        if (part) { state.parts.delete(data.partID); clearTimeout(part.timer); part.reject(error); }
+        fail(error);
+      } else if (data.type === 'result') {
+        const part = state.parts.get(data.partID);
+        if (!part) return;
+        state.parts.delete(data.partID);
+        clearTimeout(part.timer);
+        part.resolve(data.result);
+      }
+    };
+    worker.onerror = (event) => {
+      event.preventDefault();
+      const error = new Error(`${event.message || 'Worker script could not start'} (${event.filename || url.pathname}:${event.lineno || 0}:${event.colno || 0})`);
+      error.stack = event.error?.stack || error.stack;
+      fail(error);
+    };
+    worker.onmessageerror = () => fail(new Error('Worker message deserialization failed'));
+  } catch (error) { fail(error); }
+});
+window.sessionSynthesize = (requestID, text, pronunciations = [], timeoutMs = 180000) => new Promise((resolve, reject) => {
+  const state = session;
+  if (!state || state.id !== requestID || !state.worker) return reject(new Error('No open synthesis session'));
+  if (state.parts.size) return reject(new Error('A part is already being synthesized'));
+  const partID = ++state.counter;
+  const timer = setTimeout(() => {
+    if (!state.parts.has(partID)) return;
+    state.parts.delete(partID);
+    reject(new Error('JavaScript synthesis promise zaman aşımı'));
+  }, timeoutMs);
+  state.parts.set(partID, { resolve, reject, timer });
+  state.worker.postMessage({ text, pronunciations, partID });
+});
 window.emaReady = true;
 if (!window.__EMA_HIDE_READY__) emit({ stage: 'bridge', status: 'success', detail: 'synthesize ve cancelSynthesis işlevleri hazır' });

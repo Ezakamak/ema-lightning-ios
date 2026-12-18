@@ -13,6 +13,8 @@ and reported. Usage:
   pronunciation-review-gate.py --report                 # counts + problems, exit 1 on invariant violations
   pronunciation-review-gate.py --emit-batch out.json 500  # approved, still-valid entries (at most N) for release-v2
   pronunciation-review-gate.py --worklist out.csv 300     # next N candidates to LISTEN to (a queue, not an approval)
+  pronunciation-review-gate.py --import-csv filled.csv    # turn rows a PERSON filled in (verdict, reviewer, date, listened=yes)
+                                                          # into reviews.jsonl records; refuses anything unattested
 
 The worklist order is a heuristic for reviewer effort only (technical terms first, single-variant readings before
 multi-variant ones, shorter words first, no Turkish collisions, nothing already reviewed). It says nothing about
@@ -84,15 +86,69 @@ def worklist(candidates, reviewed, active_words):
     return sorted(pool, key=lambda c: (c.get("category_candidate") != "Teknik terim", c.get("quality_class") == "multiple_variants", len(c["word"]), key(c["word"])))
 
 
+def csv_to_records(csv_path):
+    """Rows a person filled in -> (records, skipped). Nothing is invented: a row needs a verdict, a named reviewer,
+    an ISO date and an explicit listened=yes. Rows with no verdict are simply not reviewed yet."""
+    import csv, datetime
+    records, skipped = [], []
+    with open(csv_path, encoding="utf-8", newline="") as handle:
+        for number, row in enumerate(csv.DictReader(handle), start=2):
+            verdict = (row.get("verdict(approve/reject)") or "").strip().lower()
+            if not verdict:
+                continue
+            word = row.get("word", "")
+            reviewer = (row.get("reviewer") or "").strip()
+            date = (row.get("date") or "").strip()
+            try:
+                datetime.date.fromisoformat(date)
+            except ValueError:
+                skipped.append(f"line {number} {word!r}: date must be YYYY-MM-DD"); continue
+            if verdict not in ALLOWED_VERDICTS:
+                skipped.append(f"line {number} {word!r}: verdict must be approve or reject"); continue
+            if not reviewer:
+                skipped.append(f"line {number} {word!r}: reviewer name missing"); continue
+            if (row.get("listened(yes)") or "").strip().lower() != "yes":
+                skipped.append(f"line {number} {word!r}: listened(yes) must be 'yes' (a person listened to this)"); continue
+            records.append({"word": word, "pronunciation": row.get("candidate_pronunciation", ""), "reviewer": reviewer, "method": "listening",
+                            "verdict": verdict, "date": date, "note": (row.get("note") or "").strip()})
+    return records, skipped
+
+
+def import_csv(csv_path, reviews_path, candidates, active):
+    records, skipped = csv_to_records(csv_path)
+    for line in skipped:
+        print("skipped:", line, file=sys.stderr)
+    existing = load_reviews(reviews_path)
+    _, _, before = evaluate(candidates, existing, active)
+    _, _, after = evaluate(candidates, existing + records, active)
+    new_problems = [p for p in after if p not in before]
+    if new_problems or skipped:
+        for p in new_problems:
+            print("problem:", p, file=sys.stderr)
+        print("nothing written: fix the rows above and import again", file=sys.stderr)
+        return 1
+    if records:
+        with open(reviews_path, "a", encoding="utf-8") as handle:
+            for record in records:
+                handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+    print(f"imported {len(records)} human listening records into {reviews_path}")
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--emit-batch", nargs=2, metavar=("OUT", "N"))
     ap.add_argument("--worklist", nargs=2, metavar=("OUT", "N"))
+    ap.add_argument("--import-csv", metavar="CSV")
+    ap.add_argument("--reviews", metavar="JSONL", default=str(REVIEWS), help="reviews file (tests use a temporary one)")
     args = ap.parse_args(argv)
+    reviews_path = pathlib.Path(args.reviews)
     candidates = load_candidates()
     active = {key(r["word"]) for r in json.loads(ACTIVE.read_text(encoding="utf-8"))}
-    approved, rejected, problems = evaluate(candidates, load_reviews(), active)
+    if args.import_csv:
+        return import_csv(args.import_csv, reviews_path, candidates, active)
+    approved, rejected, problems = evaluate(candidates, load_reviews(reviews_path), active)
     stats = collections.Counter(c.get("status") for c in candidates)
     print(json.dumps({"candidates": len(candidates), "active_rules": len(active), "statuses": dict(stats),
                       "human_approved": len(approved), "human_rejected": len(rejected), "problems": len(problems)}, indent=2))
@@ -110,10 +166,10 @@ def main(argv=None):
         queue = worklist(candidates, done, active)[:n]
         with open(out, "w", encoding="utf-8", newline="") as handle:
             writer = csv.writer(handle)
-            writer.writerow(["word", "candidate_pronunciation", "alternatives", "category", "source_language", "warnings", "verdict(approve/reject)", "reviewer", "date", "note"])
+            writer.writerow(["word", "candidate_pronunciation", "alternatives", "category", "source_language", "warnings", "verdict(approve/reject)", "reviewer", "date", "listened(yes)", "note"])
             for c in queue:
                 writer.writerow([c["word"], c["candidate_pronunciation"], " | ".join(a["suggestion"] for a in c.get("alternatives", [])),
-                                 c.get("category_candidate", ""), c.get("source_language", ""), "; ".join(c.get("warnings", [])), "", "", "", ""])
+                                 c.get("category_candidate", ""), c.get("source_language", ""), "; ".join(c.get("warnings", [])), "", "", "", "", ""])
         print(f"wrote {len(queue)} review rows to {out}")
     return 1 if problems and args.report else 0
 

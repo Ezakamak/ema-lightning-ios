@@ -17,8 +17,8 @@
   "files": [
     {
       "path": "bridge.js",
-      "bytes": 3636,
-      "sha256": "34608c103f1524906eace3541d8927eb89b68fe6d3afebf437b0d4da69e4c7a5"
+      "bytes": 7692,
+      "sha256": "133565e70fefecc979c9f9710181cc62610e179a4f94fded3bc346ee92c18466"
     },
     {
       "path": "index.html",
@@ -397,8 +397,8 @@
     },
     {
       "path": "worker.js",
-      "bytes": 3080,
-      "sha256": "0bc8ef8d0d019f17f559ffb8f4f6aa06e5fdbf25c6725e11747ea20be6b92165"
+      "bytes": 3378,
+      "sha256": "ebcb611503b492f3485bdeb991a2d886f30cb20b38d10747845fb905121b767d"
     }
   ]
 }

@@ -153,13 +153,18 @@ final class AudiobookJob: ObservableObject {
     }
 
     private func run() async {
+        // One engine session for the whole run: server, page, Worker and the three ONNX sessions are created once
+        // instead of once per part (measured in RenderCostMeasurementTests). Closed when the run ends for any reason.
+        var session: EMASpeechEngine.RenderSession?
+        defer { session?.close() }
         do {
             while let index = manifest.nextPending {
                 try Task.checkCancellation()
                 try ensureDiskSpace()
                 status = "Parça \(index + 1) / \(manifest.segments.count) · \(manifest.chapters[manifest.segments[index].chapter].title)"
                 let request = try SpeechRequest(text: manifest.segments[index].text)
-                let speech = try await engine.render(request)
+                if session == nil { session = try await engine.openRenderSession() }
+                let speech = try await session!.render(request)
                 try Task.checkCancellation()
                 try speech.wav.write(to: partURL(index), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 manifest.markDone(index, seconds: Double(speech.sampleCount) / Double(speech.sampleRate))
@@ -202,27 +207,59 @@ final class AudiobookJob: ObservableObject {
         try await library.addFile(wavAt: file, title: manifest.title, text: excerpt, duration: duration, engine: "EMA Lightning (ONNX) · sesli kitap")
     }
 
-    /// One file per chapter (WAV, or AAC in .m4a) with numbered, sanitized names, ready for the share sheet.
-    func chapterFiles(m4a: Bool = false) async throws -> [URL] {
+    enum ChapterFileFormat: Equatable { case wav, m4a, mp3 }
+
+    /// One file per chapter (WAV, AAC in .m4a, or MP3) with numbered, sanitized names, ready for the share sheet.
+    func chapterFiles(format: ChapterFileFormat) async throws -> [URL] {
         guard manifest.isComplete else { throw AudiobookError.incomplete }
+        let library = Bundle.main.url(forResource: "lame.all", withExtension: "js", subdirectory: "MP3")
+        if format == .mp3, library == nil { throw MediaExportError.failed("Paketlenmiş MP3 kodlayıcı bulunamadı.") }
         let dir = try Self.exportDirectory()
         var urls: [URL] = []
         do {
             for (n, chapter) in manifest.chapters.enumerated() {
+                try Task.checkCancellation()
                 let safe = String(chapter.title.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) || $0 == " " ? String($0) : "-" }.joined().prefix(48))
                 let url = dir.appendingPathComponent(String(format: "%02d - %@.wav", n + 1, safe))
                 _ = try await stitch(manifest.segmentRange(ofChapter: n), to: url)
-                if m4a {
+                switch format {
+                case .wav:
+                    urls.append(url)
+                case .m4a:
                     let packed = url.deletingPathExtension().appendingPathExtension("m4a")
                     try await M4AExporter.export(source: url, destination: packed)
                     try? FileManager.default.removeItem(at: url)
                     urls.append(packed)
-                } else {
-                    urls.append(url)
+                case .mp3:
+                    let packed = url.deletingPathExtension().appendingPathExtension("mp3")
+                    let lame = library!
+                    try await Task.detached(priority: .utility) { try MP3Encoder.encode(source: url, destination: packed, library: lame) }.value
+                    try? FileManager.default.removeItem(at: url)
+                    urls.append(packed)
                 }
             }
         } catch { try? FileManager.default.removeItem(at: dir); throw error }
         return urls
+    }
+    func chapterFiles(m4a: Bool = false) async throws -> [URL] { try await chapterFiles(format: m4a ? .m4a : .wav) }
+
+    /// The whole book as ONE .m4a with a chapter track (chapter titles and start times from the manifest).
+    func bookWithChapters() async throws -> URL {
+        guard manifest.isComplete else { throw AudiobookError.incomplete }
+        let dir = try Self.exportDirectory()
+        do {
+            let wav = dir.appendingPathComponent("book.wav")
+            let list = parts(0..<manifest.segments.count)
+            let stitched = try await Task.detached(priority: .utility) { try WAVStitcher.stitch(parts: list, to: wav) }.value
+            let chapters = manifest.chapters.enumerated().map { index, chapter in
+                M4AChapterWriter.Chapter(title: chapter.title, start: stitched.partStarts[manifest.segmentRange(ofChapter: index).lowerBound])
+            }
+            let safe = String(manifest.title.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) || $0 == " " ? String($0) : "-" }.joined().prefix(48))
+            let destination = dir.appendingPathComponent("\(safe.isEmpty ? "Sesli kitap" : safe).m4a")
+            try await M4AChapterWriter.export(wav: wav, chapters: chapters, destination: destination)
+            try? FileManager.default.removeItem(at: wav)
+            return destination
+        } catch { try? FileManager.default.removeItem(at: dir); throw error }
     }
 }
 
