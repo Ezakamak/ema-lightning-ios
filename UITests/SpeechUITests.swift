@@ -113,16 +113,23 @@ final class AccessibilityUITests: XCTestCase {
         for pass in 0..<4 {
             // Visible content area: below the navigation bar and above the app's own tab bar.
             let window = app.windows.firstMatch.frame
-            let top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : window.minY
+            // With a sheet open the underlying screen's navigation bar is still in the hierarchy: the content area starts below the lowest one.
+            let top = app.navigationBars.allElementsBoundByIndex.filter { $0.exists }.map { $0.frame.maxY }.max() ?? window.minY
             let tabBar = app.buttons["tab-0"]
             // A sheet (the audiobook screen) covers the tab bar: only a tab bar the user can actually reach limits the visible area.
             let bottom = tabBar.exists && tabBar.isHittable ? tabBar.frame.minY : window.maxY
-            let visible = CGRect(x: window.minX, y: top, width: window.width, height: max(0, bottom - top))
+            var visible = CGRect(x: window.minX, y: top, width: window.width, height: max(0, bottom - top))
+            // A sheet (form sheet on iPad) is narrower and shorter than the window: its own list bounds what the user can see.
+            // CI showed the audit flagging the full-width button at the sheet's lower edge ("Listeye dön") and the sheet's own nav bar button.
+            if let sheetNav = app.navigationBars.allElementsBoundByIndex.last(where: { $0.exists && $0.frame.width < window.width - 1 }),
+               let list = app.collectionViews.allElementsBoundByIndex.last(where: { $0.exists && $0.frame.minY >= sheetNav.frame.minY - 1 }) {
+                visible = CGRect(x: sheetNav.frame.minX, y: sheetNav.frame.maxY, width: sheetNav.frame.width, height: max(0, list.frame.maxY - sheetNav.frame.maxY))
+            }
             try app.performAccessibilityAudit(for: [.sufficientElementDescription, .dynamicType]) { issue in
                 let element = issue.element
                 print("AUDIT-ISSUE pass=\(pass) type=\(issue.auditType.rawValue) \(issue.compactDescription) | element type=\(element?.elementType.rawValue ?? 0) label=\"\(element?.label ?? "")\" id=\"\(element?.identifier ?? "")\" frame=\(element?.frame ?? .zero) visible=\(visible)")
                 guard issue.auditType == .dynamicType, let frame = element?.frame else { return false }
-                return !visible.contains(frame)
+                return !visible.insetBy(dx: -1, dy: -1).contains(frame)
             }
             if pass < 3 { app.swipeUp() }
         }

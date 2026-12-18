@@ -117,7 +117,7 @@ struct AudiobookView: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(chapter.title).font(.headline)
                                 Text("\(chapter.text.count.formatted()) karakter").font(.caption).foregroundStyle(.secondary)
-                            }.accessibilityElement(children: .combine)
+                            }
                         }
                         .swipeActions { Button("Çıkar", role: .destructive) { self.document?.chapters.removeAll { $0.id == chapter.id } } }
                     }
