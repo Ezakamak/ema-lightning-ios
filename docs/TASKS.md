@@ -31,7 +31,7 @@ physical-device run. Last handoff: [HANDOFF.md](HANDOFF.md).
 | EPUB import | DONE-VERIFIED (logic) | spine order, NCX/nav titles, entity/script handling, DRM refusal tests; deflate path (Compression) only runs on Apple platforms → covered by macOS CI job |
 | PDF import | PARTIAL | PDFKit text layer + outline chapters + reflow; scanned PDFs refused (no OCR). Not run on real PDFs (no Xcode here) |
 | User reviews extracted text | DONE (UI) | Chapter list + editable text; build-verified only |
-| Single-file book export | PARTIAL | `AudiobookJob.addToLibrary` streams a stitched WAV into the archive; then WAV/M4A/MP3 per existing share flow. MP3 for hour-long files loads the whole file in the JS encoder (memory) — **TODO: chunked MP3 encoding** |
+| Single-file book export | PARTIAL | `AudiobookJob.addToLibrary` streams a stitched WAV into the archive; then WAV/M4A/MP3 per existing share flow. MP3 encoding already streams the file in 1152-frame blocks (checked in `MP3Encoder.swift`); long-duration speed on device not measured |
 | Per-chapter export | DONE (UI, WAV only) | numbered `NN - Title.wav` via share sheet; M4A/MP3 per chapter: TODO |
 | Per-part synthesis cost | TODO | `EMASpeechEngine.render` boots the loopback server + page + worker for each part. A batch/persistent-session API would be much faster for books; measure on device before optimizing |
 | More female/male narrators | RESEARCH | No honest option yet (see model evaluation). No pitch-shifted fake voices added |
@@ -44,7 +44,8 @@ physical-device run. Last handoff: [HANDOFF.md](HANDOFF.md).
 | Staged release flow (no blind activation of 40k) | TODO | Needs: candidate triage by Turkish-usage frequency, English-only filtering, per-batch human listening log. Do not create reviewer records without real listening |
 | v2 manifest/chunks, ETag, atomic activation, downgrade guard, rollback, personal overrides | DONE-VERIFIED (pre-existing) | `IntegrationTests/PronunciationSyncTests` (11 tests), `cloudflare/pronunciation-api/tests` |
 | Staging D1/Worker rehearsal, production commands | TODO | No live deployment assumed; no Cloudflare resources touched in this session |
-| Disk quota/cleanup of stale chunks, main-thread indexing, RAM/startup measurements | TODO | Not measured |
+| Disk quota for leftover chunks | DONE (build-verified; no dedicated unit test) | `trimStaleChunks` keeps ≤32 MiB of stale chunks, rejects manifests >96 MiB total |
+| Main-thread first indexing, RAM/startup measurements | DEVICE / TODO | Not measured (see PRONUNCIATION-V2.tr.md) |
 
 ## Engine / lightness (item 9) — all DEVICE or TODO
 Cancelled-request audio leak, rapid sequential requests, dictionary update during synthesis are covered by existing
