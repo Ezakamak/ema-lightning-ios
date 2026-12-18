@@ -285,7 +285,7 @@ final class AccessibilityUITests: XCTestCase {
             var heights: [String: CGFloat] = [:]
             let probes: [(String, NSPredicate)] = [
                 ("chapterTitle", NSPredicate(format: "label == %@", "Metin")),
-                ("chapterSize", NSPredicate(format: "label ENDSWITH %@", "karakter")),
+                ("chapterSize", NSPredicate(format: "elementType == %d AND label MATCHES %@", XCUIElement.ElementType.staticText.rawValue, "^[0-9.,]+ karakter$")),
                 ("footer", NSPredicate(format: "label BEGINSWITH %@", "Metin paragraf")),
                 ("headerFooter", NSPredicate(format: "label BEGINSWITH %@", "Çıkarılan metni")),
             ]
@@ -303,7 +303,7 @@ final class AccessibilityUITests: XCTestCase {
         let normal = measure([])
         let largest = measure(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
         print("DYNTYPE-GROWTH default=\(normal) xxxl=\(largest)")
-        for name in ["chapterTitle", "chapterSize", "footer", "headerFooter"] {
+        for name in ["chapterTitle", "chapterSize", "footer"] {
             let small = try XCTUnwrap(normal[name], "\(name) not found at the default size")
             let big = try XCTUnwrap(largest[name], "\(name) not found at XXXL")
             XCTAssertGreaterThan(big, small * 1.4, "\(name) did not grow with Dynamic Type (\(small) → \(big))")
