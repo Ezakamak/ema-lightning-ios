@@ -36,8 +36,20 @@ try:
     print(f"Selected {runtime}: {device['name']} ({identifier})", flush=True)
     # A visible Simulator process also initializes the GUI services used by SpringBoard.
     run(['open', '-a', 'Simulator', '--args', '-CurrentDeviceUDID', identifier])
-    run(['xcrun', 'simctl', 'boot', identifier], timeout=90, check=False)
-    run(['xcrun', 'simctl', 'bootstatus', identifier, '-b'], timeout=300)
+    # `boot` can hang on a loaded runner (seen: 90 s timeout) even though the device is already booting; bootstatus -b
+    # waits for it and boots it if needed, so a boot timeout is retried instead of aborting the job before any test ran.
+    try:
+        run(['xcrun', 'simctl', 'boot', identifier], timeout=180, check=False)
+    except subprocess.TimeoutExpired:
+        print('simctl boot did not return within 180 s; waiting with bootstatus', flush=True)
+    for attempt in range(1, 4):
+        try:
+            run(['xcrun', 'simctl', 'bootstatus', identifier, '-b'], timeout=300)
+            break
+        except subprocess.TimeoutExpired:
+            print(f'bootstatus timed out (attempt {attempt}/3)', flush=True)
+            if attempt == 3:
+                raise
     (out / 'simulator-id').write_text(identifier)
 except Exception:
     try:
