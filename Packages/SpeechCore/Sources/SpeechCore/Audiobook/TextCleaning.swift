@@ -118,7 +118,10 @@ public enum TextCleaning {
             }
         }
         flush()
-        return paragraphs.joined(separator: "\n\n")
+        // PDFKit sometimes returns a wrapped line as "the- mselves" (hyphen + space) instead of a line break.
+        // A letter, a hyphen glued to it, a space and a lower-case letter is a typeset line-end hyphen, not a dash.
+        let joined = paragraphs.map { $0.replacingOccurrences(of: #"(?<=\p{L})- (?=\p{Ll})"#, with: "", options: .regularExpression) }
+        return joined.joined(separator: "\n\n")
     }
 
     static func isPageNumber(_ line: String) -> Bool {

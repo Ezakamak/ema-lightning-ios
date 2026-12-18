@@ -154,6 +154,11 @@ final class DocumentCleanupTests: XCTestCase {
         XCTAssertTrue(out.hasPrefix("Uzun bir cümlenin ilk satırı burada bitiyor ve devam eden ikinci kısım"), out)
     }
 
+    func testInlineLineEndHyphenFromPDFKitIsRepaired() {
+        XCTAssertEqual(TextCleaning.reflow("or sell the- mselves to the Barbadoes ve kelime- siz cümle"), "or sell themselves to the Barbadoes ve kelimesiz cümle")
+        XCTAssertEqual(TextCleaning.reflow("Doğu- Batı ve 3 - 4 arası, güneş - rüzgâr"), "Doğu- Batı ve 3 - 4 arası, güneş - rüzgâr") // capital after the hyphen / spaced dashes stay
+    }
+
     func testSentencesWithEllipsisAreNotContentsLines() {
         XCTAssertFalse(PDFPageCleaner.isContentsLine("Ve sonra… 3"))
         XCTAssertFalse(PDFPageCleaner.isContentsLine("Bölüm 3. Devam"))

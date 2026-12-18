@@ -109,6 +109,11 @@ final class DocumentImportFixtureTests: XCTestCase {
         let flatAll = flat(document.chapters.map(\.text).joined(separator: "\n"))
         let missing = paragraphs.filter { !startsContiguously($0, in: flatAll) }
         print("IMPORT-FIXTURE rowmajor: \(paragraphs.count - missing.count)/\(paragraphs.count) paragraph starts contiguous; missing: \(missing.map { String($0.prefix(60)) })")
+        for paragraph in missing {
+            let anchor = String(paragraph.split(separator: " ").prefix(3).joined(separator: " "))
+            if let range = flatAll.range(of: anchor) { print("IMPORT-FIXTURE rowmajor context: \(flatAll[range.lowerBound...].prefix(260))") }
+            else { print("IMPORT-FIXTURE rowmajor: anchor \"\(anchor)\" not found at all") }
+        }
         XCTAssertTrue(missing.isEmpty, "row-major two-column reading order is broken for: \(missing.map { String($0.prefix(60)) })")
     }
 
