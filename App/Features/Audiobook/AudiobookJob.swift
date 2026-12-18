@@ -192,8 +192,8 @@ final class AudiobookJob: ObservableObject {
         try await library.addFile(wavAt: file, title: manifest.title, text: excerpt, duration: duration, engine: "EMA Lightning (ONNX) · sesli kitap")
     }
 
-    /// One WAV per chapter with numbered, sanitized names, ready for the share sheet.
-    func chapterFiles() async throws -> [URL] {
+    /// One file per chapter (WAV, or AAC in .m4a) with numbered, sanitized names, ready for the share sheet.
+    func chapterFiles(m4a: Bool = false) async throws -> [URL] {
         guard manifest.isComplete else { throw AudiobookError.incomplete }
         let dir = try Self.exportDirectory()
         var urls: [URL] = []
@@ -202,7 +202,14 @@ final class AudiobookJob: ObservableObject {
                 let safe = String(chapter.title.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) || $0 == " " ? String($0) : "-" }.joined().prefix(48))
                 let url = dir.appendingPathComponent(String(format: "%02d - %@.wav", n + 1, safe))
                 _ = try await stitch(manifest.segmentRange(ofChapter: n), to: url)
-                urls.append(url)
+                if m4a {
+                    let packed = url.deletingPathExtension().appendingPathExtension("m4a")
+                    try await M4AExporter.export(source: url, destination: packed)
+                    try? FileManager.default.removeItem(at: url)
+                    urls.append(packed)
+                } else {
+                    urls.append(url)
+                }
             }
         } catch { try? FileManager.default.removeItem(at: dir); throw error }
         return urls
