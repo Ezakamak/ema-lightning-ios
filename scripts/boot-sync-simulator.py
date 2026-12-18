@@ -20,7 +20,8 @@ try:
     selected = [r for r in runtimes if r.endswith('.' + requested)]
     if not selected:
         raise RuntimeError(f'Requested simulator {requested} unavailable; available: {runtimes}')
-    runtime, device = next((r, d) for r in selected for d in devices[r] if 'iPhone' in d['name'])
+    family = os.environ.get('EMA_SIMULATOR_FAMILY', 'iPhone')  # 'iPad' runs the layout/accessibility tests on an iPad
+    runtime, device = next((r, d) for r in selected for d in devices[r] if family in d['name'])
     identifier = device['udid']
     print(f"Selected {runtime}: {device['name']} ({identifier})", flush=True)
     # A visible Simulator process also initializes the GUI services used by SpringBoard.

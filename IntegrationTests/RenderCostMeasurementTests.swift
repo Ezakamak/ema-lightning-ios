@@ -23,6 +23,11 @@ final class RenderCostMeasurementTests: XCTestCase {
         return window
     }
 
+    static let parts = [
+            "Sabahın ilk ışıkları limana vurduğunda balıkçı kayıkları çoktan denize açılmıştı. Rıhtımda yalnızca yaşlı Şükrü Kaptan kalmıştı; elinde ağların onarım iğnesi, gözleri ise ufuktaki sisteydi. Bugün deniz bize cömert davranır, dedi kendi kendine.",
+            "Çocuklar okul yolunda rıhtımdan geçerken ona el sallardı. İçlerinden en küçüğü Ece, her sabah aynı soruyu sorardı: balıkların uykusu nasıl olurdu, geceleri hangi rüyaları görürlerdi? Kaptan gülümser, yanıt vermek yerine cebinden bir deniz kabuğu çıkarırdı.",
+            "Öğleye doğru rüzgâr değişti. Kuzeyden gelen soğuk hava, çarşıdaki pazarcıların tezgâhlarını örtmesine yetecek kadar sertti. İstanbul’dan gelen yolcu vapuru iskeleye yanaştığında, kimse bu sıradan günün şehrin hafızasında bir yer edineceğini düşünmüyordu."]
+
     private func ms(_ value: TimeInterval?) -> String { value.map { String(format: "%.0f", $0 * 1000) } ?? "-" }
 
     @MainActor
@@ -30,11 +35,7 @@ final class RenderCostMeasurementTests: XCTestCase {
         let engine = EMASpeechEngine()
         let window = Self.makeHost(engine)
         defer { engine.stop(); window.isHidden = true }
-        // Three book-sized parts (~300–450 characters), repeated: the first call is "cold", the rest show the steady state.
-        let parts = [
-            "Sabahın ilk ışıkları limana vurduğunda balıkçı kayıkları çoktan denize açılmıştı. Rıhtımda yalnızca yaşlı Şükrü Kaptan kalmıştı; elinde ağların onarım iğnesi, gözleri ise ufuktaki sisteydi. Bugün deniz bize cömert davranır, dedi kendi kendine.",
-            "Çocuklar okul yolunda rıhtımdan geçerken ona el sallardı. İçlerinden en küçüğü Ece, her sabah aynı soruyu sorardı: balıkların uykusu nasıl olurdu, geceleri hangi rüyaları görürlerdi? Kaptan gülümser, yanıt vermek yerine cebinden bir deniz kabuğu çıkarırdı.",
-            "Öğleye doğru rüzgâr değişti. Kuzeyden gelen soğuk hava, çarşıdaki pazarcıların tezgâhlarını örtmesine yetecek kadar sertti. İstanbul’dan gelen yolcu vapuru iskeleye yanaştığında, kimse bu sıradan günün şehrin hafızasında bir yer edineceğini düşünmüyordu."]
+        let parts = Self.parts
         var bootTotal = 0.0, workTotal = 0.0, wallTotal = 0.0, audioTotal = 0.0
         var rendered = 0
         for round in 0..<2 {
@@ -56,5 +57,58 @@ final class RenderCostMeasurementTests: XCTestCase {
         }
         print("RENDER-COST summary parts=\(rendered) wall_total_s=\(String(format: "%.2f", wallTotal)) boot_stages_s=\(String(format: "%.2f", bootTotal)) work_stages_s=\(String(format: "%.2f", workTotal)) audio_s=\(String(format: "%.2f", audioTotal)) boot_share=\(String(format: "%.0f", 100 * bootTotal / max(0.001, bootTotal + workTotal)))% realtime_factor=\(String(format: "%.2f", audioTotal / max(0.001, wallTotal)))x")
         XCTAssertEqual(rendered, 6)
+    }
+    /// The same parts through ONE session (server, page, Worker and ONNX sessions created once): the audio must be
+    /// byte-identical to separate requests, it must be measurably faster, and cancel/close must leave the engine usable.
+    @MainActor
+    func testRenderSessionIsIdenticalFasterAndRecoversFromCancel() async throws {
+        let engine = EMASpeechEngine()
+        let window = Self.makeHost(engine)
+        defer { engine.stop(); window.isHidden = true }
+        let parts = Self.parts + Self.parts
+
+        var singleWall = 0.0
+        var reference: [Data] = []
+        for text in parts {
+            let started = Date()
+            reference.append(try await engine.render(SpeechRequest(text: text)).wav)
+            singleWall += Date().timeIntervalSince(started)
+        }
+
+        let openStarted = Date()
+        let session = try await engine.openRenderSession()
+        let openSeconds = Date().timeIntervalSince(openStarted)
+        var sessionWall = openSeconds
+        for (index, text) in parts.enumerated() {
+            let started = Date()
+            let speech = try await session.render(SpeechRequest(text: text))
+            let seconds = Date().timeIntervalSince(started)
+            sessionWall += seconds
+            print("SESSION-COST part=\(index) wall_ms=\(ms(seconds)) audio_s=\(String(format: "%.2f", Double(speech.sampleCount) / Double(speech.sampleRate)))")
+            XCTAssertEqual(speech.wav, reference[index], "session audio differs from the single-request audio for part \(index)")
+        }
+        session.close()
+        print("SESSION-COST summary parts=\(parts.count) single_requests_s=\(String(format: "%.2f", singleWall)) session_open_s=\(String(format: "%.2f", openSeconds)) session_total_s=\(String(format: "%.2f", sessionWall)) speedup=\(String(format: "%.2f", singleWall / max(0.001, sessionWall)))x")
+        XCTAssertLessThan(sessionWall, singleWall * 0.9, "a session must be clearly faster than separate requests")
+
+        // A closed session refuses work, and the engine is immediately usable again.
+        do { _ = try await session.render(SpeechRequest(text: "Kapalı oturum.")); XCTFail("closed session rendered") } catch { }
+        let afterClose = try await engine.render(SpeechRequest(text: "Oturum kapandıktan sonra."))
+        XCTAssertGreaterThan(afterClose.sampleCount, 4800)
+
+        // Cancelling while a part is being synthesized ends the session with an error and leaves the engine usable.
+        let second = try await engine.openRenderSession()
+        let pending = Task { try await second.render(SpeechRequest(text: Self.parts[0])) }
+        try await Task.sleep(nanoseconds: 1_500_000_000)
+        engine.stop()
+        do { _ = try await pending.value; XCTFail("cancelled part completed") } catch { }
+        XCTAssertFalse(second.isOpen)
+        let recovered = try await engine.render(SpeechRequest(text: "İptalden sonra yeniden."))
+        XCTAssertGreaterThan(recovered.sampleCount, 4800)
+
+        // A single request cannot start while a session is open.
+        let third = try await engine.openRenderSession()
+        do { _ = try await engine.render(SpeechRequest(text: "Çakışma.")); XCTFail("request ran inside an open session") } catch { }
+        third.close()
     }
 }

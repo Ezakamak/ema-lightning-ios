@@ -56,7 +56,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         let message: String
         var errorDescription: String? { message }
     }
-    private final class Operation {
+    fileprivate final class Operation {
         let id = UUID()
         let diagnosticID: UUID
         var server: LoopbackAssetServer?
@@ -149,27 +149,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
                 self?.abort(operationID, error: Failure(message: "180 saniyelik genel işlem süresi aşıldı. Beklenen aşama: \(self?.diagnostics.currentStage?.title ?? "bilinmiyor")."))
             }
             do {
-                stage(.engine, .running, op: op)
-                stage(.server, .running, op: op)
-                let server = LoopbackAssetServer(root: try assetRoot()) { [weak self] event in
-                    Task { @MainActor [weak self] in self?.serverEvent(event, operationID: operationID) }
-                }
-                op.server = server
-                op.origin = try await server.start()
-                try ensureActive(op)
-                stage(.server, .success, op: op, detail: "IPv4 loopback dinleyicisi hazır")
-                stage(.webView, .running, op: op)
-                if !hostReady {
-                    try await withCheckedThrowingContinuation { continuation in
-                        attachmentID = operationID; attachment = continuation
-                    }
-                }
-                try ensureActive(op)
-                guard hostReady else { throw Failure(message: "WKWebView aktif pencereye bağlı değil veya görünür boyutu 8×8’den küçük.") }
-                stage(.webView, .success, op: op, detail: "Pencere bağlantısı ve \(Int(webView.bounds.width))×\(Int(webView.bounds.height)) viewport doğrulandı")
-                stage(.engine, .success, op: op, detail: "Yerel sunucu ve WebKit host bağlantısı doğrulandı")
-                try await loadPage(op)
-                try ensureActive(op)
+                try await bootServerAndPage(op)
                 let value: Any = try await withCheckedThrowingContinuation { continuation in
                     op.javascript = continuation
                     // Use our own continuation, not an uncancellable SDK async promise wait.
@@ -206,6 +186,139 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
             }
         } onCancel: { [weak self] in
             Task { @MainActor [weak self] in self?.abort(operationID, error: CancellationError()) }
+        }
+    }
+
+    /// Loopback server → attached WebKit host → engine page with a ready bridge. Shared by single requests and render sessions.
+    private func bootServerAndPage(_ op: Operation) async throws {
+        let operationID = op.id
+        stage(.engine, .running, op: op)
+        stage(.server, .running, op: op)
+        let server = LoopbackAssetServer(root: try assetRoot()) { [weak self] event in
+            Task { @MainActor [weak self] in self?.serverEvent(event, operationID: operationID) }
+        }
+        op.server = server
+        op.origin = try await server.start()
+        try ensureActive(op)
+        stage(.server, .success, op: op, detail: "IPv4 loopback dinleyicisi hazır")
+        stage(.webView, .running, op: op)
+        if !hostReady {
+            try await withCheckedThrowingContinuation { continuation in
+                attachmentID = operationID; attachment = continuation
+            }
+        }
+        try ensureActive(op)
+        guard hostReady else { throw Failure(message: "WKWebView aktif pencereye bağlı değil veya görünür boyutu 8×8’den küçük.") }
+        stage(.webView, .success, op: op, detail: "Pencere bağlantısı ve \(Int(webView.bounds.width))×\(Int(webView.bounds.height)) viewport doğrulandı")
+        stage(.engine, .success, op: op, detail: "Yerel sunucu ve WebKit host bağlantısı doğrulandı")
+        try await loadPage(op)
+        try ensureActive(op)
+    }
+
+    // MARK: Render session (book jobs)
+
+    /// Keeps the loopback server, the page and the Worker — with its three ONNX sessions — alive across many parts, so a
+    /// long book does not pay the boot cost per part. One session is the engine's single active operation: nothing else
+    /// can speak until `close()`. Cancelling (`stop()`) or any error ends the session.
+    @MainActor
+    final class RenderSession {
+        fileprivate let engine: EMASpeechEngine
+        fileprivate let op: Operation
+        private(set) var isOpen = true
+        private var rendering = false
+        fileprivate init(engine: EMASpeechEngine, op: Operation) { self.engine = engine; self.op = op }
+
+        func render(_ request: SpeechRequest) async throws -> RenderedSpeech {
+            guard isOpen, engine.active?.id == op.id else { isOpen = false; throw Failure(message: "EMA oturumu kapalı.") }
+            guard !rendering else { throw Failure(message: "Oturumda başka bir parça zaten üretiliyor.") }
+            rendering = true
+            defer { rendering = false }
+            do { return try await engine.renderInSession(request, op: op) }
+            catch { isOpen = engine.active?.id == op.id; throw error }
+        }
+        func close() {
+            guard isOpen else { return }
+            isOpen = false
+            if engine.active?.id == op.id { engine.teardown(op) }
+        }
+    }
+
+    func openRenderSession() async throws -> RenderSession {
+        guard active == nil else { throw Failure(message: "EMA isteği zaten çalışıyor; önce Durdur’a basın.") }
+        let traceID = diagnostics.begin(engine: displayName, input: "")
+        let op = Operation(diagnosticID: traceID)
+        active = op
+        let operationID = op.id
+        return try await withTaskCancellationHandler {
+            op.overallTimer = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(self?.timing.overall ?? 180)) } catch { return }
+                self?.abort(operationID, error: Failure(message: "Oturum açılırken genel işlem süresi aşıldı. Beklenen aşama: \(self?.diagnostics.currentStage?.title ?? "bilinmiyor")."))
+            }
+            do {
+                try await bootServerAndPage(op)
+                let _: Any = try await withCheckedThrowingContinuation { continuation in
+                    op.javascript = continuation
+                    webView.callAsyncJavaScript("return await window.openSession(requestID, {workerFile: workerFile, bootTimeoutMs: bootTimeout});",
+                        arguments: ["requestID": operationID.uuidString, "workerFile": fault.workerFile, "bootTimeout": fault == .stalledWorker ? 500 : 20000],
+                        in: nil, in: .page) { [weak self] result in
+                            guard let self, self.active?.id == operationID else { return }
+                            let pending = op.javascript
+                            op.javascript = nil
+                            pending?.resume(with: result.map { _ in true as Any })
+                        }
+                }
+                try ensureActive(op)
+                op.overallTimer?.cancel(); op.overallTimer = nil
+                return RenderSession(engine: self, op: op)
+            } catch {
+                if active?.id == operationID { abort(operationID, error: error) }
+                throw error
+            }
+        } onCancel: { [weak self] in
+            Task { @MainActor [weak self] in self?.abort(operationID, error: CancellationError()) }
+        }
+    }
+
+    fileprivate func renderInSession(_ request: SpeechRequest, op: Operation) async throws -> RenderedSpeech {
+        let operationID = op.id
+        try ensureActive(op)
+        diagnostics.protect(request.text)
+        for value in pronunciations.privateValues { diagnostics.protect(value) }
+        let speechLexicon = pronunciations.rulesForSpeech(request.text).map { ["word": $0.word, "pronunciation": $0.pronunciation] }
+        // The per-request watchdog restarts for every part: a long book must not trip the single-request time limit.
+        op.overallTimer?.cancel()
+        op.overallTimer = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(self?.timing.overall ?? 180)) } catch { return }
+            self?.abort(operationID, error: Failure(message: "180 saniyelik parça süresi aşıldı. Beklenen aşama: \(self?.diagnostics.currentStage?.title ?? "bilinmiyor")."))
+        }
+        defer { if active?.id == operationID { op.overallTimer?.cancel(); op.overallTimer = nil } }
+        do {
+            let value: Any = try await withCheckedThrowingContinuation { continuation in
+                op.javascript = continuation
+                webView.callAsyncJavaScript("return await window.sessionSynthesize(requestID, text, pronunciations, promiseTimeout);",
+                    arguments: ["requestID": operationID.uuidString, "text": request.text, "pronunciations": speechLexicon, "promiseTimeout": fault == .unresolvedPromise ? 800 : 180000],
+                    in: nil, in: .page) { [weak self] result in
+                        guard let self, self.active?.id == operationID else { return }
+                        let pending = op.javascript
+                        op.javascript = nil
+                        pending?.resume(with: result)
+                    }
+            }
+            try ensureActive(op)
+            guard let result = value as? [String: Any], let base64 = result["wav"] as? String,
+                  let wav = Data(base64Encoded: base64), let count = result["samples"] as? Int,
+                  count > 4800, count <= 48000 * 180, wav.count == 44 + count * 2,
+                  String(data: wav.prefix(4), encoding: .ascii) == "RIFF",
+                  let rate = result["sampleRate"] as? Int, rate == 48000,
+                  let rms = result["rms"] as? Double, rms.isFinite, rms > 1e-5,
+                  let normalized = result["normalized"] as? String else {
+                throw Failure(message: "Swift aktarım doğrulaması başarısız: geçerli, 48 kHz mono PCM16 WAV alınamadı.")
+            }
+            diagnostics.protect(normalized)
+            return RenderedSpeech(wav: wav, sampleCount: count, sampleRate: rate, rms: rms, normalizedText: normalized)
+        } catch {
+            if active?.id == operationID { abort(operationID, error: error) }
+            throw error
         }
     }
 
@@ -289,7 +402,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         loading?.resume(throwing: error); javascript?.resume(throwing: error); playback?.resume(throwing: error)
         teardown(op)
     }
-    private func teardown(_ op: Operation) {
+    fileprivate func teardown(_ op: Operation) {
         op.overallTimer?.cancel()
         for timer in op.timers.values { timer.cancel() }
         op.timers.removeAll()

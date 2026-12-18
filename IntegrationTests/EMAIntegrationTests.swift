@@ -422,6 +422,39 @@ final class AudiobookIntegrationTests: XCTestCase {
             XCTAssertEqual(player.duration, wavDuration, accuracy: 0.25)
         }
 
+        // Per-chapter MP3 (bundled LGPL encoder): files open and keep the audio duration.
+        let mp3s = try await job.chapterFiles(format: .mp3)
+        defer { mp3s.forEach { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
+        XCTAssertEqual(mp3s.count, 2)
+        XCTAssertTrue(mp3s[0].lastPathComponent.hasPrefix("01 - Bir"))
+        for (index, file) in mp3s.enumerated() {
+            XCTAssertEqual(file.pathExtension, "mp3")
+            let player = try AVAudioPlayer(contentsOf: file)
+            XCTAssertEqual(player.duration, try WAVFile.info(at: files[index]).duration, accuracy: 0.3)
+        }
+
+        // One M4A for the whole book with a QuickTime chapter track: AVFoundation must read the chapters back.
+        let book = try await job.bookWithChapters()
+        defer { try? FileManager.default.removeItem(at: book.deletingLastPathComponent()) }
+        XCTAssertEqual(book.pathExtension, "m4a")
+        let bookAsset = AVURLAsset(url: book)
+        let groups = try await bookAsset.loadChapterMetadataGroups(bestMatchingPreferredLanguages: ["tr", "en", "und"])
+        var chapterTitles: [String] = []
+        for group in groups {
+            let item = group.items.first { $0.commonKey == .commonKeyTitle } ?? group.items.first
+            chapterTitles.append(try await item?.load(.stringValue) ?? "?")
+        }
+        print("M4A-CHAPTERS count=\(groups.count) titles=\(chapterTitles) starts=\(groups.map { String(format: "%.2f", $0.timeRange.start.seconds) }) total=\(String(format: "%.2f", try await bookAsset.load(.duration).seconds))")
+        XCTAssertEqual(chapterTitles, ["Bir", "İki"])
+        XCTAssertEqual(groups.first?.timeRange.start.seconds ?? -1, 0, accuracy: 0.05)
+        let firstChapter = try WAVFile.info(at: files[0]).duration
+        let secondStart = groups.last?.timeRange.start.seconds ?? -1
+        XCTAssertGreaterThanOrEqual(secondStart, firstChapter - 0.1)
+        XCTAssertLessThanOrEqual(secondStart, firstChapter + 1.0)
+        let bookDuration = try await bookAsset.load(.duration).seconds
+        XCTAssertEqual(bookDuration, try WAVFile.info(at: files[0]).duration + (try WAVFile.info(at: files[1]).duration), accuracy: 1.5)
+        XCTAssertGreaterThan(try AVAudioPlayer(contentsOf: book).duration, 0.5)
+
         // A new job object over the same manifest sees the finished parts, and notices a missing one.
         let resumed = AudiobookJob(manifest: job.manifest, engine: engine)
         XCTAssertEqual(resumed.state, .completed)

@@ -115,7 +115,8 @@ final class AccessibilityUITests: XCTestCase {
             let window = app.windows.firstMatch.frame
             let top = app.navigationBars.firstMatch.exists ? app.navigationBars.firstMatch.frame.maxY : window.minY
             let tabBar = app.buttons["tab-0"]
-            let bottom = tabBar.exists ? tabBar.frame.minY : window.maxY
+            // A sheet (the audiobook screen) covers the tab bar: only a tab bar the user can actually reach limits the visible area.
+            let bottom = tabBar.exists && tabBar.isHittable ? tabBar.frame.minY : window.maxY
             let visible = CGRect(x: window.minX, y: top, width: window.width, height: max(0, bottom - top))
             try app.performAccessibilityAudit(for: [.sufficientElementDescription, .dynamicType]) { issue in
                 guard issue.auditType == .dynamicType, let frame = issue.element?.frame else { return false }
@@ -157,6 +158,99 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Metni içe aktar"].exists)
         try app.performAccessibilityAudit(for: .sufficientElementDescription)
         let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "Audiobook"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+
+    // MARK: Audiobook import review and job progress (the screens a person sees after choosing a document)
+
+    private func openAudiobook(_ app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 30))
+        app.buttons["Metin seçenekleri"].tap()
+        let entry = app.buttons["Uzun metin / sesli kitap…"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        entry.tap()
+        XCTAssertTrue(app.navigationBars["Sesli kitap"].waitForExistence(timeout: 5))
+    }
+
+    /// Pastes text through the real text editor and moves to the review screen (the same screen a picked file reaches).
+    private func openReview(_ app: XCUIApplication, text: String = "Merhaba dünya. Bu, erişilebilirlik denetimi için kısa bir deneme metnidir.") {
+        openAudiobook(app)
+        let editor = app.textViews["Yapıştırılan uzun metin"]
+        var attempts = 0
+        while !editor.isHittable && attempts < 4 { app.swipeUp(); attempts += 1 }
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText(text)
+        let importButton = app.buttons["Metni içe aktar"]
+        attempts = 0
+        while !importButton.isHittable && attempts < 4 { app.swipeUp(); attempts += 1 }
+        XCTAssertTrue(importButton.isHittable)
+        importButton.tap()
+        XCTAssertTrue(app.buttons["createAudiobook"].waitForExistence(timeout: 10))
+    }
+
+    /// No visible button may stick out of the window (clipping at XXXL Dynamic Type, iPad split widths).
+    private func assertButtonsInsideWindow(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let window = app.windows.firstMatch.frame
+        for button in app.buttons.allElementsBoundByIndex where button.exists && button.isHittable {
+            let f = button.frame
+            XCTAssertGreaterThanOrEqual(f.minX, window.minX - 1, "\(button.label) sticks out on the left", file: file, line: line)
+            XCTAssertLessThanOrEqual(f.maxX, window.maxX + 1, "\(button.label) sticks out on the right", file: file, line: line)
+        }
+    }
+
+    func testAudiobookImportReviewScreenPassesAudit() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-clean"]
+        app.launch()
+        openReview(app)
+        XCTAssertTrue(app.textFields["Kitap adı"].exists || app.textFields.firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1 bölüm")).firstMatch.exists)
+        try auditWholeScreen(app)
+        assertButtonsInsideWindow(app)
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "Audiobook-Review"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+
+    func testAudiobookJobProgressScreenPassesAuditWhileRunningAndWhenDone() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-clean"]
+        app.launch()
+        openReview(app)
+        app.buttons["createAudiobook"].tap()
+        let status = app.staticTexts["audiobookStatus"]
+        XCTAssertTrue(status.waitForExistence(timeout: 30))
+        // Progress is one combined element with a value ("Yüzde …, … parça"), not loose digits.
+        let progress = app.otherElements.matching(NSPredicate(format: "value CONTAINS %@", "parça")).firstMatch
+        XCTAssertTrue(progress.waitForExistence(timeout: 10) || app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@", "parça")).firstMatch.exists)
+        try app.performAccessibilityAudit(for: .sufficientElementDescription)
+        let running = XCTAttachment(screenshot: app.screenshot()); running.name = "Audiobook-Job-Running"; running.lifetime = .keepAlways; add(running)
+        // Real EMA synthesis in the simulator: wait for the finished state, then audit that state too.
+        let finished = app.buttons["Kayıtlara tek dosya olarak ekle"]
+        XCTAssertTrue(finished.waitForExistence(timeout: 200), "job did not finish: \(status.label)")
+        try auditWholeScreen(app)
+        assertButtonsInsideWindow(app)
+        let done = XCTAttachment(screenshot: app.screenshot()); done.name = "Audiobook-Job-Done"; done.lifetime = .keepAlways; add(done)
+    }
+
+    func testAudiobookScreensAtLargestAccessibilityTextSize() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-clean", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        openAudiobook(app)
+        let pick = app.buttons["TXT, EPUB veya PDF seç"]
+        var attempts = 0
+        while !pick.isHittable && attempts < 5 { app.swipeUp(); attempts += 1 }
+        XCTAssertTrue(pick.isHittable, "file picker button unreachable at XXXL")
+        assertButtonsInsideWindow(app)
+        let start = XCTAttachment(screenshot: app.screenshot()); start.name = "Audiobook-Start-XXXL"; start.lifetime = .keepAlways; add(start)
+        app.terminate(); app.launch()
+        openReview(app)
+        let create = app.buttons["createAudiobook"]
+        attempts = 0
+        while !create.isHittable && attempts < 6 { app.swipeUp(); attempts += 1 }
+        XCTAssertTrue(create.isHittable, "create button unreachable at XXXL")
+        assertButtonsInsideWindow(app)
+        try auditWholeScreen(app)
+        let review = XCTAttachment(screenshot: app.screenshot()); review.name = "Audiobook-Review-XXXL"; review.lifetime = .keepAlways; add(review)
     }
 
     func testReadButtonReachableAtLargestAccessibilityTextSize() {
