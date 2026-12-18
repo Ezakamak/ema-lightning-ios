@@ -56,7 +56,7 @@ enum M4AChapterWriter {
             item.identifier = AVMetadataIdentifier.commonIdentifierTitle
             item.dataType = kCMMetadataBaseDataType_UTF8 as String
             item.value = chapter.title as NSString
-            item.extendedLanguageTag = "und"
+            item.extendedLanguageTag = "tr"
             let range = CMTimeRange(start: CMTime(seconds: chapter.start, preferredTimescale: 600),
                                     duration: CMTime(seconds: max(0.1, end - chapter.start), preferredTimescale: 600))
             groups.append(AVTimedMetadataGroup(items: [item], timeRange: range))
@@ -64,6 +64,9 @@ enum M4AChapterWriter {
         guard let description = groups.first?.copyFormatDescription() else { throw MediaExportError.failed("Bölüm izi biçimi oluşturulamadı.") }
         let chapterTrack = AVAssetWriterInput(mediaType: .metadata, outputSettings: nil, sourceFormatHint: description)
         chapterTrack.expectsMediaDataInRealTime = false
+        // AVFoundation lists chapter locales from the track's language; an undetermined one gave availableChapterLocales == [] in CI.
+        chapterTrack.extendedLanguageTag = "tr"
+        audio.extendedLanguageTag = "tr"
         let adaptor = AVAssetWriterInputMetadataAdaptor(assetWriterInput: chapterTrack)
         guard writer.canAdd(audio) else { throw MediaExportError.failed("M4A yazıcısı ses izini kabul etmedi.") }
         guard writer.canAdd(chapterTrack) else { throw MediaExportError.failed("M4A yazıcısı bölüm izini kabul etmedi.") }
