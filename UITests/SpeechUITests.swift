@@ -272,6 +272,42 @@ final class AccessibilityUITests: XCTestCase {
         let review = XCTAttachment(screenshot: app.screenshot()); review.name = "Audiobook-Review-XXXL"; review.lifetime = .keepAlways; add(review)
     }
 
+    /// Direct evidence for what Apple's audit calls "partially unsupported" on the review sheet: the same texts are measured at the
+    /// default size and at AccessibilityXXXL, and must grow. (A text whose font ignored Dynamic Type would keep its height.)
+    func testAudiobookReviewTextsReallyGrowAtLargestAccessibilityTextSize() throws {
+        func measure(_ extra: [String]) -> [String: CGFloat] {
+            let app = XCUIApplication()
+            app.launchArguments = ["--uitest-clean"] + extra
+            app.launch()
+            openReview(app)
+            var heights: [String: CGFloat] = [:]
+            let probes: [(String, NSPredicate)] = [
+                ("chapterTitle", NSPredicate(format: "label == %@", "Metin")),
+                ("chapterSize", NSPredicate(format: "label ENDSWITH %@", "karakter")),
+                ("footer", NSPredicate(format: "label BEGINSWITH %@", "Metin paragraf")),
+                ("headerFooter", NSPredicate(format: "label BEGINSWITH %@", "Çıkarılan metni")),
+            ]
+            for (name, predicate) in probes {
+                let element = app.staticTexts.matching(predicate).firstMatch
+                var attempts = 0
+                while !element.exists && attempts < 8 { app.swipeUp(); attempts += 1 }
+                if element.exists { heights[name] = element.frame.height }
+            }
+            let close = app.buttons["Kapat"].firstMatch
+            if close.exists { heights["Kapat(button)"] = close.frame.height }
+            app.terminate()
+            return heights
+        }
+        let normal = measure([])
+        let largest = measure(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        print("DYNTYPE-GROWTH default=\(normal) xxxl=\(largest)")
+        for name in ["chapterTitle", "chapterSize", "footer", "headerFooter"] {
+            let small = try XCTUnwrap(normal[name], "\(name) not found at the default size")
+            let big = try XCTUnwrap(largest[name], "\(name) not found at XXXL")
+            XCTAssertGreaterThan(big, small * 1.4, "\(name) did not grow with Dynamic Type (\(small) → \(big))")
+        }
+    }
+
     func testReadButtonReachableAtLargestAccessibilityTextSize() {
         let app = XCUIApplication()
         app.launchArguments = ["--uitest-clean", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
