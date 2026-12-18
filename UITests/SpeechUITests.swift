@@ -110,6 +110,10 @@ final class AccessibilityUITests: XCTestCase {
     /// finding (the audit cannot measure the hidden part); CI showed it moving to whichever row sat at the edge.
     /// That element is audited fully visible in another pass. Every other finding fails the test.
     private func auditWholeScreen(_ app: XCUIApplication) throws {
+        // CI: every Dynamic Type finding on the audiobook screens appeared only in the first pass, right after a state change
+        // (paste → review, job → done), on different elements each run, and never in the later passes of the same screen.
+        // Let the list finish its layout and animations before the first audit.
+        Thread.sleep(forTimeInterval: 2.0)
         for pass in 0..<4 {
             // Visible content area: below the navigation bar and above the app's own tab bar.
             let window = app.windows.firstMatch.frame

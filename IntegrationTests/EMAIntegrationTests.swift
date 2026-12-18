@@ -399,10 +399,11 @@ final class AudiobookIntegrationTests: XCTestCase {
         job.start()
         var waited = 0.0
         while job.state == .running || job.state == .idle, waited < 300 { try await Task.sleep(nanoseconds: 500_000_000); waited += 0.5 }
+        print("STEP job finished state=\(job.state) status=\(job.status) waited=\(waited)")
         XCTAssertEqual(job.state, .completed, job.status)
         XCTAssertTrue(job.manifest.isComplete)
 
-        let files = try await job.chapterFiles()
+        let files = try await traced("chapterFiles wav") { try await job.chapterFiles() }
         defer { files.forEach { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
         XCTAssertEqual(files.count, 2)
         XCTAssertTrue(files[0].lastPathComponent.hasPrefix("01 - Bir"))
@@ -412,7 +413,7 @@ final class AudiobookIntegrationTests: XCTestCase {
         }
 
         // Per-chapter M4A: files really open and keep the audio duration.
-        let packed = try await job.chapterFiles(m4a: true)
+        let packed = try await traced("chapterFiles m4a") { try await job.chapterFiles(m4a: true) }
         defer { packed.forEach { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
         XCTAssertEqual(packed.count, 2)
         for (index, file) in packed.enumerated() {
@@ -423,7 +424,7 @@ final class AudiobookIntegrationTests: XCTestCase {
         }
 
         // Per-chapter MP3 (bundled LGPL encoder): files open and keep the audio duration.
-        let mp3s = try await job.chapterFiles(format: .mp3)
+        let mp3s = try await traced("chapterFiles mp3") { try await job.chapterFiles(format: .mp3) }
         defer { mp3s.forEach { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
         XCTAssertEqual(mp3s.count, 2)
         XCTAssertTrue(mp3s[0].lastPathComponent.hasPrefix("01 - Bir"))
@@ -434,11 +435,11 @@ final class AudiobookIntegrationTests: XCTestCase {
         }
 
         // One M4A for the whole book with a QuickTime chapter track: AVFoundation must read the chapters back.
-        let book = try await job.bookWithChapters()
+        let book = try await traced("bookWithChapters") { try await job.bookWithChapters() }
         defer { try? FileManager.default.removeItem(at: book.deletingLastPathComponent()) }
         XCTAssertEqual(book.pathExtension, "m4a")
         let bookAsset = AVURLAsset(url: book)
-        let groups = try await bookAsset.loadChapterMetadataGroups(bestMatchingPreferredLanguages: ["tr", "en", "und"])
+        let groups = try await traced("loadChapterMetadataGroups") { try await bookAsset.loadChapterMetadataGroups(bestMatchingPreferredLanguages: ["tr", "en", "und"]) }
         var chapterTitles: [String] = []
         for group in groups {
             let item = group.items.first { $0.commonKey == .commonKeyTitle } ?? group.items.first
@@ -463,4 +464,11 @@ final class AudiobookIntegrationTests: XCTestCase {
         XCTAssertEqual(afterLoss.manifest.nextPending, 0)
         XCTAssertNotEqual(afterLoss.state, .completed)
     }
+}
+
+/// Names the step that throws: CI showed an Apple-internal "InvalidTransition" error without any hint of where it came from.
+func traced<T>(_ label: String, isolation: isolated (any Actor)? = #isolation, _ body: () async throws -> T) async throws -> T {
+    print("STEP begin \(label)")
+    do { let value = try await body(); print("STEP ok \(label)"); return value }
+    catch { print("STEP FAILED \(label) type=\(type(of: error)) error=\(String(reflecting: error))"); throw error }
 }

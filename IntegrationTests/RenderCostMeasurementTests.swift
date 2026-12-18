@@ -71,17 +71,17 @@ final class RenderCostMeasurementTests: XCTestCase {
         var reference: [Data] = []
         for text in parts {
             let started = Date()
-            reference.append(try await engine.render(SpeechRequest(text: text)).wav)
+            reference.append(try await traced("single render") { try await engine.render(SpeechRequest(text: text)).wav })
             singleWall += Date().timeIntervalSince(started)
         }
 
         let openStarted = Date()
-        let session = try await engine.openRenderSession()
+        let session = try await traced("open session") { try await engine.openRenderSession() }
         let openSeconds = Date().timeIntervalSince(openStarted)
         var sessionWall = openSeconds
         for (index, text) in parts.enumerated() {
             let started = Date()
-            let speech = try await session.render(SpeechRequest(text: text))
+            let speech = try await traced("session render \(index)") { try await session.render(SpeechRequest(text: text)) }
             let seconds = Date().timeIntervalSince(started)
             sessionWall += seconds
             print("SESSION-COST part=\(index) wall_ms=\(ms(seconds)) audio_s=\(String(format: "%.2f", Double(speech.sampleCount) / Double(speech.sampleRate)))")
@@ -93,21 +93,21 @@ final class RenderCostMeasurementTests: XCTestCase {
 
         // A closed session refuses work, and the engine is immediately usable again.
         do { _ = try await session.render(SpeechRequest(text: "Kapalı oturum.")); XCTFail("closed session rendered") } catch { }
-        let afterClose = try await engine.render(SpeechRequest(text: "Oturum kapandıktan sonra."))
+        let afterClose = try await traced("render after close") { try await engine.render(SpeechRequest(text: "Oturum kapandıktan sonra.")) }
         XCTAssertGreaterThan(afterClose.sampleCount, 4800)
 
         // Cancelling while a part is being synthesized ends the session with an error and leaves the engine usable.
-        let second = try await engine.openRenderSession()
+        let second = try await traced("open second") { try await engine.openRenderSession() }
         let pending = Task { try await second.render(SpeechRequest(text: Self.parts[0])) }
         try await Task.sleep(nanoseconds: 1_500_000_000)
         engine.stop()
         do { _ = try await pending.value; XCTFail("cancelled part completed") } catch { }
         XCTAssertFalse(second.isOpen)
-        let recovered = try await engine.render(SpeechRequest(text: "İptalden sonra yeniden."))
+        let recovered = try await traced("render after cancel") { try await engine.render(SpeechRequest(text: "İptalden sonra yeniden.")) }
         XCTAssertGreaterThan(recovered.sampleCount, 4800)
 
         // A single request cannot start while a session is open.
-        let third = try await engine.openRenderSession()
+        let third = try await traced("open third") { try await engine.openRenderSession() }
         do { _ = try await engine.render(SpeechRequest(text: "Çakışma.")); XCTFail("request ran inside an open session") } catch { }
         third.close()
     }
