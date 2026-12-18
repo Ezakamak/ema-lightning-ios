@@ -47,6 +47,10 @@
 0000000000000000000A0065 = { isa = PBXTargetDependency; target = 0000000000000000000A0061; targetProxy = 0000000000000000000A0066; };
 000000000000000000000452 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "IntegrationTests/PronunciationSyncTests.swift"; sourceTree = SOURCE_ROOT; };
 000000000000000000000453 = { isa = PBXBuildFile; fileRef = 000000000000000000000452; };
+000000000000000000000505 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "IntegrationTests/DocumentImportFixtureTests.swift"; sourceTree = SOURCE_ROOT; };
+000000000000000000000506 = { isa = PBXBuildFile; fileRef = 000000000000000000000505; };
+000000000000000000000507 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "IntegrationTests/RenderCostMeasurementTests.swift"; sourceTree = SOURCE_ROOT; };
+000000000000000000000508 = { isa = PBXBuildFile; fileRef = 000000000000000000000507; };
 000000000000000000000450 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/Features/Settings/PronunciationSyncService.swift"; sourceTree = SOURCE_ROOT; };
 000000000000000000000451 = { isa = PBXBuildFile; fileRef = 000000000000000000000450; };
 00000000000000000000044C = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/Features/Settings/PronunciationStore.swift"; sourceTree = SOURCE_ROOT; };
@@ -109,7 +113,7 @@
 000000000000000000000197 = { isa = PBXTargetDependency; target = 000000000000000000000004; targetProxy = 000000000000000000000196; };
 000000000000000000000196 = { isa = PBXContainerItemProxy; containerPortal = 000000000000000000000001; proxyType = 1; remoteGlobalIDString = 000000000000000000000004; remoteInfo = EMALightning; };
 000000000000000000000195 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000198); runOnlyForDeploymentPostprocessing = 0; };
-000000000000000000000194 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000453,000000000000000000000191); runOnlyForDeploymentPostprocessing = 0; };
+000000000000000000000194 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000453,000000000000000000000506,000000000000000000000508,000000000000000000000191); runOnlyForDeploymentPostprocessing = 0; };
 000000000000000000000193 = { isa = PBXNativeTarget; buildConfigurationList = 00000000000000000000019A; buildPhases = (000000000000000000000194,000000000000000000000195); buildRules = (); dependencies = (000000000000000000000197); name = EMAIntegrationTests; productName = EMAIntegrationTests; productReference = 000000000000000000000192; productType = "com.apple.product-type.bundle.unit-test"; packageProductDependencies = (000000000000000000000029); };
 000000000000000000000192 = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = EMAIntegrationTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 000000000000000000000191 = { isa = PBXBuildFile; fileRef = 000000000000000000000190; };

@@ -64,18 +64,21 @@ public enum TextCleaning {
     /// Removes control characters and soft hyphens, normalises spaces and line endings, keeps paragraph breaks.
     public static func normalize(_ text: String) -> String {
         var out = String.UnicodeScalarView()
+        var previousWasCR = false
         for scalar in text.unicodeScalars {
+            defer { previousWasCR = scalar.value == 0x0D }
             switch scalar.value {
             case 0x00AD, 0x200B, 0xFEFF: continue
             case 0x00A0, 0x2007, 0x202F: out.append(" ")
             case 0x0C: out.append("\n"); out.append("\n") // form feed = page break
-            case 0x09, 0x0A: out.append(scalar)
+            case 0x0A: if !previousWasCR { out.append(scalar) } // "\r\n" is ONE line break (CR already wrote it)
+            case 0x09: out.append(scalar)
             case 0x0D: out.append("\n")
             case 0..<0x20, 0x7F: continue
             default: out.append(scalar)
             }
         }
-        return String(out).replacingOccurrences(of: "\n\r", with: "\n")
+        return String(out)
     }
 
     /// Re-flows hard-wrapped lines (typical of PDF) into paragraphs and repairs words broken by a trailing hyphen.

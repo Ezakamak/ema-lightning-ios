@@ -98,6 +98,11 @@ public enum EPUBReader {
             chapters.append(ImportedChapter(id: chapters.count, title: chapterTitle, text: text))
         }
         guard !chapters.isEmpty else { throw DocumentImportError.noText }
+        let stripped = ProjectGutenberg.strip(chapters: chapters)
+        if stripped.removed {
+            chapters = stripped.chapters
+            warnings.append("Project Gutenberg başlık ve lisans metni çıkarıldı (kitap metni korundu).")
+        }
         return ImportedDocument(title: title.isEmpty ? "Kitap" : title, chapters: chapters, warnings: warnings)
     }
 

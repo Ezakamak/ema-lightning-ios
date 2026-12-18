@@ -14,3 +14,5 @@ Native/EMANormalizerFFI/target/
 Packages/EMANativeCore/Vendor/
 Packages/*/.build/
 Packages/EMANativeCore/.build/
+__pycache__/
+*.pyc
