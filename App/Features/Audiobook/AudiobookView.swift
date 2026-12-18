@@ -198,8 +198,8 @@ private struct JobSection: View {
             case .completed:
                 Button("Kayıtlara tek dosya olarak ekle", systemImage: "waveform") { run { try await job.addToLibrary(libraryHolder.library) } }
                     .disabled(working)
-                Button("Tek M4A kitap (bölüm işaretli) paylaş", systemImage: "book.closed") { run { share([try await job.bookWithChapters()]) } }
-                    .disabled(working).accessibilityHint("Tüm kitap tek dosya olur; Apple Kitaplar gibi uygulamalar bölümleri gösterir")
+                // "Tek M4A kitap (bölüm işaretli)" is hidden: the file is written, but AVFoundation reads back 0 chapters (CI run 50317321604).
+                // Re-enable only when testRealSynthesisJobCompletesResumesAndStitchesChapters passes its chapter assertions.
                 Button("Bölümleri ayrı dosyalar olarak paylaş", systemImage: "square.and.arrow.up.on.square") { chooseFormat = true }
                     .disabled(working).accessibilityHint("Her bölüm numaralı ayrı bir ses dosyası olur")
                     .confirmationDialog("Dosya biçimi", isPresented: $chooseFormat, titleVisibility: .visible) {
