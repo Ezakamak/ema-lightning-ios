@@ -301,11 +301,15 @@ final class AccessibilityUITests: XCTestCase {
             ]
             for (name, predicate) in probes {
                 for _ in 0..<6 { app.swipeDown() }   // each probe starts from the top: the footer alone is several screens tall at XXXL
-                let element = app.staticTexts.matching(predicate).firstMatch
+                var element = app.staticTexts.matching(predicate).firstMatch
                 var attempts = 0
-                _ = element.waitForExistence(timeout: 3)   // CI (iPad, first launch): the sheet's texts appeared late once
+                if !element.waitForExistence(timeout: 3) {
+                    // iPad default size: SwiftUI may expose a list row as one element instead of separate static texts.
+                    element = app.descendants(matching: .any).matching(predicate).firstMatch
+                }   // CI (iPad, first launch): the sheet's texts appeared late once
                 while !element.exists && attempts < 8 { app.swipeUp(); attempts += 1 }
                 if element.exists { heights[name] = element.frame.height }
+                else if heights.isEmpty && name == "chapterTitle" { print("DYNTYPE-HIERARCHY \(String(app.debugDescription.prefix(7000)))") }
                 else { print("DYNTYPE-MISSING \(name) texts=\(app.staticTexts.allElementsBoundByIndex.suffix(40).map { String($0.label.prefix(50)) })") }
             }
             let close = app.buttons["Kapat"].firstMatch
