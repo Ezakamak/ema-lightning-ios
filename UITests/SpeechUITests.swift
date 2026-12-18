@@ -142,6 +142,23 @@ final class AccessibilityUITests: XCTestCase {
         let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "SystemVoice"; attachment.lifetime = .keepAlways; add(attachment)
     }
 
+    /// The audiobook screen is reachable from the text options menu, exposes labelled controls and passes the element-description audit.
+    func testAudiobookScreenIsReachableLabelledAndAudited() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-clean"]
+        app.launch()
+        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 15))
+        app.buttons["Metin seçenekleri"].tap()
+        let entry = app.buttons["Uzun metin / sesli kitap…"]
+        XCTAssertTrue(entry.waitForExistence(timeout: 5))
+        entry.tap()
+        XCTAssertTrue(app.navigationBars["Sesli kitap"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["TXT, EPUB veya PDF seç"].exists)
+        XCTAssertTrue(app.buttons["Metni içe aktar"].exists)
+        try app.performAccessibilityAudit(for: .sufficientElementDescription)
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "Audiobook"; attachment.lifetime = .keepAlways; add(attachment)
+    }
+
     func testReadButtonReachableAtLargestAccessibilityTextSize() {
         let app = XCUIApplication()
         app.launchArguments = ["--uitest-clean", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]

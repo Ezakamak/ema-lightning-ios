@@ -1,0 +1,96 @@
+#!/usr/bin/env python3
+"""Gate for staged pronunciation releases.
+
+Candidates in data/pronunciation/candidates.jsonl.gz are machine-generated review hints (CMUdict, English).
+Nothing is promoted from them automatically. A candidate may enter a release batch only when a *human listening*
+record exists in data/pronunciation/reviews.jsonl:
+
+  {"word": "...", "pronunciation": "...", "reviewer": "<person>", "method": "listening",
+   "verdict": "approve" | "reject", "date": "YYYY-MM-DD", "note": "..."}
+
+Records written by automation, without a reviewer name, or whose pronunciation differs from the candidate are ignored
+and reported. Usage:
+  pronunciation-review-gate.py --report                 # counts + problems, exit 1 on invariant violations
+  pronunciation-review-gate.py --emit-batch out.json 500  # approved, still-valid entries (at most N) for release-v2
+"""
+import argparse, collections, gzip, json, pathlib, sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CANDIDATES = ROOT / "data/pronunciation/candidates.jsonl.gz"
+REVIEWS = ROOT / "data/pronunciation/reviews.jsonl"
+ACTIVE = ROOT / "App/Resources/EMA/pronunciations.json"
+ALLOWED_VERDICTS = {"approve", "reject"}
+
+
+def key(word):  # NFC + Turkish-aware lowercase is handled by the service; here an ASCII-stable comparison key
+    import unicodedata
+    return unicodedata.normalize("NFC", word).casefold()
+
+
+def load_candidates(path=CANDIDATES):
+    with gzip.open(path, "rt", encoding="utf-8") as handle:
+        return [json.loads(line) for line in handle if line.strip()]
+
+
+def load_reviews(path=REVIEWS):
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+
+def evaluate(candidates, reviews, active_words):
+    problems, approved, rejected = [], [], []
+    by_word = {}
+    for c in candidates:
+        if c.get("status") not in {"needs_review", "rejected"}:
+            problems.append(f"candidate {c.get('word')!r} has unexpected status {c.get('status')!r}")
+        if c.get("quality_class") == "automatic" and c.get("confidence", 0) >= 1:
+            problems.append(f"candidate {c['word']!r} claims perfect automatic confidence")
+        by_word[key(c["word"])] = c
+    seen = set()
+    for r in reviews:
+        w = key(r.get("word", ""))
+        cand = by_word.get(w)
+        if cand is None:
+            problems.append(f"review for unknown candidate {r.get('word')!r}")
+        elif r.get("method") != "listening" or not str(r.get("reviewer", "")).strip():
+            problems.append(f"review for {r['word']!r} ignored: needs method=listening and a named reviewer")
+        elif r.get("verdict") not in ALLOWED_VERDICTS:
+            problems.append(f"review for {r['word']!r} ignored: bad verdict")
+        elif r.get("pronunciation") != cand["candidate_pronunciation"] and r.get("verdict") == "approve":
+            problems.append(f"review for {r['word']!r} ignored: pronunciation differs from the candidate (re-review the new text)")
+        elif cand.get("quality_class") == "turkish_collision" and r.get("verdict") == "approve":
+            problems.append(f"review for {r['word']!r} ignored: Turkish collision candidates cannot be approved here")
+        elif w in active_words:
+            problems.append(f"review for {r['word']!r} ignored: already an active rule (edit the reviewed seed instead)")
+        elif w in seen:
+            problems.append(f"duplicate review for {r['word']!r}")
+        else:
+            seen.add(w)
+            (approved if r["verdict"] == "approve" else rejected).append(r)
+    return approved, rejected, problems
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--report", action="store_true")
+    ap.add_argument("--emit-batch", nargs=2, metavar=("OUT", "N"))
+    args = ap.parse_args(argv)
+    candidates = load_candidates()
+    active = {key(r["word"]) for r in json.loads(ACTIVE.read_text(encoding="utf-8"))}
+    approved, rejected, problems = evaluate(candidates, load_reviews(), active)
+    stats = collections.Counter(c.get("status") for c in candidates)
+    print(json.dumps({"candidates": len(candidates), "active_rules": len(active), "statuses": dict(stats),
+                      "human_approved": len(approved), "human_rejected": len(rejected), "problems": len(problems)}, indent=2))
+    for p in problems[:50]:
+        print("problem:", p, file=sys.stderr)
+    if args.emit_batch:
+        out, n = args.emit_batch[0], int(args.emit_batch[1])
+        batch = [{"word": r["word"], "pronunciation": r["pronunciation"], "reviewer": r["reviewer"], "date": r["date"]} for r in approved[:n]]
+        pathlib.Path(out).write_text(json.dumps(batch, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(f"wrote {len(batch)} approved entries to {out}")
+    return 1 if problems and args.report else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
