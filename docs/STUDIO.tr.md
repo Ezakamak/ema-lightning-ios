@@ -31,3 +31,14 @@ kullanıcının özellikle sakladığı/paylaştığı içeriktir.
 Yeni kod Apache-2.0; ayrı JavaScript MP3 bileşeni LGPL-3.0'dır. Tam kaynak
 arşivi ve değiştirme talimatları IPA içinde MP3/ altında, lisans ekranından
 kaynak arşivi paylaşılabilir. Ayrıntılar: DEPENDENCIES.md.
+
+## Uzun metin / sesli kitap
+
+Oluştur ▸ metin seçenekleri (⋯) ▸ **Uzun metin / sesli kitap…**
+
+1. **İçe aktar:** Dosyalar'dan TXT, EPUB veya metin katmanı olan PDF seç ya da metin yapıştır. Parola/DRM korumalı dosyalar açılmaz; taranmış PDF'ler için OCR yoktur ve boş kitap oluşturulmaz.
+2. **Gözden geçir:** Bölümleri, başlıkları ve metni düzenle. PDF'lerde içindekiler, sayfa numaraları, altbilgiler ve çok sütunlu sayfalar okuma sırasını bozabilir.
+3. **Oluştur:** Metin ≤600 karakterlik parçalara (paragraf → cümle → söz öbeği sınırlarında) bölünür; her parça sırayla seslendirilir ve diske yazılır. Duraklat/Devam et destekli; uygulama kapanırsa kayıtlı iş listeden sürdürülür. iOS arka planda sınırsız çalışmayı garanti etmez: uygulama arka plana geçince iş duraklatılır, biten parçalar korunur.
+4. **Çıktı:** tek WAV olarak Geçmiş'e eklenir (oradan WAV/M4A/MP3/MP4 paylaşılabilir) veya bölümler numaralı ayrı WAV dosyaları olarak paylaşılır. Parça birleşimlerinde kenar sessizlikleri kırpılır ve cümle/paragraf araları 0,15 / 0,55 sn olur. Geçmişte kitap için yalnızca ilk ~900 karakter saklanır.
+
+Sınırlar: 4 GB üstü WAV üretilmez (≈11,5 saat; bölümleri ayrı verin). Metin zamanlaması (MP4) yaklaşıktır.

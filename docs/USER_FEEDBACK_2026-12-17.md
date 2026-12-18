@@ -5,18 +5,18 @@ Source: user support emails dated 30 November, 10 December, 16 December and 17 D
 ## Feedback A — system speech and models
 - [ ] Verify existing VoiceOver system voice support (reported working after update; not code-verified).
 - [ ] Verify Speak/Read and third-party system speech support.
-- [ ] Evaluate additional Turkish models: `Trendyol/Trendyol-TTS`, `emrekoc/trendyol-tts-mlx`, `thelamapi/neuvoice` (reported Supertonic-3 based, multilingual). Verify claims and device resource usage before adoption.
-- [ ] WAV export.
-- [ ] M4A export.
+- [x] Evaluated (no adoption; see `docs/MODEL-EVALUATION.tr.md`) additional Turkish models: `Trendyol/Trendyol-TTS`, `emrekoc/trendyol-tts-mlx`, `thelamapi/neuvoice` (reported Supertonic-3 based, multilingual). Verify claims and device resource usage before adoption.
+- [x] WAV export (2026-12-18, build/CI-verified; WAV *storage* already existed).
+- [x] M4A export (2026-12-18, AVAssetExportSession; device open-check pending).
 - [ ] Consider optional donations; preserve free core features. Optional paid NeuVoice was a user suggestion, not an approved decision. If paid, consider free beta access for volunteer testers.
-- [ ] Cross-project request: EkaTech Study should support VoiceOver.
+- [ ] Cross-project request: EkaTech Study should support VoiceOver — separate repo; checklist in `docs/STUDY-VOICEOVER-CHECKLIST.md`; not changed here.
 
 ## Feedback B — audiobook workflow
-- [ ] More female and male narrator voices.
-- [ ] Increase the 1,000-character text limit.
-- [ ] Direct TXT, EPUB and PDF import.
-- [ ] Automatically segment long text for synthesis.
-- [ ] Export as a single MP3 or separate chapter/segment audio files.
+- [ ] More female and male narrator voices — no verified adoptable model yet (`docs/MODEL-EVALUATION.tr.md`).
+- [~] Long text: Create tab keeps the 1,000-character engine limit; long text goes through the new segmented audiobook flow (`docs/TASKS.md`).
+- [~] Direct TXT, EPUB and PDF import: implemented, text-layer PDFs only (no OCR); device/real-file validation pending.
+- [x] Automatically segment long text for synthesis (`TextSegmenter`, tested).
+- [~] Single file (via archive → WAV/M4A/MP3) and per-chapter WAV files implemented; chunked MP3 for very long books and M4A/MP3 per chapter remain TODO.
 - [ ] Continue improving VoiceOver accessibility.
 - Goal: convert books for which users have narration rights into natural-sounding audiobooks.
 
@@ -27,3 +27,6 @@ Source: user support emails dated 30 November, 10 December, 16 December and 17 D
 - P3: optional donations, only if approved.
 
 Do not treat unchecked items as verified missing features. Do not introduce paid features without owner approval. Keep this document updated as work is verified.
+
+
+Legend added 2026-12-18: `[x]` done and automatically verified, `[~]` partly implemented. Nothing above is verified on a physical device. Full inventory: `docs/TASKS.md`.

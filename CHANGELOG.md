@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — audiobook workflow (branch claude/adoring-franklin-fidz3s)
+
+### Added
+* **Uzun metin / sesli kitap** (Create ▸ ⋯ menu): import TXT (UTF-8/16, Windows-1254), EPUB (spine order, chapter titles) and text-layer PDF from the Files app, review/edit extracted chapters, synthesize in ≤600-character parts split at paragraph/sentence boundaries. Parts are written to disk with a manifest, so a paused, interrupted or low-disk job resumes where it stopped. Scanned PDFs are refused (no OCR); password/DRM-protected files are never opened.
+* Streaming `WAVStitcher` joins parts in 64 KiB blocks (edge-silence trim, 0.15 s / 0.55 s pauses); one WAV for the whole book or one numbered WAV per chapter via the share sheet.
+* WAV and M4A (AAC) export next to the existing MP3 and MP4 exports.
+* `scripts/pronunciation-review-gate.py`: candidates can only enter a release batch with a named human listening review.
+* Docs: `docs/TASKS.md` (inventory), `docs/MODEL-EVALUATION.tr.md`, `docs/STUDY-VOICEOVER-CHECKLIST.md`, `docs/HANDOFF.md`.
+
+### Not verified
+* No physical-device run (VoiceOver, background/termination, memory, listening quality of seams). No OCR. No new voices/models were added.
+
 ## 1.3.0
 
 ### Added
