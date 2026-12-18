@@ -9,7 +9,7 @@ physical-device run. Last handoff: [HANDOFF.md](HANDOFF.md).
 
 | Item | Status | Evidence / notes |
 | --- | --- | --- |
-| VoiceOver in the app's own UI | PARTIAL | `AccessibilityUITests` (Apple accessibility audit, XXXL Dynamic Type) exist; new audiobook screens use standard List/Form + labels but are not yet covered by an audit test. Physical VoiceOver: DEVICE |
+| VoiceOver in the app's own UI | PARTIAL | `AccessibilityUITests` (Apple audit, XXXL Dynamic Type) 3/3 pass in CI incl. the audiobook entry screen (only `.sufficientElementDescription`; deeper screens/import-review/job states not audited). Physical VoiceOver: DEVICE |
 | EMA as iOS system voice (VoiceOver, Spoken Content, third-party consumers) | DEVICE | Audio Unit extension + provider tests exist (`SpeechProviderTests`, `SystemSpeechPathTests`). 22-step plan: [SYSTEM-SPEECH-DEVICE-TESTING.tr.md](SYSTEM-SPEECH-DEVICE-TESTING.tr.md). Simulator ≠ device |
 | WAV export | DONE (build-verified in CI, see HANDOFF) | `ExportFormat.wav` copies the archived 48 kHz mono PCM16 file. WAV *storage* already existed |
 | M4A export | DONE (build-verified in CI) | `M4AExporter` (AVAssetExportSession, AAC). Opening of produced file on a device: DEVICE |
@@ -23,13 +23,13 @@ physical-device run. Last handoff: [HANDOFF.md](HANDOFF.md).
 
 | Item | Status | Evidence / notes |
 | --- | --- | --- |
-| Raise 1,000-char limit safely | PARTIAL | Create tab keeps its 1,000 limit (engine input limit). Long text goes through *Uzun metin / sesli kitap* (Create ▸ ⋯ menu): segmenter ≤600 chars/part, manifest, resumable parts. SpeechCore tests pass on Linux (Swift 6.0.3); app build + macOS tests: see CI in HANDOFF |
+| Raise 1,000-char limit safely | PARTIAL | Create tab keeps its 1,000 limit (engine input limit). Long text goes through *Uzun metin / sesli kitap* (Create ▸ ⋯ menu): segmenter ≤600 chars/part, manifest, resumable parts. SpeechCore tests pass on Linux (Swift 6.0.3); app build, macOS SpeechCore tests and simulator integration tests passed in CI (HANDOFF) |
 | Automatic segmentation | DONE-VERIFIED (logic) | `TextSegmenter`: paragraph → sentence (Turkish abbreviations/ordinals) → clause → word; no loss/reorder tests |
-| Resume / cancel / low disk | PARTIAL | `AudiobookManifest` + `AudiobookJob` (part files + atomic manifest, 150 MB free-space guard, pause on background). No UI/integration test of a real interrupted job yet; DEVICE for termination behaviour |
+| Resume / cancel / low disk | PARTIAL | `AudiobookManifest` + `AudiobookJob` (part files + atomic manifest, 150 MB free-space guard, pause on background/close). Simulator test: real 2-part job completes, state is rediscovered from disk, a deleted part is detected. Low-disk path and real termination: DEVICE |
 | Seam quality (no gaps/repeats) | PARTIAL | `WAVStitcher` trims edge silence and inserts 0.15 s / 0.55 s pauses (unit-tested on synthetic tones). Listening check on real EMA output: DEVICE/human |
 | TXT import | DONE-VERIFIED (logic) | UTF-8/BOM/UTF-16/Windows-1254 decoding tests |
 | EPUB import | DONE-VERIFIED (logic) | spine order, NCX/nav titles, entity/script handling, DRM refusal tests; deflate path (Compression) only runs on Apple platforms → covered by macOS CI job |
-| PDF import | PARTIAL | PDFKit text layer + outline chapters + reflow; scanned PDFs refused (no OCR). Not run on real PDFs (no Xcode here) |
+| PDF import | DONE-VERIFIED (simulator, generated PDFs) | PDFKit text layer + outline chapters + reflow; scanned (image-only) PDF refused (no OCR). Not yet run on real-world books (multi-column, TOC) |
 | User reviews extracted text | DONE (UI) | Chapter list + editable text; build-verified only |
 | Single-file book export | PARTIAL | `AudiobookJob.addToLibrary` streams a stitched WAV into the archive; then WAV/M4A/MP3 per existing share flow. MP3 encoding already streams the file in 1152-frame blocks (checked in `MP3Encoder.swift`); long-duration speed on device not measured |
 | Per-chapter export | DONE (UI, WAV only) | numbered `NN - Title.wav` via share sheet; M4A/MP3 per chapter: TODO |
@@ -41,7 +41,7 @@ physical-device run. Last handoff: [HANDOFF.md](HANDOFF.md).
 | Item | Status | Evidence |
 | --- | --- | --- |
 | Recount active rules / candidates | DONE | `App/Resources/EMA/pronunciations.json`: **158** rules. `data/pronunciation/candidates.jsonl.gz`: **40,000** records = 39,990 `needs_review` + 10 `rejected` (Turkish collisions); classes: 37,559 automatic, 2,431 multiple_variants, 10 turkish_collision; **0 human-verified**. Source: CMUdict @ `74790861…` (English), all marked "No auditory review" |
-| Staged release flow (no blind activation of 40k) | TODO | Needs: candidate triage by Turkish-usage frequency, English-only filtering, per-batch human listening log. Do not create reviewer records without real listening |
+| Staged release flow (no blind activation of 40k) | PARTIAL | `scripts/pronunciation-review-gate.py`: human-listening gate + `--worklist` CSV queue (tested, 0 approvals now). Still TODO: Needs: candidate triage by Turkish-usage frequency, English-only filtering, per-batch human listening log. Do not create reviewer records without real listening |
 | v2 manifest/chunks, ETag, atomic activation, downgrade guard, rollback, personal overrides | DONE-VERIFIED (pre-existing) | `IntegrationTests/PronunciationSyncTests` (11 tests), `cloudflare/pronunciation-api/tests` |
 | Staging D1/Worker rehearsal, production commands | TODO | No live deployment assumed; no Cloudflare resources touched in this session |
 | Disk quota for leftover chunks | DONE (build-verified; no dedicated unit test) | `trimStaleChunks` keeps ≤32 MiB of stale chunks, rejects manifests >96 MiB total |
