@@ -184,7 +184,7 @@ final class AccessibilityUITests: XCTestCase {
         for _ in 0..<4 where !focused {
             editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
             Thread.sleep(forTimeInterval: 0.8)
-            focused = (editor.value(forKey: "hasKeyboardFocus") as? Bool) ?? app.keyboards.count > 0
+            focused = (editor.value(forKey: "hasKeyboardFocus") as? Bool) ?? (app.keyboards.count > 0)
         }
         XCTAssertTrue(focused, "text editor did not receive keyboard focus")
         editor.typeText(text)
