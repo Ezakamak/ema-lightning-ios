@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import AVFoundation
 import CoreMedia
+import SpeechCore
 
-/// Writes a PCM WAV as AAC in an .m4a file together with a chapter track: a timed-metadata track (one title item per chapter)
-/// associated with the audio track as its chapter list, which AVFoundation reads back through `chapterMetadataGroups`.
-/// (A hand-built QuickTime text track was tried first and failed in the simulator: AVFoundation's text description bridge
-/// returned -12712 for a minimal QTText format description.) Streams from disk; only the supplied titles are written.
+/// Writes a PCM WAV as AAC in an .m4a file and adds a chapter text track (QuickTime/ffmpeg style: a `text` track referenced
+/// from the audio track through `tref/chap`) by rewriting the finished file with `SpeechCore.MP4ChapterTrack`.
+/// Tried before and rejected in CI: a QuickTime text track from AVAssetWriter (-12712), and a timed-metadata chapter track
+/// (written fine, but AVFoundation read back 0 chapters). Streams the audio from disk; the finished file is held in memory once.
 enum M4AChapterWriter {
     struct Chapter: Equatable { let title: String; let start: TimeInterval }
 
@@ -41,52 +42,18 @@ enum M4AChapterWriter {
         guard reader.canAdd(output) else { throw MediaExportError.failed("WAV okuyucu hazırlanamadı.") }
         reader.add(output)
 
-        // `.m4a` (Apple M4A) accepts audio inputs only: CI showed canAdd(metadata) == false. MPEG-4 holds the chapter track; the file
-        // keeps the .m4a extension and audio players read it as an audio-only MPEG-4.
-        let writer = try AVAssetWriter(outputURL: destination, fileType: .mp4)
+        // Audio only; the chapter track is added afterwards (the .m4a type rejects extra tracks, see above).
+        let temporary = destination.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)-audio.m4a")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        let writer = try AVAssetWriter(outputURL: temporary, fileType: .m4a)
         let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: bitRate])
-        // One timed-metadata group per chapter, lasting until the next chapter (the last one until the end of the audio).
-        // The track's format description comes from the groups themselves: a hand-written one for common/title was rejected
-        // by the adaptor ("No entry in format description for metadata item ... common/title ... und", CI run 50314048214).
-        var groups: [AVTimedMetadataGroup] = []
-        for (index, chapter) in chapters.enumerated() {
-            let end = index + 1 < chapters.count ? chapters[index + 1].start : max(total, chapter.start + 0.1)
-            let item = AVMutableMetadataItem()
-            item.identifier = AVMetadataIdentifier.commonIdentifierTitle
-            item.dataType = kCMMetadataBaseDataType_UTF8 as String
-            item.value = chapter.title as NSString
-            item.extendedLanguageTag = "tr"
-            let range = CMTimeRange(start: CMTime(seconds: chapter.start, preferredTimescale: 600),
-                                    duration: CMTime(seconds: max(0.1, end - chapter.start), preferredTimescale: 600))
-            groups.append(AVTimedMetadataGroup(items: [item], timeRange: range))
-        }
-        guard let description = groups.first?.copyFormatDescription() else { throw MediaExportError.failed("Bölüm izi biçimi oluşturulamadı.") }
-        let chapterTrack = AVAssetWriterInput(mediaType: .metadata, outputSettings: nil, sourceFormatHint: description)
-        chapterTrack.expectsMediaDataInRealTime = false
-        // AVFoundation lists chapter locales from the track's language; an undetermined one gave availableChapterLocales == [] in CI.
-        chapterTrack.extendedLanguageTag = "tr"
-        audio.extendedLanguageTag = "tr"
-        let adaptor = AVAssetWriterInputMetadataAdaptor(assetWriterInput: chapterTrack)
         guard writer.canAdd(audio) else { throw MediaExportError.failed("M4A yazıcısı ses izini kabul etmedi.") }
-        guard writer.canAdd(chapterTrack) else { throw MediaExportError.failed("M4A yazıcısı bölüm izini kabul etmedi.") }
-        writer.add(audio); writer.add(chapterTrack)
-        guard audio.canAddTrackAssociation(withTrackOf: chapterTrack, type: AVAssetTrack.AssociationType.chapterList.rawValue) else {
-            throw MediaExportError.failed("Bölüm izi ses iziyle ilişkilendirilemedi.")
-        }
-        audio.addTrackAssociation(withTrackOf: chapterTrack, type: AVAssetTrack.AssociationType.chapterList.rawValue)
+        writer.add(audio)
 
         guard reader.startReading() else { throw MediaExportError.failed(reader.error?.localizedDescription ?? "WAV okunamadı.") }
         guard writer.startWriting() else { throw MediaExportError.failed(writer.error?.localizedDescription ?? "M4A yazımı başlatılamadı.") }
         writer.startSession(atSourceTime: .zero)
-
-        for group in groups {
-            while !chapterTrack.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 5_000_000) }
-            guard adaptor.append(group) else {
-                throw MediaExportError.failed(writer.error?.localizedDescription ?? "Bölüm işareti yazılamadı.")
-            }
-        }
-        chapterTrack.markAsFinished()
 
         let pump = Pump(reader: reader, output: output, input: audio)
         let queue = DispatchQueue(label: "net.ekatech.ema.m4a-chapters")
@@ -101,5 +68,9 @@ enum M4AChapterWriter {
             try? FileManager.default.removeItem(at: destination)
             throw MediaExportError.failed(writer.error?.localizedDescription ?? "M4A dosyası tamamlanamadı.")
         }
+        let audioFile = try Data(contentsOf: temporary, options: .mappedIfSafe)
+        let marked = try MP4ChapterTrack.addingChapterTrack(
+            to: audioFile, chapters: chapters.map { MP4ChapterTrack.Chapter(title: $0.title, start: $0.start) }, totalDuration: total)
+        try marked.write(to: destination, options: .atomic)
     }
 }

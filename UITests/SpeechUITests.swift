@@ -200,7 +200,11 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(focused, "text editor did not receive keyboard focus")
         editor.typeText(text)
         // The keyboard covers the import button; at AccessibilityXXXL four swipes were not enough (CI: not hittable). Dismiss it, then scroll further.
-        if app.keyboards.count > 0 { app.navigationBars.firstMatch.tap(); Thread.sleep(forTimeInterval: 0.6) }
+        if app.keyboards.count > 0 {
+            let hide = app.keyboards.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'hide' OR label CONTAINS[c] 'gizle'")).firstMatch
+            if hide.exists { hide.tap() } else { app.navigationBars.firstMatch.tap() }
+            Thread.sleep(forTimeInterval: 0.8)
+        }
         let importButton = app.buttons["Metni içe aktar"]
         attempts = 0
         while !importButton.isHittable && attempts < 10 { app.swipeUp(); attempts += 1 }
@@ -290,6 +294,7 @@ final class AccessibilityUITests: XCTestCase {
                 ("headerFooter", NSPredicate(format: "label BEGINSWITH %@", "Çıkarılan metni")),
             ]
             for (name, predicate) in probes {
+                for _ in 0..<8 { app.swipeDown() }   // each probe starts from the top: the footer alone is several screens tall at XXXL
                 let element = app.staticTexts.matching(predicate).firstMatch
                 var attempts = 0
                 while !element.exists && attempts < 8 { app.swipeUp(); attempts += 1 }
