@@ -16,6 +16,11 @@ final class SpeechViewModel: ObservableObject {
     @Published var choice: EngineChoice = .ema { didSet { stop() } }
     @Published var errorMessage: String?
     @Published private(set) var isGenerating = false
+    /// "Parça 3 / 20" while a long text is being rendered in the background; nil for ordinary short requests.
+    @Published private(set) var progressText: String?
+    /// Set when a long text has been rendered, joined and saved; the view plays it.
+    @Published private(set) var finishedRecording: SpeechRecording?
+    private var longJob: AudiobookJob?
     let diagnostics: EMADiagnostics
     let ema: EMASpeechEngine
     let library: RecordingStore
@@ -49,9 +54,9 @@ final class SpeechViewModel: ObservableObject {
         diagnostics.update(.button, .running, id: id)
         diagnostics.update(.button, .success, id: id)
         diagnostics.update(.validation, .running, id: id)
-        let request: SpeechRequest
+        let plan: SpeechPlan
         do {
-            request = try SpeechRequest(text: text)
+            plan = try SpeechPlan.make(text: text)
             diagnostics.update(.validation, .success, id: id)
         } catch {
             diagnostics.fail(.validation, error: error.localizedDescription, id: id)
@@ -59,13 +64,19 @@ final class SpeechViewModel: ObservableObject {
             return
         }
         errorMessage = nil
+        finishedRecording = nil
         isGenerating = true
         let selected = choice
+        let fullText = text
         task = Task { [weak self] in
             await Task.yield() // Give SwiftUI a rendering opportunity before engine initialization.
             guard let self, self.requestID == id, !Task.isCancelled else { return }
-            defer { if self.requestID == id { self.isGenerating = false; self.task = nil } }
+            defer { if self.requestID == id { self.isGenerating = false; self.task = nil; self.progressText = nil } }
             do {
+                guard case .single(let request) = plan else {
+                    try await self.speakLong(fullText, id: id, selected: selected)
+                    return
+                }
                 if let action = self.injectedAction { try await action(request, id) }
                 else if selected == .ema {
                     try await self.ema.speak(request, diagnosticID: id) { [weak self] speech in
@@ -91,7 +102,75 @@ final class SpeechViewModel: ObservableObject {
         }
     }
 
+    /// Long text typed into the ordinary box: split into engine-sized parts in the background, rendered one by one
+    /// (resumable job files on disk, never the whole text as one request), joined into a single recording and played.
+    private func speakLong(_ fullText: String, id: UUID, selected: EngineChoice) async throws {
+        let trimmed = fullText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let title = String(trimmed.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(52))
+        let manifest = AudiobookManifest(title: title, chapters: [("Metin", trimmed)])
+        let total = manifest.segments.count
+        progressText = "Parça 1 / \(total)"
+        if let action = injectedAction {
+            for (index, part) in manifest.segments.enumerated() {
+                try Task.checkCancellation()
+                progressText = "Parça \(index + 1) / \(total)"
+                try await action(try SpeechRequest(text: part.text), id)
+            }
+            return
+        }
+        guard selected == .ema else {
+            diagnostics.note("Apple sistem sesi açıkça seçildi; uzun metin \(total) parça olarak sırayla okunuyor.", id: id)
+            if system == nil { system = SystemSpeechEngine() }
+            for (index, part) in manifest.segments.enumerated() {
+                try Task.checkCancellation()
+                progressText = "Parça \(index + 1) / \(total)"
+                try await system?.speak(try SpeechRequest(text: part.text))
+            }
+            return
+        }
+        diagnostics.note("Uzun metin \(total) parçaya bölündü; arka planda sırayla seslendiriliyor.", id: id)
+        _ = diagnostics.update(.engine, .running, id: id, detail: "\(total) parça")
+        let job = AudiobookJob(manifest: manifest, engine: ema)
+        longJob = job
+        defer { if longJob === job { longJob = nil }; job.discard() }
+        let watcher = Task { @MainActor [weak self, weak job] in
+            guard let job else { return }
+            for await current in job.$manifest.values {
+                guard let self, self.requestID == id else { return }
+                self.progressText = "Parça \(min(current.completedCount + 1, total)) / \(total)"
+            }
+        }
+        defer { watcher.cancel() }
+        job.start()
+        waiting: for await state in job.$state.values {
+            switch state {
+            case .completed: break waiting
+            case .failed(let message): throw LongTextFailure(message: message)
+            case .paused: throw CancellationError()
+            case .idle, .running: continue
+            }
+        }
+        try Task.checkCancellation()
+        guard requestID == id, job.state == .completed else { throw CancellationError() }
+        progressText = "Parçalar birleştiriliyor…"
+        let recording = try await job.addToLibrary(library)
+        guard requestID == id else { return }
+        _ = diagnostics.update(.engine, .success, id: id)
+        _ = diagnostics.update(.completed, .running, id: id)
+        _ = diagnostics.update(.completed, .success, id: id, detail: "\(total) parça tek kayıtta birleştirildi")
+        finishedRecording = recording
+    }
+
+    func reportPlaybackFailure(_ error: Error) { errorMessage = "Kayıt hazır ama oynatılamadı: \(error.localizedDescription)" }
+
+    private struct LongTextFailure: LocalizedError {
+        let message: String
+        var errorDescription: String? { message }
+    }
+
     func stop() {
+        longJob?.pause()
+        progressText = nil
         if let id = requestID, isGenerating {
             diagnostics.note("Durdur çağrısı alındı", id: id)
             diagnostics.cancel(id: id)

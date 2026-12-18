@@ -197,14 +197,15 @@ final class AudiobookJob: ObservableObject {
     }
 
     /// One WAV for the whole book, moved into the recording archive.
-    func addToLibrary(_ library: RecordingStore) async throws {
+    @discardableResult
+    func addToLibrary(_ library: RecordingStore) async throws -> SpeechRecording {
         guard manifest.isComplete else { throw AudiobookError.incomplete }
         let dir = try Self.exportDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
         let file = dir.appendingPathComponent("book.wav")
         let duration = try await stitch(0..<manifest.segments.count, to: file)
         let excerpt = String(manifest.segments.first?.text.prefix(900) ?? "")
-        try await library.addFile(wavAt: file, title: manifest.title, text: excerpt, duration: duration, engine: "EMA Lightning (ONNX) · sesli kitap")
+        return try await library.addFile(wavAt: file, title: manifest.title, text: excerpt, duration: duration, engine: "EMA Lightning (ONNX) · sesli kitap")
     }
 
     enum ChapterFileFormat: Equatable { case wav, m4a, mp3 }

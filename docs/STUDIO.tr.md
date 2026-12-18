@@ -1,6 +1,6 @@
 # EMA Studio: oluşturma, geçmiş ve paylaşım
 
-Oluştur ekranına en fazla 1.000 karakter yazıp **Oku**'ya dokunun. Gerçek EMA
+Oluştur ekranına metni yazıp **Oku**'ya dokunun. Uzun metinlerde karakter sınırıyla uğraşmazsın: metin arka planda otomatik olarak bölümlere ayrılır, her bölüm EMA'nın güvenli istek sınırı içinde seslendirilir ve sesler tek kayıtta birleştirilir (ilerleme “Parça n / m” olarak görünür; **Durdur** işlemi iptal eder). Kitap uzunluğundaki metinler ve dosya aktarımı (TXT/EPUB/PDF), bölüm yönetimi, duraklatıp sürdürme ve bölüm bazlı dışa aktarma için ‘Uzun metin / sesli kitap…’ kullanılır. Gerçek EMA
 sesi cihazda oluşturulur; metin ve WAV kaydı otomatik olarak yerel geçmişe
 kaydedilir. Önizleme oynatması durdurulsa bile tamamlanmış ses geçmişte kalır.
 Apple sesi Ayarlar'dan açıkça seçilebilen bir önizlemedir; EMA arşivine girmez.

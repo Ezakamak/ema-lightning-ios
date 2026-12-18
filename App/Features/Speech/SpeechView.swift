@@ -44,6 +44,10 @@ struct SpeechView: View {
                 .sheet(isPresented: $showBook) {
                     AudiobookView(model: model).environmentObject(LibraryHolder(library))
                 }
+                .onChange(of: model.finishedRecording?.id) { _ in
+                    guard let recording = model.finishedRecording else { return }
+                    do { try playback.play(recording, url: library.url(for: recording)) } catch { model.reportPlaybackFailure(error) }
+                }
                 .confirmationDialog("Metin temizlensin mi?", isPresented: $confirmClear, titleVisibility: .visible) {
                     Button("Metni temizle", role: .destructive) { model.text = "" }
                 }
@@ -67,12 +71,18 @@ struct SpeechView: View {
                         .foregroundStyle(.tertiary).padding(.top, 8).padding(.leading, 5).allowsHitTesting(false).accessibilityHidden(true)
                 }
                 TextEditor(text: $model.text).scrollContentBackground(.hidden).frame(minHeight: 160, maxHeight: 240)
-                    .font(.body).focused($editing).accessibilityLabel("Okunacak metin").accessibilityHint("En fazla 1.000 karakter").accessibilityIdentifier("speechInput")
+                    .font(.body).focused($editing).accessibilityLabel("Okunacak metin").accessibilityHint("Uzun metinler otomatik olarak bölümlere ayrılır").accessibilityIdentifier("speechInput")
             }
             HStack {
-                Text("\(model.text.count) / 1.000").font(.caption.monospacedDigit()).foregroundStyle(model.text.count > 1000 ? Color.red : Color.secondary)
-                    .accessibilityLabel("Karakter sayısı")
-                    .accessibilityValue(model.text.count > 1000 ? "\(model.text.count), sınır 1.000, sınır aşıldı" : "\(model.text.count), sınır 1.000")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(model.text.count) karakter").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        .accessibilityLabel("Karakter sayısı").accessibilityValue("\(model.text.count)")
+                    if model.text.count > SpeechRequest.maximumLength {
+                        Text("Uzun metin, arka planda otomatik bölümlere ayrılıp tek kayıtta birleştirilecek.")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("longTextNotice")
+                    }
+                }
                 Spacer()
                 Menu {
                     Button("Örnek metin", systemImage: "text.quote") { model.text = SpeechViewModel.exampleText }
@@ -90,7 +100,7 @@ struct SpeechView: View {
                 .opacity(model.isGenerating ? 0.7 : 1).disabled(model.isGenerating || exporter.isExporting)
                 .accessibilityHint(model.choice == .ema ? "Metni çevrimdışı EMA sesiyle okur ve kaydeder" : "Metni Apple önizleme sesiyle okur")
                 .accessibilityIdentifier("readButton")
-            ReadStatus(diagnostics: model.diagnostics, working: model.isGenerating, developer: settings.developerMode, stop: model.stop)
+            ReadStatus(diagnostics: model.diagnostics, working: model.isGenerating, developer: settings.developerMode, progress: model.progressText, stop: model.stop)
             if model.choice == .system {
                 Text("Apple sesi yalnızca önizleme içindir. Kayıt ve paylaşım için EMA sesini seç.").font(.caption).foregroundStyle(.secondary)
             }
@@ -149,6 +159,7 @@ private struct ReadStatus: View {
     @ObservedObject var diagnostics: EMADiagnostics
     let working: Bool
     let developer: Bool
+    let progress: String?
     let stop: () -> Void
     var body: some View {
         if diagnostics.tapAcknowledged {
@@ -156,7 +167,8 @@ private struct ReadStatus: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Oku butonuna basıldı").accessibilityIdentifier("tapAcknowledgement")
                     if working {
-                        Text(developer ? diagnostics.currentStage?.title ?? "İstek hazırlanıyor…" : "Sesin hazırlanıyor…").accessibilityIdentifier("liveStage")
+                        Text(progress.map { "Uzun metin hazırlanıyor · \($0)" } ?? (developer ? diagnostics.currentStage?.title ?? "İstek hazırlanıyor…" : "Sesin hazırlanıyor…"))
+                            .accessibilityIdentifier("liveStage").accessibilityAddTraits(.updatesFrequently)
                     }
                 }.font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 0)

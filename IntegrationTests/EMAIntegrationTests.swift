@@ -476,3 +476,110 @@ func traced<T>(_ label: String, isolation: isolated (any Actor)? = #isolation, _
     do { let value = try await body(); print("STEP ok \(label)"); return value }
     catch { print("STEP FAILED \(label) type=\(type(of: error)) error=\(String(reflecting: error))"); throw error }
 }
+
+/// The ordinary Create box has no visible 1,000-character limit: long text is split into engine-sized parts in the
+/// background and the sound is joined into one recording. The engine's own per-request limit stays untouched.
+final class LongTextQuickModeTests: XCTestCase {
+    private static let sentence = "Bugün hava çok güzel, yarın da güzel olacak gibi görünüyor. "
+    private func longText(characters: Int) -> String {
+        var text = ""
+        var index = 1
+        while text.count < characters { text += "\(index). " + Self.sentence; index += 1 }
+        return text
+    }
+    @MainActor
+    private func waitUntilIdle(_ model: SpeechViewModel, seconds: Double) async throws {
+        var waited = 0.0
+        while model.isGenerating, waited < seconds { try await Task.sleep(for: .milliseconds(100)); waited += 0.1 }
+        XCTAssertFalse(model.isGenerating, "still generating after \(seconds) s")
+    }
+
+    @MainActor
+    func testLongTextIsSplitIntoEngineSizedRequestsInOrder() async throws {
+        var received: [String] = []
+        let model = SpeechViewModel(defaults: UserDefaults(suiteName: "long-\(UUID().uuidString)")!, action: { request, _ in received.append(request.text) })
+        model.text = longText(characters: 5_000)
+        model.speak()
+        XCTAssertNil(model.errorMessage, "the box must not refuse long text")
+        try await waitUntilIdle(model, seconds: 30)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertGreaterThan(received.count, 5)
+        XCTAssertTrue(received.allSatisfy { $0.count <= SpeechRequest.maximumLength }, "every engine request stays within the safe limit")
+        XCTAssertEqual(received.joined().filter { !$0.isWhitespace }, model.text.filter { !$0.isWhitespace }, "no text lost or reordered")
+        XCTAssertNil(model.progressText)
+    }
+
+    @MainActor
+    func testLongTextBeyondQuickModeSuggestsAudiobookInsteadOfTechnicalLimit() async throws {
+        let model = SpeechViewModel(defaults: UserDefaults(suiteName: "long-\(UUID().uuidString)")!, action: { _, _ in XCTFail("must not run") })
+        model.text = String(repeating: "a ", count: SpeechPlan.maximumQuickCharacters)
+        model.speak()
+        XCTAssertFalse(model.isGenerating)
+        XCTAssertTrue(model.errorMessage?.contains("sesli kitap") == true)
+        XCTAssertFalse(model.errorMessage?.contains("1.000") == true)
+    }
+
+    @MainActor
+    private func mount(_ engine: EMASpeechEngine) -> UIWindow {
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        let host = InferenceHostView(engine: engine)
+        controller.view.addSubview(host)
+        host.frame = CGRect(x: 0, y: 0, width: 32, height: 24)
+        host.layoutIfNeeded()
+        return window
+    }
+
+    @MainActor
+    func testRealEMASpeaksLongTextAsOneJoinedRecording() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("long-\(UUID().uuidString)", isDirectory: true)
+        let library = RecordingStore(directory: directory)
+        let model = SpeechViewModel(defaults: UserDefaults(suiteName: "long-\(UUID().uuidString)")!, library: library)
+        let window = mount(model.ema)
+        defer { model.stop(); window.isHidden = true; try? FileManager.default.removeItem(at: directory) }
+        let before = Set((try? FileManager.default.contentsOfDirectory(atPath: AudiobookJob.rootDirectory.path)) ?? [])
+        model.text = longText(characters: 1_300)
+        XCTAssertGreaterThan(model.text.count, SpeechRequest.maximumLength)
+        model.speak()
+        XCTAssertNil(model.errorMessage)
+        try await waitUntilIdle(model, seconds: 420)
+        XCTAssertNil(model.errorMessage, model.errorMessage ?? "")
+        XCTAssertEqual(library.recordings.count, 1, "one joined recording, not one per part")
+        let recording = try XCTUnwrap(library.recordings.first)
+        XCTAssertEqual(model.finishedRecording?.id, recording.id)
+        let player = try AVAudioPlayer(contentsOf: library.url(for: recording))
+        XCTAssertEqual(player.duration, recording.duration, accuracy: 0.2)
+        // 1,300 characters of Turkish are far longer than what one request could contain in 10 seconds.
+        XCTAssertGreaterThan(recording.duration, 20)
+        XCTAssertNil(model.progressText)
+        let after = Set((try? FileManager.default.contentsOfDirectory(atPath: AudiobookJob.rootDirectory.path)) ?? [])
+        XCTAssertEqual(after.subtracting(before), [], "temporary part files are removed after the join")
+    }
+
+    @MainActor
+    func testStoppingLongTextLeavesNoRecordingAndTheBoxUsable() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("long-\(UUID().uuidString)", isDirectory: true)
+        let library = RecordingStore(directory: directory)
+        let model = SpeechViewModel(defaults: UserDefaults(suiteName: "long-\(UUID().uuidString)")!, library: library)
+        let window = mount(model.ema)
+        defer { model.stop(); window.isHidden = true; try? FileManager.default.removeItem(at: directory) }
+        model.text = longText(characters: 2_500)
+        model.speak()
+        XCTAssertTrue(model.isGenerating)
+        try await Task.sleep(for: .seconds(2))
+        model.stop()
+        XCTAssertFalse(model.isGenerating)
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertTrue(library.recordings.isEmpty)
+        XCTAssertNil(model.finishedRecording)
+        XCTAssertNil(model.progressText)
+        // A new short request works right away.
+        model.text = "Merhaba dünya."
+        model.speak()
+        try await waitUntilIdle(model, seconds: 240)
+        XCTAssertNil(model.errorMessage, model.errorMessage ?? "")
+        XCTAssertEqual(library.recordings.count, 1)
+    }
+}

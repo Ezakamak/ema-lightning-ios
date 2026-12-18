@@ -3,6 +3,9 @@
 ## Unreleased — audiobook workflow (branch claude/adoring-franklin-fidz3s)
 
 ### Added
+* **Create box without a visible character limit**: text beyond the engine's safe 1,000-character request limit is split automatically (`SpeechPlan`), rendered in the background with "Parça n / m" progress, joined into one recording and played. Audiobook mode remains for import and chapter management.
+* **Single M4A with chapter markers** written as a real QuickTime text chapter track (`MP4ChapterTrack`, streaming, byte-compared with ffmpeg fixtures); AVFoundation reads the chapters back in the simulator test.
+* Supertonic-3 offline measurements (size/RAM/speed) in `docs/MODEL-EVALUATION.tr.md`; nothing added to the app.
 * **Uzun metin / sesli kitap** (Create ▸ ⋯ menu): import TXT (UTF-8/16, Windows-1254), EPUB (spine order, chapter titles) and text-layer PDF from the Files app, review/edit extracted chapters, synthesize in ≤600-character parts split at paragraph/sentence boundaries. Parts are written to disk with a manifest, so a paused, interrupted or low-disk job resumes where it stopped. Scanned PDFs are refused (no OCR); password/DRM-protected files are never opened.
 * Streaming `WAVStitcher` joins parts in 64 KiB blocks (edge-silence trim, 0.15 s / 0.55 s pauses); one WAV for the whole book or one numbered WAV per chapter via the share sheet.
 * WAV and M4A (AAC) export next to the existing MP3 and MP4 exports.

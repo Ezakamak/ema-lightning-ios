@@ -1,6 +1,6 @@
 # EMA Studio
 
-Create real offline EMA audio from up to 1,000 Turkish characters. Finished
+Create real offline EMA audio from Turkish text of any ordinary length: text beyond the engine's safe per-request limit (1,000 characters) is split into parts in the background, rendered one by one and joined into a single recording ("Parça n / m" progress; Stop cancels). File import, chapters, pause/resume and per-chapter export stay in the audiobook mode (Create ▸ ⋯ ▸ long text / audiobook). Finished
 synthesis is saved as WAV with its original text in local history before
 preview playback. Browse/search, play/pause/seek, rename, reuse text or delete
 recordings. Apple's explicitly selected voice is a preview, not an EMA recording.
