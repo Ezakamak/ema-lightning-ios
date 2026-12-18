@@ -224,6 +224,15 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(app.buttons["createAudiobook"].waitForExistence(timeout: 20))
     }
 
+    /// A short, slow drag (about a quarter of the window) instead of `swipeUp()`: at AccessibilityXXXL a swipe scrolls past whole rows,
+    /// and a lazily laid out row that is scrolled out of the window leaves the accessibility tree (CI: probes and the dictionary row vanished).
+    private func nudge(_ app: XCUIApplication, up: Bool = true) {
+        let window = app.windows.firstMatch
+        let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.66 : 0.38))
+        let to = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.40 : 0.64))
+        from.press(forDuration: 0.05, thenDragTo: to)
+    }
+
     /// No visible button may stick out of the window (clipping at XXXL Dynamic Type, iPad split widths).
     private func assertButtonsInsideWindow(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
         let window = app.windows.firstMatch.frame
@@ -309,11 +318,12 @@ final class AccessibilityUITests: XCTestCase {
                 // this test lose the review screen on some launches (CI hierarchy dump). The probes are ordered top to bottom instead.
                 var element = app.staticTexts.matching(predicate).firstMatch
                 var attempts = 0
-                if !element.waitForExistence(timeout: 3) {
+                if !element.waitForExistence(timeout: 6) {
                     // iPad default size: SwiftUI may expose a list row as one element instead of separate static texts.
                     element = app.descendants(matching: .any).matching(predicate).firstMatch
+                    _ = element.waitForExistence(timeout: 3)
                 }   // CI (iPad, first launch): the sheet's texts appeared late once
-                while !element.exists && attempts < 8 { app.swipeUp(); attempts += 1 }
+                while !element.exists && attempts < 12 { nudge(app); attempts += 1 }
                 if element.exists { heights[name] = element.frame.height }
                 else if heights.isEmpty && name == "chapterTitle" { print("DYNTYPE-HIERARCHY \(String(app.debugDescription.prefix(7000)))") }
                 else { print("DYNTYPE-MISSING \(name) texts=\(app.staticTexts.allElementsBoundByIndex.suffix(40).map { String($0.label.prefix(50)) })") }
@@ -343,13 +353,23 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Ayarlar"].waitForExistence(timeout: 10))
         if audit { try auditWholeScreen(app) } else { assertButtonsInsideWindow(app) }
         let dictionary = app.buttons["Telaffuz sözlüğü"]
-        var attempts = 0
-        while !dictionary.isHittable && attempts < 8 { app.swipeUp(); attempts += 1 }
-        // At XXXL the row can end up under the tab bar although XCUITest calls it hittable (CI: DICT-NAV, tap landed on the tab bar):
-        // scroll it into the upper part of the window and tap its upper edge.
+        // Bring the row into the upper part of the window with short drags (it sits under the tab bar otherwise, CI: DICT-NAV; a long
+        // swipe overshoots and the off-screen row leaves the accessibility tree). Settings grew by one row, so the row starts lower.
         let windowHeight = app.windows.firstMatch.frame.height
-        attempts = 0
-        while dictionary.frame.midY > windowHeight * 0.6 && attempts < 6 { app.swipeUp(); attempts += 1 }
+        var attempts = 0
+        var seen = false
+        while attempts < 24 {
+            if dictionary.exists, dictionary.isHittable {
+                seen = true
+                let y = dictionary.frame.midY
+                if y < windowHeight * 0.6 && y > windowHeight * 0.15 { break }
+                nudge(app, up: y >= windowHeight * 0.6)
+            } else {
+                nudge(app, up: !seen) // not materialised yet: scroll on; if it was visible before, we went past it: scroll back
+            }
+            attempts += 1
+        }
+        XCTAssertTrue(dictionary.exists && dictionary.isHittable, "dictionary row not reachable (attempts \(attempts))")
         dictionary.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
         var dictionaryBar = app.navigationBars["Telaffuz sözlüğü"]
         if !dictionaryBar.waitForExistence(timeout: 10) {

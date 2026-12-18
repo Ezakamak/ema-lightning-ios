@@ -16,6 +16,10 @@ Owner instruction for this repo: Actions are unlimited, run `native-speech-provi
 6. **Accessibility**: audits of audiobook screens, History, Settings and pronunciation dictionary; XXXL tests; iPad job; measured text growth test. Remaining finding: Apple's Dynamic Type audit false-positives on the review/job screens (details in TASKS.md).
 7. **Model research** (no third-party code executed): Supertonic-3 measured offline on Linux x86 — 398 MB, ≈607 MB peak RSS, RTF 0.30–0.34 (1 thread) / ≈0.16 (4 threads); not added to the app.
 
+8. **Optional alternative voices (latest request)** — Supertonic-3 integration paused by the owner. Researched Enpe AI TTS, Antalia-2 Mini and Yazgı-TTS-1 (comparison in `MODEL-EVALUATION.tr.md`; card numbers are the models' own claims, nothing was listened to). **Enpe AI Turbo6 integrated as an optional download** (Settings ▸ Alternatif sesler: consent screen with licence/AI notice, pinned SHA-256-verified 84 MB download, 9 voices, delete). EMA stays default and bundled; the speech-provider extension and the bundled EMA files are untouched. Antalia (one voice, below EMA on its own card) and Yazgı (PyTorch-only, ≈613 MB) were **not** integrated, with reasons in the doc.
+   - Proof so far, all on the **iPhone simulator, not a device** (run 50396652453 @ f152213): `OptionalVoiceEndToEndTests.testEnpeVoicesDownloadRenderBookAndDelete` **passed** on the real WKWebView path — download of 87.7 MB took 3.1 s on the runner, `kadin_1` rendered 7.47 s of 48 kHz audio (wall 9.4 s incl. boot), `erkek_4` 7.91 s, an audiobook kept its manifest voice, EMA still rendered afterwards, deleting removed the files and a later request failed loudly. All 5 `VoicePackStoreTests` passed (hash mismatch / wrong size / missing file install nothing; truncated file is never served). `ENPE-*` lines in the job log.
+   - Measured outside the phone (Linux, same onnxruntime-web 1.30 WASM runtime): Enpe ≈519 MB peak vs EMA ≈314 MB in the same harness. **Device RAM/battery/heat not measured; quality not listened to.**
+
 ## Final CI state (simulator = **not a device**)
 Latest full run: [Native · 50361313378 @ ce7de48](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50361313378): repository validation, extension declarations, native core on Linux, iOS build + embedded extension, unsigned IPA = **success**. Simulator jobs (iPhone + iPad) = **failure**, tests below. [Pronunciation swift_only · 50356427460 @ 5b8e864](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50356427460) = success (SpeechCore 80 tests on macOS incl. `SpeechPlanTests`; no SpeechCore change after it).
 
@@ -29,12 +33,18 @@ iPhone simulator, **passing** (simulator, not a device): `testRealSynthesisJobCo
 
 
 ## Still PENDING / BEKLEYEN (needs a physical device or a human)
+- Enpe AI voices on a phone: Turkish naturalness/pronunciation and whether the female/male labels match (labels are the model card's), WebContent peak memory on older devices (3 GB RAM class), latency, heat, battery, a 1-hour book; privacy-policy wording for the optional download (owner).
 - Physical iPhone and iPad: VoiceOver on the new screens, real Dynamic Type/iPad layout, Audio Unit/system speech (`SYSTEM-SPEECH-DEVICE-TESTING.tr.md`, 22 steps).
 - Listening to stitched audiobook seams; a 1-hour book; memory, latency, battery; pause/resume after a long job on a device; the new long-text box with a real multi-minute text on a phone.
 - Real EPUB/PDF from the Files app (fixtures are public-domain files and **generated** PDFs).
 - Opening the per-chapter M4A/MP3 files **and the single chaptered M4A** in real players (Apple Books).
 - Supertonic-3 on a phone (memory/latency/heat/energy) and listening to its Turkish voices; legal review of its OpenRAIL-M obligations.
 - Pronunciation: a human must listen; then import the CSV and follow the runbook. Owner decisions: donations/paid voices, OCR, production Cloudflare release, adding any new model.
+
+## CI note for run 50396652453 (@ f152213)
+- Build, unsigned IPA, extension declarations, repository validation: **success** (new files registered by hand in the Xcode project; `check-repository.py` passes).
+- `Native core on Linux` **failed on `RealtimePlaybackTests.testRealtimeHostAgainstSlowerProducer`** (gap total 0.12 s, limit 0.1 s at 12 s slot / 4×). Diagnosis: wall-clock timing on a shared runner; this commit touches nothing in `Packages/EMANativeCore` or the extension, and earlier runs show the same kind of gaps at 8× (0.5–2.6 s) that the test tolerates. Not weakened, not re-run; flagged as a flaky timing test.
+- iPhone: new `testHistorySettingsAndPronunciationAtLargestAccessibilityTextSize` failure was **caused by this change** (Settings got one more row; the old long `swipeUp()` overshot and the off-screen dictionary row left the accessibility tree) and the growth test lost its chapter probes the same way. Both now use short drags (`nudge`) — result in the next run. Apple `.dynamicType` audit reds are unchanged (see above).
 
 ## Suggested next steps
 1. Read the CI results above; any red test is a finding (do not re-run without diagnosing).
