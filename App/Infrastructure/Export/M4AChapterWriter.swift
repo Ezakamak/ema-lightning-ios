@@ -46,14 +46,22 @@ enum M4AChapterWriter {
         let writer = try AVAssetWriter(outputURL: destination, fileType: .mp4)
         let audio = AVAssetWriterInput(mediaType: .audio, outputSettings: [
             AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: bitRate])
-        let titleIdentifier = AVMetadataIdentifier.commonIdentifierTitle
-        var description: CMFormatDescription?
-        let status = CMMetadataFormatDescriptionCreateWithMetadataSpecifications(
-            allocator: kCFAllocatorDefault, metadataType: kCMMetadataFormatType_Boxed,
-            metadataSpecifications: [[kCMMetadataFormatDescriptionMetadataSpecificationKey_Identifier as String: titleIdentifier.rawValue,
-                                      kCMMetadataFormatDescriptionMetadataSpecificationKey_DataType as String: kCMMetadataBaseDataType_UTF8 as String]] as CFArray,
-            formatDescriptionOut: &description)
-        guard status == noErr, let description else { throw MediaExportError.failed("Bölüm izi biçimi oluşturulamadı (\(status)).") }
+        // One timed-metadata group per chapter, lasting until the next chapter (the last one until the end of the audio).
+        // The track's format description comes from the groups themselves: a hand-written one for common/title was rejected
+        // by the adaptor ("No entry in format description for metadata item ... common/title ... und", CI run 50314048214).
+        var groups: [AVTimedMetadataGroup] = []
+        for (index, chapter) in chapters.enumerated() {
+            let end = index + 1 < chapters.count ? chapters[index + 1].start : max(total, chapter.start + 0.1)
+            let item = AVMutableMetadataItem()
+            item.identifier = AVMetadataIdentifier.commonIdentifierTitle
+            item.dataType = kCMMetadataBaseDataType_UTF8 as String
+            item.value = chapter.title as NSString
+            item.extendedLanguageTag = "und"
+            let range = CMTimeRange(start: CMTime(seconds: chapter.start, preferredTimescale: 600),
+                                    duration: CMTime(seconds: max(0.1, end - chapter.start), preferredTimescale: 600))
+            groups.append(AVTimedMetadataGroup(items: [item], timeRange: range))
+        }
+        guard let description = groups.first?.copyFormatDescription() else { throw MediaExportError.failed("Bölüm izi biçimi oluşturulamadı.") }
         let chapterTrack = AVAssetWriterInput(mediaType: .metadata, outputSettings: nil, sourceFormatHint: description)
         chapterTrack.expectsMediaDataInRealTime = false
         let adaptor = AVAssetWriterInputMetadataAdaptor(assetWriterInput: chapterTrack)
@@ -69,18 +77,9 @@ enum M4AChapterWriter {
         guard writer.startWriting() else { throw MediaExportError.failed(writer.error?.localizedDescription ?? "M4A yazımı başlatılamadı.") }
         writer.startSession(atSourceTime: .zero)
 
-        // One timed-metadata group per chapter, lasting until the next chapter (the last one until the end of the audio).
-        for (index, chapter) in chapters.enumerated() {
-            let end = index + 1 < chapters.count ? chapters[index + 1].start : max(total, chapter.start + 0.1)
-            let item = AVMutableMetadataItem()
-            item.identifier = titleIdentifier
-            item.dataType = kCMMetadataBaseDataType_UTF8 as String
-            item.value = chapter.title as NSString
-            item.extendedLanguageTag = "und"
-            let range = CMTimeRange(start: CMTime(seconds: chapter.start, preferredTimescale: 600),
-                                    duration: CMTime(seconds: max(0.1, end - chapter.start), preferredTimescale: 600))
+        for group in groups {
             while !chapterTrack.isReadyForMoreMediaData { try await Task.sleep(nanoseconds: 5_000_000) }
-            guard adaptor.append(AVTimedMetadataGroup(items: [item], timeRange: range)) else {
+            guard adaptor.append(group) else {
                 throw MediaExportError.failed(writer.error?.localizedDescription ?? "Bölüm işareti yazılamadı.")
             }
         }
