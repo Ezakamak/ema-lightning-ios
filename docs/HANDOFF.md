@@ -41,3 +41,14 @@ Simulator results from run 50284855653 (iOS simulator, **not a device**):
 Earlier first-commit run 50282510659 also succeeded; its `swift` counterpart 50282514061 succeeded.
 
 Not run by me this session: `ios.yml` (device IPA build is covered by the native workflow's IPA job), `ios-testflight.yml`, `ipad-screenshots.yml`, `apple-api-check.yml`, `privacy-website.yml`. Nothing was released or uploaded.
+
+### Final runs (session end, 14:50 TR)
+| Run | Result |
+| --- | --- |
+| [Native engine and system speech provider · 50287269133 @ 7aed4cf](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50287269133) — contains all app/Swift code of the branch | success (all 6 jobs). `AudiobookIntegrationTests` 3/3 incl. real EMA job and **per-chapter M4A files open with AVAudioPlayer and match the WAV duration (±0.25 s)**; `AccessibilityUITests` 3/3. Real-model job took 15.2 s on the CI runner (varies run to run; 9.0 s earlier) |
+| [Pronunciation dictionary checks (swift_only) · 50287356083 @ 2ee48bd](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50287356083) — SpeechCore on macOS incl. fuzz/malformed-input tests | success |
+Commits after 7aed4cf/2ee48bd: docs only (runbook, README pointer, handoff). Local: SpeechCore 39/39 on Linux, review-gate tests 6/6.
+Per-chapter format choice (WAV/M4A) is in the UI (`confirmationDialog`); only build + automated tests cover it, no human has used it.
+
+### Also prepared
+`docs/PRONUNCIATION-RELEASE-RUNBOOK.tr.md` (staging → production → rollback commands; **nothing executed**), `scripts/pronunciation-review-gate.py --worklist`.
