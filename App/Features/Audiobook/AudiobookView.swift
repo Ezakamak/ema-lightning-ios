@@ -33,7 +33,7 @@ struct AudiobookView: View {
             .listStyle(.insetGrouped).scrollContentBackground(.hidden).background(StudioStyle.background)
             .navigationTitle("Sesli kitap")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Kapat") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Kapat") { if let job, job.state == .running { job.pause() }; dismiss() } } }
             .fileImporter(isPresented: $picking, allowedContentTypes: Self.types) { result in
                 switch result {
                 case .success(let url): load(url)
@@ -42,6 +42,7 @@ struct AudiobookView: View {
             }
             .sheet(isPresented: $sharing) { ActivityShareSheet(urls: shareURLs).presentationDetents([.medium, .large]) }
             .tint(StudioStyle.accent)
+            .onDisappear { if let job, job.state == .running { job.pause() } } // never leave an invisible job running
             .onAppear { if stored.isEmpty && job == nil { stored = AudiobookJob.stored(engine: model.ema) } }
             .onChange(of: scenePhase) { _, phase in
                 // iOS does not promise background processing for this work: pause honestly and keep finished parts.
