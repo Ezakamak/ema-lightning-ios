@@ -26,3 +26,18 @@ Rules that still apply: `AGENTS.md` (Actions are unrestricted for this public re
 8. Owner decisions pending: donations/paid voices (nothing implemented), OCR for scanned PDFs, any production Cloudflare release.
 
 ## CI results (filled at the end of the session)
+
+Code is frozen at commit `f22efe6` for the runs below (later commits are docs, `scripts/pronunciation-review-gate.py` and its Python test only).
+
+| Run (workflow_dispatch, branch head) | Result |
+| --- | --- |
+| [Native engine and system speech provider · 50284855653 @ f22efe6](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50284855653) | success: repository validation, extension declarations, native core on Linux, iOS simulator build with embedded extension, unsigned IPA verify, simulator tests |
+| [Pronunciation dictionary checks (swift_only) · 50284681393 @ a480a26](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50284681393) | success: SpeechCore tests on macOS (includes Apple-only deflate test), sync/offline EMA tests |
+
+Simulator results from run 50284855653 (iOS simulator, **not a device**):
+- `AudiobookIntegrationTests` 3/3 passed: TXT Windows-1254 decode + empty/unsupported rejection; PDF with text layer imported and image-only PDF refused (`noText`); **real EMA synthesis job** (2 chapters → 2 parts → completed → numbered per-chapter WAV 48 kHz → new job object sees finished state → missing part detected). The whole real-model test took 9.0 s on the CI runner (includes per-part server/page/worker start) — a CI figure, not an iPhone figure.
+- `AccessibilityUITests` 3/3 passed, including the new audiobook screen audit (`.sufficientElementDescription`).
+- `SpeechProviderTests` (1) and `SystemSpeechPathTests` (2) were **skipped** by the simulator, as before; Audio Unit discovery/real-time system speech stay unverified until a device run.
+Earlier first-commit run 50282510659 also succeeded; its `swift` counterpart 50282514061 succeeded.
+
+Not run by me this session: `ios.yml` (device IPA build is covered by the native workflow's IPA job), `ios-testflight.yml`, `ipad-screenshots.yml`, `apple-api-check.yml`, `privacy-website.yml`. Nothing was released or uploaded.
