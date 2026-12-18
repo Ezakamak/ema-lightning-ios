@@ -65,3 +65,7 @@ maintainer-supplied JPEG; Actions creates the iOS icon from that original.
 
 Build flags: `IPHONEOS_DEPLOYMENT_TARGET=17.0`, release profile, static library per slice.
 
+
+## Audiobook workflow (unreleased)
+
+No third-party code or model was added. New code uses Apple system frameworks only: PDFKit (PDF text layer), Compression (EPUB/ZIP deflate), AVFoundation (`AVAssetExportSession` for M4A), UniformTypeIdentifiers/SwiftUI (`fileImporter`). Parsing of EPUB/ZIP/XHTML is first-party Swift in `Packages/SpeechCore` (Apache-2.0). Encrypted ZIP entries and password-protected PDFs are refused, never bypassed.

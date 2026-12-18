@@ -26,3 +26,20 @@ Durum değerleri: PASS / FAIL / BLOCKED / NOT RUN. Mevcut durum: **tümü NOT RU
 | 20 | Studio WASM motoru hâlâ varsayılan ve çalışıyor | NOT RUN |
 | 21 | Apple önizleme EMA sağlayıcı sesini seçmiyor | NOT RUN |
 | 22 | Cihaz yeniden başlatma sonrası ses listede | NOT RUN |
+
+## Sesli kitap akışı — ek cihaz maddeleri (2026-12-18, hiçbiri çalıştırılmadı)
+
+Yukarıdaki 22 adım değişmedi. Aşağıdakiler yeni Uzun metin / sesli kitap özelliği içindir.
+
+| # | Madde | Durum |
+| --- | --- | --- |
+| A1 | Dosyalar'dan gerçek bir TXT (Türkçe karakterli), EPUB ve metin katmanlı PDF içe aktar; bölüm sırası/adları doğru | NOT RUN |
+| A2 | Taranmış PDF anlaşılır hatayla reddedilir; parola korumalı PDF/DRM'li EPUB açılmaz | NOT RUN |
+| A3 | VoiceOver: içe aktarma, gözden geçirme, ilerleme, duraklat/devam, tamamlanma duyuruları | NOT RUN |
+| A4 | 10+ bölümlük kitap: işi başlat, uygulamayı zorla kapat, yeniden aç, "Kayıtlı işler"den devam et; tamamlanan parçalar korunmuş | NOT RUN |
+| A5 | Arka plana geç / ekranı kilitle: iş duraklar, devam edince sürer | NOT RUN |
+| A6 | Depolama neredeyse doluyken iş anlaşılır hata verir, yer açınca devam eder | NOT RUN |
+| A7 | Birleşim yerlerini kulakla dinle: kelime kaybı/tekrar/kesilme/uzun sessizlik yok | NOT RUN |
+| A8 | Tek WAV ve bölüm WAV'ları Müzik/Dosyalar'da açılıyor; M4A ve MP3 de açılıyor | NOT RUN |
+| A9 | 1 saatlik kitap: süre, tepe bellek ve ısınma kaydı (cihaz, iOS sürümü ile) | NOT RUN |
+| A10 | iPad düzeni, Dynamic Type XXXL, Reduce Motion, koyu mod: sesli kitap ekranları | NOT RUN |
