@@ -6,6 +6,8 @@ not produced here. The PDFs are generated so that their layout traps are known e
 
   swift-multicolumn-toc.pdf  (English) title page, contents page with dot leaders and page numbers, two-column body,
                              running header, "– N –" footer, outline entries for the three parts.
+  rowmajor-two-column.pdf    (English) two columns whose text is drawn ROW BY ROW (left line 1, right line 1, left line 2, ...):
+                             the content-stream order is the opposite of the reading order, as in some converters.
   turkce-sayfa-altbilgi.pdf  (Turkish; original text written for this repository) single column, "Sayfa N" footer,
                              running header, hyphenated line ends, outline, Turkish letters.
 
@@ -189,8 +191,37 @@ def turkish(out):
     return {"pages": page, **pages}
 
 
+def rowmajor(src, out):
+    from reportlab.pdfgen import canvas
+    text = open(src, encoding="utf8").read().replace("\r\n", "\n")
+    start = text.index("It is a melancholy object")
+    paragraphs = [" ".join(p.split()) for p in text[start:text.index("*** END OF THE PROJECT GUTENBERG EBOOK")].split("\n\n") if p.strip()][:12]
+    gap = 10 * mm
+    col_w = (W - 2 * M - gap) / 2
+    size, leading = 10, 14
+    lines = []
+    for p in paragraphs:
+        lines += wrap(p, "Serif", size, col_w) + [""]
+    c = canvas.Canvas(out, pagesize=A4)
+    c.setTitle("Row-major two columns (import fixture)")
+    per_column = int((H - 45 * mm) // leading)
+    per_page = 2 * per_column
+    for page_start in range(0, len(lines), per_page):
+        chunk = lines[page_start:page_start + per_page]
+        left, right = chunk[:per_column], chunk[per_column:]
+        for row in range(per_column):  # row-major: the stream alternates between the columns
+            y = H - 25 * mm - row * leading
+            for column, content in ((0, left), (1, right)):
+                if row < len(content) and content[row]:
+                    c.setFont("Serif", size)
+                    c.drawString(M + column * (col_w + gap), y, content[row])
+        c.showPage()
+    c.save()
+
+
 if __name__ == "__main__":
     src, directory = sys.argv[1], sys.argv[2]
     os.makedirs(directory, exist_ok=True)
     print("contents page numbers", english(src, os.path.join(directory, "swift-multicolumn-toc.pdf")))
+    rowmajor(src, os.path.join(directory, "rowmajor-two-column.pdf"))
     print("turkish outline pages", turkish(os.path.join(directory, "turkce-sayfa-altbilgi.pdf")))

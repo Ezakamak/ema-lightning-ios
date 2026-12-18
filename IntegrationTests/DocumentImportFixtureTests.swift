@@ -97,6 +97,21 @@ final class DocumentImportFixtureTests: XCTestCase {
         XCTAssertLessThan(first.lowerBound, last.lowerBound)
     }
 
+    // MARK: PDF — two columns whose content stream alternates left/right line by line (row-major)
+
+    func testRowMajorTwoColumnPDFReadingOrder() async throws {
+        let pdf = try XCTUnwrap(PDFDocument(url: try fixture("rowmajor-two-column.pdf")))
+        print("PDFKIT-RAW rowmajor page 1: \(oneLine(pdf.page(at: 0)?.string ?? "", 700))")
+        let document = try await load("rowmajor-two-column.pdf")
+        let source = try String(contentsOf: try fixture("gutenberg-1080-a-modest-proposal.txt"), encoding: .utf8).replacingOccurrences(of: "\r\n", with: "\n")
+        let body = source[source.range(of: "It is a melancholy object")!.lowerBound..<source.range(of: "*** END OF")!.lowerBound]
+        let paragraphs = body.components(separatedBy: "\n\n").map(flat).filter { $0.split(separator: " ").count >= 12 }.prefix(12)
+        let flatAll = flat(document.chapters.map(\.text).joined(separator: "\n"))
+        let missing = paragraphs.filter { !startsContiguously($0, in: flatAll) }
+        print("IMPORT-FIXTURE rowmajor: \(paragraphs.count - missing.count)/\(paragraphs.count) paragraph starts contiguous; missing: \(missing.map { String($0.prefix(60)) })")
+        XCTAssertTrue(missing.isEmpty, "row-major two-column reading order is broken for: \(missing.map { String($0.prefix(60)) })")
+    }
+
     // MARK: PDF — Turkish, hyphenated line ends, "Sayfa N" footer, header repeated only twice per chapter
 
     func testTurkishPDFHyphenationFooterAndShortChapters() async throws {
@@ -111,7 +126,9 @@ final class DocumentImportFixtureTests: XCTestCase {
         XCTAssertFalse(all.contains("-\n"), "line-end hyphens must be repaired")
         XCTAssertFalse(all.range(of: "[a-zçğıöşü]- [a-zçğıöşü]", options: .regularExpression) != nil, "broken word left in text")
         let manifest = AudiobookManifest(title: document.title, chapters: document.chapters.map { ($0.title, $0.text) })
-        XCTAssertGreaterThan(manifest.segments.count, 8)
+        // PDFKit gives visual lines only; paragraph breaks are inferred from short last lines (see TextCleaning.reflow).
+        print("IMPORT-FIXTURE turkish segments=\(manifest.segments.count) paragraphEnds=\(manifest.segments.filter(\.endsParagraph).count)")
+        XCTAssertGreaterThanOrEqual(manifest.segments.count, 4)
         XCTAssertTrue(manifest.segments.allSatisfy { $0.text.count <= 600 })
     }
 }

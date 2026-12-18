@@ -96,7 +96,14 @@ public enum TextCleaning {
         var paragraphs: [String] = []
         var current = ""
         func flush() { if !current.isEmpty { paragraphs.append(current); current = "" } }
+        // PDF text has no blank lines between paragraphs, but the last line of a paragraph is usually shorter than the
+        // lines of the column. A sentence-ending line under 85% of the full-line width, followed by a capital, starts a new
+        // paragraph. Ragged text can add an occasional extra pause; it never removes or reorders words.
+        let lengths = lines.filter { !$0.isEmpty }.map(\.count).sorted()
+        let typical = lengths.count >= 8 ? lengths[lengths.count * 9 / 10] : 0 // width of a full line
+        var previousLine = ""
         for line in lines {
+            defer { previousLine = line }
             if line.isEmpty { flush(); continue }
             if current.isEmpty { current = line; continue }
             if current.hasSuffix("-"), let first = line.first, first.isLowercase,
@@ -104,6 +111,8 @@ public enum TextCleaning {
                 current.removeLast(); current += line // "kelime-" + "siz" → "kelimesiz"
             } else if endsSentence(current), let first = line.first, first.isUppercase, current.count < 40 {
                 flush(); current = line // a short sentence-ending line followed by a capital: heading/verse
+            } else if typical > 0, endsSentence(previousLine), previousLine.count * 100 < typical * 85, let first = line.first, first.isUppercase {
+                flush(); current = line // short last line of a paragraph
             } else {
                 current += " " + line
             }
