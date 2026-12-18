@@ -439,6 +439,10 @@ final class AudiobookIntegrationTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: book.deletingLastPathComponent()) }
         XCTAssertEqual(book.pathExtension, "m4a")
         let bookAsset = AVURLAsset(url: book)
+        let bookTracks = try await bookAsset.load(.tracks)
+        let locales = try await bookAsset.load(.availableChapterLocales)
+        print("M4A-DIAG tracks=\(bookTracks.map { $0.mediaType.rawValue }) chapterLocales=\(locales.map { $0.identifier }) formats=\(try await bookAsset.load(.availableMetadataFormats).map { $0.rawValue })")
+        for track in bookTracks { print("M4A-DIAG track \(track.trackID) type=\(track.mediaType.rawValue) associated=\(track.availableTrackAssociationTypes.map { $0.rawValue })") }
         let groups = try await traced("loadChapterMetadataGroups") { try await bookAsset.loadChapterMetadataGroups(bestMatchingPreferredLanguages: ["tr", "en", "und"]) }
         var chapterTitles: [String] = []
         for group in groups {
