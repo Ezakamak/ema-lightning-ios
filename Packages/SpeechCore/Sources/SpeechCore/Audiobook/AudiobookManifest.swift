@@ -20,6 +20,9 @@ public struct AudiobookManifest: Codable, Equatable, Sendable {
     public var maximumSegmentLength: Int
     public var chapters: [Chapter]
     public var segments: [Segment]
+    /// Optional alternative voice (for example "kadin_1") this book is rendered with; nil is the default EMA voice.
+    /// Stored so a resumed job keeps one voice for every part. Older manifests have no such key and decode as nil.
+    public var voice: String?
 
     public init(id: UUID = UUID(), title: String, createdAt: Date = Date(), chapters source: [(title: String, text: String)],
                 maximumSegmentLength: Int = TextSegmenter.defaultMaximum) {

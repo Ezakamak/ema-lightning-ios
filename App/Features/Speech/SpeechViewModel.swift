@@ -5,6 +5,8 @@ import SpeechCore
 
 enum EngineChoice: String, CaseIterable, Identifiable {
     case ema = "EMA Lightning (ONNX)"
+    /// Optional, user-downloaded voices (Enpe AI). Only offered while the pack is installed; EMA stays the default.
+    case alternative = "Enpe AI sesleri (isteğe bağlı)"
     case system = "Apple sistem sesi (alternatif)"
     var id: String { rawValue }
 }
@@ -13,7 +15,14 @@ enum EngineChoice: String, CaseIterable, Identifiable {
 final class SpeechViewModel: ObservableObject {
     static let exampleText = "Merhaba! Bugün güzel bir fikri sese dönüştürmek için harika bir gün."
     @Published var text = ""
-    @Published var choice: EngineChoice = .ema { didSet { stop() } }
+    @Published var choice: EngineChoice = .ema { didSet { stop(); defaults.set(choice == .alternative ? "alternative" : "ema", forKey: Self.choiceKey) } }
+    @Published var alternativeVoiceID: String { didSet { defaults.set(alternativeVoiceID, forKey: Self.voiceKey) } }
+    private static let choiceKey = "speech.engineChoice.v1", voiceKey = "speech.alternativeVoice.v1"
+    private let defaults: UserDefaults
+    let voicePacks: VoicePackStore
+    private var packObservation: AnyCancellable?
+    /// The optional voice a new request would use; nil for EMA and for the Apple preview.
+    var currentAlternativeVoice: String? { choice == .alternative ? alternativeVoiceID : nil }
     @Published var errorMessage: String?
     @Published private(set) var isGenerating = false
     /// "Parça 3 / 20" while a long text is being rendered in the background; nil for ordinary short requests.
@@ -31,7 +40,8 @@ final class SpeechViewModel: ObservableObject {
     private let injectedAction: ((SpeechRequest, UUID) async throws -> Void)?
 
     init(fault: EMATestFault = .none, timing: EMATiming = EMATiming(),
-         defaults: UserDefaults = .standard, library: RecordingStore? = nil, action: ((SpeechRequest, UUID) async throws -> Void)? = nil) {
+         defaults: UserDefaults = .standard, library: RecordingStore? = nil, voicePacks: VoicePackStore? = nil,
+         action: ((SpeechRequest, UUID) async throws -> Void)? = nil) {
         let diagnostics = EMADiagnostics()
         self.diagnostics = diagnostics
         self.library = library ?? RecordingStore()
@@ -39,6 +49,17 @@ final class SpeechViewModel: ObservableObject {
         self.pronunciations = pronunciations
         ema = EMASpeechEngine(diagnostics: diagnostics, timing: timing, fault: fault, pronunciations: pronunciations)
         injectedAction = action
+        self.defaults = defaults
+        let packs = voicePacks ?? VoicePackStore()
+        self.voicePacks = packs
+        alternativeVoiceID = defaults.string(forKey: Self.voiceKey).flatMap { id in packs.pack.voices.contains { $0.id == id } ? id : nil } ?? packs.pack.voices[0].id
+        ema.voiceDirectory = { [weak packs] _ in packs?.installedDirectory }
+        if defaults.string(forKey: Self.choiceKey) == "alternative", packs.isInstalled { choice = .alternative }
+        // Deleting the pack (or a failed refresh) must never leave the app pointing at a voice that is gone.
+        packObservation = packs.$state.sink { [weak self] state in
+            guard let self, state != .installed, self.choice == .alternative else { return }
+            self.choice = .ema
+        }
         let exampleShownKey = "speech.hasShownInitialExample.v1"
         if !defaults.bool(forKey: exampleShownKey) {
             text = Self.exampleText
@@ -67,6 +88,7 @@ final class SpeechViewModel: ObservableObject {
         finishedRecording = nil
         isGenerating = true
         let selected = choice
+        ema.activeVoice = currentAlternativeVoice
         let fullText = text
         task = Task { [weak self] in
             await Task.yield() // Give SwiftUI a rendering opportunity before engine initialization.
@@ -78,11 +100,12 @@ final class SpeechViewModel: ObservableObject {
                     return
                 }
                 if let action = self.injectedAction { try await action(request, id) }
-                else if selected == .ema {
+                else if selected != .system {
+                    let label = selected == .alternative ? self.ema.engineLabel : selected.rawValue
                     try await self.ema.speak(request, diagnosticID: id) { [weak self] speech in
                         guard let self, self.requestID == id else { throw CancellationError() }
                         _ = try await self.library.add(wav: speech.wav, text: request.text,
-                            duration: Double(speech.sampleCount) / Double(speech.sampleRate), engine: selected.rawValue)
+                            duration: Double(speech.sampleCount) / Double(speech.sampleRate), engine: label)
                     }
                 }
                 else {
@@ -107,7 +130,8 @@ final class SpeechViewModel: ObservableObject {
     private func speakLong(_ fullText: String, id: UUID, selected: EngineChoice) async throws {
         let trimmed = fullText.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = String(trimmed.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(52))
-        let manifest = AudiobookManifest(title: title, chapters: [("Metin", trimmed)])
+        var manifest = AudiobookManifest(title: title, chapters: [("Metin", trimmed)])
+        manifest.voice = selected == .alternative ? alternativeVoiceID : nil
         let total = manifest.segments.count
         progressText = "Parça 1 / \(total)"
         if let action = injectedAction {
@@ -118,7 +142,7 @@ final class SpeechViewModel: ObservableObject {
             }
             return
         }
-        guard selected == .ema else {
+        guard selected != .system else {
             diagnostics.note("Apple sistem sesi açıkça seçildi; uzun metin \(total) parça olarak sırayla okunuyor.", id: id)
             if system == nil { system = SystemSpeechEngine() }
             for (index, part) in manifest.segments.enumerated() {

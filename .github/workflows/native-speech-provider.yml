@@ -155,11 +155,11 @@ jobs:
           python3 scripts/boot-sync-simulator.py 2>&1 | tee build/simulator-boot.log
           device=$(cat build/simulator-id)
           xcodebuild test -project EMALightning.xcodeproj -scheme EMALightning -destination "platform=iOS Simulator,id=$device" \
-            -only-testing:EMAIntegrationTests/AudiobookIntegrationTests -only-testing:EMAIntegrationTests/DocumentImportFixtureTests -only-testing:EMAIntegrationTests/RenderCostMeasurementTests -only-testing:EMAIntegrationTests/LongTextQuickModeTests -only-testing:EMAIntegrationTests/SpeechProviderTests -only-testing:EMAIntegrationTests/SystemSpeechPathTests -only-testing:SpeechUITests/AccessibilityUITests \
+            -only-testing:EMAIntegrationTests/AudiobookIntegrationTests -only-testing:EMAIntegrationTests/DocumentImportFixtureTests -only-testing:EMAIntegrationTests/RenderCostMeasurementTests -only-testing:EMAIntegrationTests/LongTextQuickModeTests -only-testing:EMAIntegrationTests/VoicePackStoreTests -only-testing:EMAIntegrationTests/OptionalVoiceEndToEndTests -only-testing:EMAIntegrationTests/SpeechProviderTests -only-testing:EMAIntegrationTests/SystemSpeechPathTests -only-testing:SpeechUITests/AccessibilityUITests \
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO -resultBundlePath build/NativeSimulator.xcresult 2>&1 | tee build/simulator-tests.log
           grep -E "Test Case .*(passed|failed|skipped)" build/simulator-tests.log || true
-          grep -E "IMPORT-FIXTURE|PDFKIT-RAW|RENDER-COST" build/simulator-tests.log || true
+          grep -E "IMPORT-FIXTURE|PDFKIT-RAW|RENDER-COST|ENPE-" build/simulator-tests.log || true
       - name: Collect provider and system speech logs
         if: always()
         run: |

@@ -3,6 +3,7 @@
 ## Unreleased — audiobook workflow (branch claude/adoring-franklin-fidz3s)
 
 ### Added
+* **Optional alternative voices (Enpe AI TTS Turbo6, Apache-2.0)**: Settings ▸ Alternatif sesler downloads a pinned, SHA-256-verified 84 MB pack from Hugging Face after an explicit consent (licence + AI-generated-speech notice), offers 4 female and 5 male voices, and deletes it again. Runs offline on the existing WKWebView/onnxruntime-web path (`alt/enpe-engine.js`, `alt/enpe-worker.js`, output converted 24 → 48 kHz); an audiobook keeps the voice stored in its manifest (`AudiobookManifest.voice`, optional, old manifests unaffected). EMA Lightning stays the default and bundled engine; the system-voice extension is untouched. Not listened to; device RAM/battery pending.
 * Settings: last section **Bize Destek Ol** opens the Kreosus page (optional support; app stays free and ad-free; VoiceOver label + hint; UI test).
 * **Create box without a visible character limit**: text beyond the engine's safe 1,000-character request limit is split automatically (`SpeechPlan`), rendered in the background with "Parça n / m" progress, joined into one recording and played. Audiobook mode remains for import and chapter management.
 * **Single M4A with chapter markers** written as a real QuickTime text chapter track (`MP4ChapterTrack`, streaming, byte-compared with ffmpeg fixtures); AVFoundation reads the chapters back in the simulator test.

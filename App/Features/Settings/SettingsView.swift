@@ -8,6 +8,11 @@ struct SettingsView: View {
     @ObservedObject var library: RecordingStore
     @ObservedObject var playback: RecordingPlayback
     @ObservedObject var exporter: ExportCoordinator
+    @ObservedObject private var packs: VoicePackStore
+    init(settings: AppSettings, model: SpeechViewModel, library: RecordingStore, playback: RecordingPlayback, exporter: ExportCoordinator) {
+        self.settings = settings; self.model = model; self.library = library; self.playback = playback; self.exporter = exporter
+        _packs = ObservedObject(wrappedValue: model.voicePacks)
+    }
     @State private var confirmDeleteAll = false
     @State private var error: String?
     /// Kreosus creator page, taken from the ekatech-corporate repository (docs/kreosus-entegrasyon.md). Plain page link, no tracking parameters.
@@ -32,9 +37,15 @@ struct SettingsView: View {
                     }
                     Picker("Ses motoru", selection: $model.choice) {
                         Text("EMA Lightning").tag(EngineChoice.ema)
+                        if packs.isInstalled { Text("Enpe AI sesleri").tag(EngineChoice.alternative) }
                         Text("Apple önizlemesi").tag(EngineChoice.system)
                     }.disabled(model.isGenerating)
                 } header: { Text("Kişiselleştir") } footer: { Text("EMA sesi çevrimdışı çalışır ve otomatik kaydedilir. Apple sesi yalnızca alternatif önizlemedir.") }
+                Section {
+                    NavigationLink {
+                        AlternativeVoicesView(model: model, store: packs)
+                    } label: { Label("Alternatif sesler", systemImage: "person.wave.2") }.accessibilityIdentifier("alternativeVoicesLink")
+                } footer: { Text("İsteğe bağlı kadın ve erkek sesleri indir, seç veya sil. EMA Lightning varsayılan motor olarak kalır.") }
                 Section("Okuma") {
                     NavigationLink {
                         PronunciationDictionaryView(store: model.pronunciations)
@@ -115,6 +126,9 @@ private struct LicensesView: View {
                 }
                 Link("LAME projesi", destination: URL(string: "https://lame.sourceforge.io")!)
             }
+            Section("İsteğe bağlı sesler (indirilirse)") {
+                Text("Enpe AI TTS (Turbo6): Apache-2.0; Vocos vokoderi: MIT; Türkçe normalleştirme listeleri: Apache-2.0. Eğitim verisi atıfları (CC BY 4.0) model kartındadır. Lisans metinleri Alternatif sesler ekranında.").font(.footnote)
+            }
             Section("Diğer bileşenler") {
                 Text("EMA modeli ve Türkçe normalizer: Apache-2.0. ONNX Runtime: MIT. Tam lisanslar, bildirimler ve kaynak sürümleri uygulama paketinde ve GitHub’daki bağımlılık dökümünde korunur.").font(.footnote)
                 Link("Bağımlılık lisans dökümü", destination: URL(string: "https://github.com/Ezakamak/ema-lightning-ios/blob/main/docs/DEPENDENCIES.md")!)
@@ -123,7 +137,7 @@ private struct LicensesView: View {
     }
 }
 @MainActor
-private struct LicenseTextView: View {
+struct LicenseTextView: View {
     let title: String
     let name: String
     let ext: String

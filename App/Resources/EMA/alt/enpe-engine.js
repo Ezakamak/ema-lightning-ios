@@ -1,0 +1,363 @@
+// SPDX-License-Identifier: Apache-2.0
+// Enpe AI TTS ("Turbo6", Turkish flow-matching TTS + Vocos vocoder) inference pipeline for EMA Lightning iOS.
+//
+// Adapted from the reference browser demo of Enpeai/enpe-ai-tts (HF Space Enpeai/enpe-ai-tts-demo, Apache-2.0):
+// text normalisation, sentence splitting, duration expansion, sway-sampled Euler flow matching, Vocos ISTFT.
+// Modified for EMA Lightning iOS: no CDN / cache / download code (models are served from the local loopback server),
+// the onnxruntime module is injected (so the same code is tested in Node), a seeded random generator makes renders
+// reproducible, user pronunciations are applied before normalisation, and the 24 kHz output is converted to 48 kHz
+// (the rate every EMA recording, stitcher and exporter in this app uses).
+// Model: Apache-2.0, Vocos vocoder: MIT. See licenses/enpe-ai-tts-* in this folder.
+
+export const SOURCE_RATE = 24000;
+export const RATE = 48000;
+export const VOICES = ["kadin_1", "kadin_2", "kadin_3", "kadin_4", "erkek_1", "erkek_2", "erkek_3", "erkek_4", "erkek_5"];
+
+const N_FFT = 1024, HOP = 256, N_BINS = 513, N_MELS = 100;
+const MAX_SENTENCE = 165;
+const SENTENCE_GAP_SECONDS = 0.22;
+
+// ---------- Turkish automatic punctuation (reference demo "Smart Auto-Punctuation") ----------
+const Q_END_RE = /\b(mı|mi|mu|mü|mısın|misin|musun|müsün|mıyım|miyim|muyum|müyüm|mısınız|misiniz|musunuz|müsünüz|mıdır|midir|mudur|müdür|mıydı|miydi|muydu|müydü|acaba|nasıl|neden|niçin|niye|nerede|nereye|nereden|kim|kime|kimi|kimde|kaç|kaça|hangi|hangisi|ne zaman|sence|sizce)\s*$/i;
+const EXCL_SHORT_RE = /^(merhaba|selam|günaydın|iyi akşamlar|iyi geceler|harika|süper|tebrikler|yaşasın|dikkat|eyvah)$/i;
+const STARTERS_RE = /^(merhaba|selam|günaydın|iyi akşamlar|bence|aslında|açıkçası|kısacası|özetle|öncelikle|son olarak|tabii|elbette|evet|hayır|mesela|örneğin)\s+(?=[a-zçğıöşüA-ZÇĞİÖŞÜ])/i;
+const CONJ_BEFORE_RE = /([^,.;:!?])\s+\b(ama|fakat|lakin|ancak|çünkü|oysa|oysaki|yoksa|gerçi|halbuki|üstelik|ayrıca|dolayısıyla|mesela|örneğin)\b/gi;
+const Q_MID_RE = /\b(nasıl|mı|mi|mu|mü|mısın|misin|musun|müsün)\s+(bence|aslında|çünkü|ama|fakat|ancak|evet|hayır)\b/gi;
+
+export function autoPunctuateTr(raw) {
+  return String(raw || "").split(/\r?\n+/).map((line) => {
+    let s = line.trim().replace(/\s+/g, " ");
+    if (!s) return "";
+    const hasPunc = /[.,!?;:]/.test(s);
+    s = s.replace(STARTERS_RE, "$1, ");
+    s = s.replace(Q_MID_RE, "$1? $2");
+    s = s.replace(CONJ_BEFORE_RE, "$1, $2");
+    if (!hasPunc) {
+      const words = s.split(" ");
+      if (words.length >= 14) {
+        for (let i = 11; i < words.length - 3; i += 11) if (!/[.,!?;:]$/.test(words[i])) words[i] += ",";
+        s = words.join(" ");
+      }
+    }
+    if (!/[.!?…]$/.test(s)) {
+      if (Q_END_RE.test(s)) s += "?";
+      else if (EXCL_SHORT_RE.test(s)) s += "!";
+      else s += ".";
+    }
+    return s;
+  }).filter(Boolean).join("\n");
+}
+
+// ---------- Turkish normalisation (numbers, abbreviations, circumflex words) ----------
+const ONES = ["", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz"];
+const TENS = ["", "on", "yirmi", "otuz", "kırk", "elli", "altmış", "yetmiş", "seksen", "doksan"];
+const HAT = {
+  "harika": "hârika", "harikalar": "hârikalar", "harikaydı": "hârikaydı", "hikaye": "hikâye", "hikayesi": "hikâyesi",
+  "rüzgar": "rüzgâr", "rüzgarı": "rüzgârı", "kağıt": "kâğıt", "mekan": "mekân", "imkan": "imkân", "imkansız": "imkânsız",
+  "kamil": "kâmil", "katip": "kâtip", "kabus": "kâbus", "dükkan": "dükkân", "zeka": "zekâ", "lazım": "lâzım",
+  "ahlak": "ahlâk", "istiklal": "istiklâl", "inkar": "inkâr", "hakim": "hâkim", "mahkum": "mahkûm", "malum": "malûm",
+  "sükunet": "sükûnet", "şahane": "şâhane",
+};
+const HAT_RE = new RegExp(
+  `(^|[^a-zçğıöşüâîû])(${Object.keys(HAT).sort((a, b) => b.length - a.length).join("|")})(?=[^a-zçğıöşüâîû]|$)`, "g");
+const ABBR = { dr: "doktor", prof: "profesör", doç: "doçent", av: "avukat", vb: "ve benzeri", vs: "vesaire", örn: "örneğin", no: "numara" };
+
+function below1000(n) {
+  const parts = [], h = Math.floor(n / 100), r = n % 100;
+  if (h === 1) parts.push("yüz"); else if (h > 1) parts.push(ONES[h] + " yüz");
+  const t = Math.floor(r / 10), o = r % 10;
+  if (t) parts.push(TENS[t]);
+  if (o) parts.push(ONES[o]);
+  return parts.join(" ");
+}
+export function numberToWords(n) {
+  if (!Number.isFinite(n) || n === 0) return "sıfır";
+  const scales = [[1e9, "milyar"], [1e6, "milyon"], [1e3, "bin"], [1, ""]];
+  const parts = [];
+  let rem = Math.floor(Math.abs(n));
+  for (const [scale, name] of scales) {
+    const q = Math.floor(rem / scale);
+    rem %= scale;
+    if (!q) continue;
+    parts.push(scale === 1000 && q === 1 ? "bin" : (below1000(q) + (name ? " " + name : "")).trim());
+  }
+  return parts.join(" ");
+}
+function fractionToWords(f) {
+  let zeros = 0;
+  while (zeros < f.length && f[zeros] === "0") zeros++;
+  if (zeros === f.length) return "sıfır";
+  return ("sıfır ".repeat(zeros) + numberToWords(Number(f.slice(zeros)))).trim();
+}
+export function normalizeTr(text) {
+  let s = String(text || "").trim().replace(/’/g, "'").replace(/[–—]/g, "-").replace(/…/g, "...");
+  s = s.replace(/\b(dr|prof|doç|av|vb|vs|örn|no)\./gi, (_, a) => (ABBR[a.toLowerCase()] || a) + " ");
+  s = s.replace(/\b(\d{1,3})(?:\.(\d{3}))+\b/g, (m) => m.replace(/\./g, ""));
+  s = s.replace(/\b(\d{1,2}):(\d{2})\b/g, (_, a, b) => numberToWords(Number(a)) + (b === "00" ? "" : " " + fractionToWords(b)));
+  s = s.replace(/%\s*(\d+)(?:[.,](\d+))?/g, (_, a, b) => "yüzde " + numberToWords(Number(a)) + (b ? " virgül " + fractionToWords(b) : ""));
+  s = s.replace(/\b(\d+)([,.])(\d+)\b/g, (_, a, sep, b) => numberToWords(Number(a)) + (sep === "." ? " nokta " : " virgül ") + fractionToWords(b));
+  s = s.replace(/\b\d{1,12}\b/g, (m) => numberToWords(Number(m)));
+  s = s.replace(/İ/g, "i").replace(/I/g, "ı").replace(/Â/g, "â").replace(/Î/g, "î").replace(/Û/g, "û").toLowerCase();
+  s = s.replace(HAT_RE, (_, p, w) => p + (HAT[w] || w));
+  return s.replace(/[^a-zçğıöşüâîû .,!?;:\-']/g, " ").replace(/\s+/g, " ").trim();
+}
+
+export function splitSentences(raw, maxChars = MAX_SENTENCE) {
+  const out = [];
+  for (const line of String(raw || "").split(/\r?\n+/).map((l) => l.trim()).filter(Boolean)) {
+    for (let p of (line.match(/[^.!?…]+(?:[.!?…]+)?|[^.!?…]+$/g) || [line])) {
+      p = p.trim();
+      while (p.length > maxChars) {
+        let cut = p.lastIndexOf(", ", maxChars);
+        if (cut < 45) cut = p.lastIndexOf(" ", maxChars);
+        cut = cut >= 40 ? cut + 1 : maxChars;
+        out.push(p.slice(0, cut).trim());
+        p = p.slice(cut).trim();
+      }
+      if (p) out.push(p);
+    }
+  }
+  return out;
+}
+
+/// User pronunciation rules ({word, pronunciation}) are plain respellings: whole-word, case-insensitive (Turkish rules).
+export function applyPronunciations(text, rules) {
+  let out = text;
+  for (const rule of rules ?? []) {
+    if (typeof rule?.word !== "string" || typeof rule?.pronunciation !== "string" || !rule.word.trim()) continue;
+    const escaped = rule.word.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const re = new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}(?=[^\\p{L}\\p{N}]|$)`, "giu");
+    out = out.replace(re, (_, lead) => lead + rule.pronunciation);
+  }
+  return out;
+}
+
+// ---------- Vocos ISTFT ----------
+const HANN = new Float32Array(N_FFT);
+for (let n = 0; n < N_FFT; n++) HANN[n] = 0.5 * (1 - Math.cos(2 * Math.PI * n / N_FFT));
+
+function ifft1024(re, im) {
+  let j = 0;
+  for (let i = 1; i < N_FFT; i++) {
+    let b = N_FFT >> 1;
+    while (j & b) { j ^= b; b >>= 1; }
+    j ^= b;
+    if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+  }
+  for (let len = 2; len <= N_FFT; len <<= 1) {
+    const h = len >> 1, a = 2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a);
+    for (let i = 0; i < N_FFT; i += len) {
+      let cr = 1, ci = 0;
+      for (let k = 0; k < h; k++) {
+        const ur = re[i + k], ui = im[i + k], vr = re[i + k + h], vi = im[i + k + h];
+        const tr = vr * cr - vi * ci, ti = vr * ci + vi * cr;
+        re[i + k] = ur + tr; im[i + k] = ui + ti;
+        re[i + k + h] = ur - tr; im[i + k + h] = ui - ti;
+        const nr = cr * wr - ci * wi;
+        ci = cr * wi + ci * wr; cr = nr;
+      }
+    }
+  }
+  for (let i = 0; i < N_FFT; i++) re[i] /= N_FFT;
+}
+
+export function istft(mag, cosP, sinP, T) {
+  const L = N_FFT + (T - 1) * HOP;
+  const y = new Float64Array(L), ws = new Float64Array(L);
+  const re = new Float64Array(N_FFT), im = new Float64Array(N_FFT);
+  for (let t = 0; t < T; t++) {
+    for (let k = 0; k < N_BINS; k++) { const idx = k * T + t; re[k] = mag[idx] * cosP[idx]; im[k] = mag[idx] * sinP[idx]; }
+    for (let k = 1; k < N_BINS - 1; k++) { re[N_FFT - k] = re[k]; im[N_FFT - k] = -im[k]; }
+    ifft1024(re, im);
+    const off = t * HOP;
+    for (let n = 0; n < N_FFT; n++) { y[off + n] += re[n] * HANN[n]; ws[off + n] += HANN[n] * HANN[n]; }
+  }
+  const pad = N_FFT >> 1, fl = Math.max(L - 2 * pad, 0);
+  const wav = new Float32Array(fl);
+  let peak = 0;
+  for (let i = 0; i < fl; i++) {
+    const d = ws[i + pad], v = d > 1e-8 ? y[i + pad] / d : 0;
+    wav[i] = v;
+    if (Math.abs(v) > peak) peak = Math.abs(v);
+  }
+  const gain = peak > 0.92 ? 0.92 / peak : 1, tn = Math.tanh(0.95);
+  for (let i = 0; i < fl; i++) wav[i] = Math.tanh(wav[i] * gain * 0.95) / tn;
+  const fadeIn = Math.min(140, fl >> 2), fadeOut = Math.min(260, fl >> 2);
+  for (let i = 0; i < fadeIn; i++) wav[i] *= i / fadeIn;
+  for (let i = 0; i < fadeOut; i++) wav[fl - 1 - i] *= i / fadeOut;
+  return wav;
+}
+
+// ---------- 24 kHz -> 48 kHz (windowed-sinc half-band interpolator, 2x) ----------
+const HALF_TAPS = 24;
+const INTERP = (() => {
+  const taps = new Float64Array(2 * HALF_TAPS); // sample positions k + 0.5 for k = -HALF_TAPS .. HALF_TAPS-1
+  let sum = 0;
+  for (let i = 0; i < taps.length; i++) {
+    const x = i - HALF_TAPS + 0.5;
+    const sinc = Math.sin(Math.PI * x) / (Math.PI * x);
+    const w = 0.5 * (1 + Math.cos(Math.PI * x / HALF_TAPS)); // Hann window over the kernel
+    taps[i] = sinc * w; sum += taps[i];
+  }
+  for (let i = 0; i < taps.length; i++) taps[i] /= sum; // unity DC gain
+  return taps;
+})();
+
+export function upsample2x(input) {
+  const n = input.length, out = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    out[2 * i] = input[i];
+    let acc = 0;
+    for (let t = 0; t < 2 * HALF_TAPS; t++) {
+      const idx = i + t - HALF_TAPS + 1; // taps positions are x = (t - HALF_TAPS) + 0.5 between idx-1 and idx
+      if (idx >= 0 && idx < n) acc += INTERP[t] * input[idx];
+    }
+    out[2 * i + 1] = acc;
+  }
+  return out;
+}
+
+// ---------- seeded Gaussian noise (reproducible renders) ----------
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function gaussian(length, scale, random) {
+  const out = new Float32Array(length);
+  for (let i = 0; i < length; i += 2) {
+    const r = Math.sqrt(-2 * Math.log(Math.max(1e-7, random()))) * scale, theta = 2 * Math.PI * random();
+    out[i] = r * Math.cos(theta);
+    if (i + 1 < length) out[i + 1] = r * Math.sin(theta);
+  }
+  return out;
+}
+
+// ---------- engine ----------
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+export class EnpeEngine {
+  /// `fetchBytes(name)` returns the model file as ArrayBuffer/Uint8Array; `config` is the parsed config.json.
+  static async load(ort, config, fetchBytes, stage = () => {}) {
+    if (!Array.isArray(config.vocab) || !config.voice_map || config.sample_rate !== SOURCE_RATE ||
+        config.n_mels !== N_MELS || config.hop_length !== HOP || config.n_fft !== N_FFT ||
+        config.mel_mean?.length !== N_MELS || config.mel_std?.length !== N_MELS)
+      throw new Error("Enpe model configuration is not the expected Turbo6 layout");
+    const options = { executionProviders: ["wasm"], graphOptimizationLevel: "all" };
+    const sessions = {};
+    for (const [key, file, label] of [["enc", "encoder.onnx", "textModel"], ["dec", "decoder_step.onnx", "decoderModel"], ["voc", "vocos_spec.onnx", "soundModel"]]) {
+      stage(label, "running", file);
+      sessions[key] = await ort.InferenceSession.create(new Uint8Array(await fetchBytes(file)), options);
+      stage(label, "success", file);
+    }
+    const stoi = new Map(config.vocab.map((c, i) => [c, i]));
+    return new EnpeEngine(ort, config, sessions, stoi);
+  }
+
+  constructor(ort, config, sessions, stoi) {
+    this.ort = ort; this.config = config; this.sessions = sessions; this.stoi = stoi;
+    this.mean = Float32Array.from(config.mel_mean); this.std = Float32Array.from(config.mel_std);
+    this.steps = Number(config.recommended_steps) || 6;
+    this.sway = config.sway_s !== undefined ? Number(config.sway_s) : -0.7;
+  }
+
+  /// Normalised sentences the model will actually read (also what the app logs as "normalized", never the raw text).
+  prepare(text, pronunciations = []) {
+    const prepared = autoPunctuateTr(applyPronunciations(text, pronunciations));
+    return splitSentences(prepared, MAX_SENTENCE).map((sentence) => {
+      let norm = normalizeTr(sentence);
+      const letters = norm.replace(/[^a-zçğıöşüâîû ]/g, "").trim();
+      if (letters.length > 0 && letters.length < 18 && !letters.includes(" ")) {
+        norm = ", " + norm.replace(/^[,.\s]+/, "");
+        if (!/[.!?]$/.test(norm)) norm += ".";
+      }
+      return norm;
+    }).filter((norm) => /[a-zçğıöşüâîû]/.test(norm));
+  }
+
+  async synthSentence(norm, speakerId, speed, random) {
+    const { ort } = this;
+    const ids = [];
+    for (const ch of norm) { const id = this.stoi.get(ch); if (id !== undefined) ids.push(id); }
+    if (!ids.length) return new Float32Array(0);
+    const enc = await this.sessions.enc.run({
+      tokens: new ort.Tensor("int64", BigInt64Array.from(ids, BigInt), [1, ids.length]),
+      spk_id: new ort.Tensor("int64", BigInt64Array.from([BigInt(speakerId)]), [1]),
+    });
+    const muX = enc.mu_x.data, logD = enc.log_dur.data;
+    const spk = new Float32Array(enc.spk_dec.data), spkDims = enc.spk_dec.dims;
+    const durations = new Int32Array(ids.length);
+    let frames = 0;
+    for (let i = 0; i < ids.length; i++) {
+      durations[i] = Math.max(1, Math.round(Math.exp(logD[i]) / Math.max(speed, 0.5)));
+      frames += durations[i];
+    }
+    if (frames > 4000) throw new Error("Enpe duration prediction is implausibly long");
+    const muY = new Float32Array(N_MELS * frames);
+    let position = 0;
+    for (let i = 0; i < ids.length; i++) {
+      for (let r = 0; r < durations[i]; r++, position++)
+        for (let c = 0; c < N_MELS; c++) muY[c * frames + position] = muX[i * N_MELS + c];
+    }
+    const muTensor = new ort.Tensor("float32", muY, [1, N_MELS, frames]);
+    const spkTensor = new ort.Tensor("float32", spk, spkDims);
+    const steps = this.steps, ts = new Float32Array(steps + 1);
+    for (let i = 0; i <= steps; i++) { const u = i / steps; ts[i] = u + this.sway * (Math.cos(0.5 * Math.PI * u) - 1 + u); }
+    ts[0] = 0; ts[steps] = 1;
+    const x = gaussian(N_MELS * frames, 0.667, random);
+    for (let s = 0; s < steps; s++) {
+      await tick();
+      const out = await this.sessions.dec.run({
+        x_t: new ort.Tensor("float32", x, [1, N_MELS, frames]), mu_y: muTensor,
+        t: new ort.Tensor("float32", new Float32Array([ts[s]]), [1]), spk_dec: spkTensor,
+      });
+      const velocity = out.vel.data, dt = ts[s + 1] - ts[s]; // classifier-free guidance scale is 1.0 for Turbo6: one pass
+      for (let i = 0; i < x.length; i++) x[i] += dt * velocity[i];
+    }
+    const mel = new Float32Array(N_MELS * frames);
+    for (let c = 0; c < N_MELS; c++) {
+      const m = this.mean[c], sd = this.std[c], row = c * frames;
+      for (let t = 0; t < frames; t++) mel[row + t] = Math.max(-4.5, Math.min(4.5, x[row + t])) * sd + m;
+    }
+    const voc = await this.sessions.voc.run({ mel: new ort.Tensor("float32", mel, [1, N_MELS, frames]) });
+    return istft(voc.mag.data, voc.cos_p.data, voc.sin_p.data, frames);
+  }
+
+  /// Speaks `sentences` (from `prepare`) with one of VOICES. Returns 48 kHz mono Float32 audio.
+  async synthesize(sentences, voice, { speed = 1, seed = 42, onSentence = () => {} } = {}) {
+    const speakerId = this.config.voice_map[voice];
+    if (typeof speakerId !== "number") throw new Error(`Unknown Enpe voice: ${voice}`);
+    const random = mulberry32(seed);
+    const gap = Math.round(SOURCE_RATE * SENTENCE_GAP_SECONDS);
+    const chunks = [];
+    for (let i = 0; i < sentences.length; i++) {
+      const audio = await this.synthSentence(sentences[i], speakerId, speed, random);
+      if (audio.length) chunks.push(audio);
+      onSentence(i + 1, sentences.length);
+    }
+    const total = chunks.reduce((a, c) => a + c.length, 0) + Math.max(0, chunks.length - 1) * gap;
+    const merged = new Float32Array(total);
+    let offset = 0;
+    chunks.forEach((c, i) => { merged.set(c, offset); offset += c.length + (i < chunks.length - 1 ? gap : 0); });
+    return upsample2x(merged);
+  }
+}
+
+export function pcm16Wav(samples, rate = RATE) {
+  const bytes = new Uint8Array(44 + samples.length * 2), view = new DataView(bytes.buffer);
+  const tag = (offset, text) => { for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i)); };
+  tag(0, "RIFF"); view.setUint32(4, 36 + samples.length * 2, true); tag(8, "WAVE"); tag(12, "fmt ");
+  view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  tag(36, "data"); view.setUint32(40, samples.length * 2, true);
+  for (let i = 0, o = 44; i < samples.length; i++, o += 2) {
+    const c = Math.max(-1, Math.min(1, samples[i]));
+    view.setInt16(o, c < 0 ? c * 0x8000 : c * 0x7FFF, true);
+  }
+  return bytes;
+}
