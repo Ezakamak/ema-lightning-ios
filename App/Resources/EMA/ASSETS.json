@@ -16,6 +16,16 @@
   },
   "files": [
     {
+      "path": "alt/enpe-engine.js",
+      "bytes": 18215,
+      "sha256": "b27faf70b1270c5638ab188602c5d86c14c5324ac440d89853b1414558d79486"
+    },
+    {
+      "path": "alt/enpe-worker.js",
+      "bytes": 4432,
+      "sha256": "b8d382895a09053aa1ce76587ac95b8077ed1e75e8965a81a2a8c85a4a10307b"
+    },
+    {
       "path": "bridge.js",
       "bytes": 7692,
       "sha256": "133565e70fefecc979c9f9710181cc62610e179a4f94fded3bc346ee92c18466"
@@ -39,6 +49,21 @@
       "path": "licenses/ema-lightning-web-NOTICE",
       "bytes": 1139,
       "sha256": "edea30454a87856db23d44f12fd4d4d11f89ef61e0570f15a4013e0373039c37"
+    },
+    {
+      "path": "licenses/enpe-ai-tts-LICENSE",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "path": "licenses/enpe-ai-tts-NOTICE.md",
+      "bytes": 1457,
+      "sha256": "b2a58832c06cffed9fc8f0b93f9fec643f15108c998dba849b97a919d6c22507"
+    },
+    {
+      "path": "licenses/enpe-ai-tts-model-card.md",
+      "bytes": 6823,
+      "sha256": "67bac53673c1b10337352b832891ea23e2833c0023c602df025de0ccf81edb0a"
     },
     {
       "path": "licenses/model-card.md",

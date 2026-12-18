@@ -89,6 +89,37 @@ Bu madde listesi benim okumamdır; **sahibin hukuki incelemesi olmadan uygulamay
 - Resmî depo (`github.com/supertone-inc/supertonic`) bir iOS örnek projesi ve ONNX Runtime ile Swift çalışma yolu içeriyor; topluluk Core ML dönüşümleri (FP16, iOS 17+/18+ hedefli) ve FluidAudio üzerinden Swift kullanımı bildirilmiş. Bunların hiçbiri bu oturumda çalıştırılmadı; üçüncü taraf kaynaklar güvenilmez kabul edilir.
 - Kaynaklar: https://github.com/supertone-inc/supertonic · https://huggingface.co/Supertone/supertonic-3 · https://huggingface.co/FluidInference/supertonic-3-coreml · https://huggingface.co/aufklarer/Supertonic-3-CoreML · https://huggingface.co/q3146dq4/Supertonic-3-ONNX-INT8
 
+## Enpe AI TTS · Antalia-2 Mini · Yazgı-TTS-1 (sahibin istediği ikinci tur, 2026-12-18)
+
+Supertonic-3 entegrasyonu sahibin isteğiyle **duraklatıldı** (ölçümler yukarıda; kod eklenmedi). Aşağıdaki üç Türkçe modelin kartları, `config`/dosya listeleri ve (Enpe için) tarayıcı demosunun kaynak kodu okundu. **Kalite, hız ve doğruluk sayıları modellerin kendi kartlarındaki beyanlardır; ben hiçbirini kulakla dinlemedim, WER/UTMOS yeniden ölçmedim.** Yalnızca Enpe için aşağıda ayrıca *kendi ölçümlerim* var.
+
+| | **Enpeai/enpe-ai-tts** | **cloud0day3/antalia-mini** (Antalia-2 Mini 1.0.1) | **erkamk/yazgi-tts-1** |
+| --- | --- | --- | --- |
+| Lisans | **Apache-2.0** (vokoder Vocos MIT; normalizer-tr Apache-2.0; GPL yok) | **Apache-2.0** (eğitim sentetik: VoxCPM2 çıktısı, Apache-2.0) | **Apache-2.0**; eğitim verisi atıfları ağır (Alania CC BY 4.0, YODAS2 videoya göre CC BY 3.0, Common Voice CC0, MediaSpeech/FLEURS CC BY 4.0; `ATTRIBUTION.md` ≈237 KB) |
+| Parametre / mimari | 26,3 M · akış eşleme (Conformer + AdaLN-DiT) + Vocos | 7,6 M · tek ses, 48 kHz | 81 M · otoregresif konuşmacı (56 M) + kod tahmincisi + 24 kHz kodek |
+| Çalıştırılabilir biçim | **ONNX (depoda)**: Turbo6 INT8 **84 MB** (encoder 9,7 + decoder_step 23,8 + vocos 54,2), Studio FP32 153 MB | Ağırlıklar safetensors (30,5 MB fp32 / 15,3 MB fp16); **ONNX yalnızca HF Space'te** (`cond/flow/text/vocoder`, ≈31 MB fp32; fp16/int8 ≈15/10 MB) | **Yalnızca PyTorch** `model.pt` 225 MB + `codec.pt` 388 MB (≈613 MB); ONNX/Core ML yok |
+| Ses sayısı | **9** (5 erkek, 4 kadın) | **1** (sentetik erkek) | 8 (4 kadın, 4 erkek) — SpeechBrain gömmeleri |
+| Kart UTMOS22 / WER (Freya-TR-Eval, beyan) | Turbo6 **3,58** / %3,02 · Studio 3,72 / %2,89 | **3,18** / %1,09 | **4,01** / %0,90 (kartlarındaki tabloya göre en iyisi) |
+| Kart hız (beyan) | Turbo6 RTF 0,082 (CPU, 4 iş parçacığı, native ORT) | RTF 0,052 (8 vCPU) | RTF 0,17 (M5, 4 iş parçacığı, PyTorch) |
+| EMA'nın kartta verilen karşılığı | EMA Lightning UTMOS 3,30 / WER %1,04 | (EMA'dan düşük UTMOS, benzer WER) | — |
+| iOS uyumluluğu | **Mevcut WKWebView + onnxruntime-web (WASM) altyapımızda çalışır** (aynı runtime, ek C/Swift ORT kodu gerekmez) | Çalışır görünür (ONNX + JS ön ucu) ama ayrı ön uç (sözlük, sembol tablosu, son işleme) taşınmalı | **Çalışmaz**: otoregresif model + kodek için dönüşüm projesi gerekir (ONNX/Core ML), kanıtlı yol yok |
+| Depolama | 84 MB | 10–31 MB | ≈613 MB |
+| Bellek (benim ölçümüm) | Aşağıda | ölçülmedi | ölçülmedi (PyTorch; yüzlerce MB, kesin değil) |
+| Uygunluk | **Entegre edildi (isteğe bağlı paket)** | **Entegre edilmedi** (gerekçe aşağıda) | **Entegre edilmedi** (gerekçe aşağıda) |
+
+**Enpe AI Turbo6 — kendi ölçümlerim (Linux x86, aynı onnxruntime-web 1.30 WASM çalışma zamanı, tek iş parçacığı; cihaz DEĞİL):**
+- Aynı üç cümlelik metin (≈7,5 sn ses): Node'da yalnızca model yükleme 0,5 sn, üretim 3,4 sn (RTF ≈0,45). Headless Chromium'da **gerçek köprü+worker zinciri**: ilk istek (yükleme dahil) 4,1 sn, aynı oturumda ikinci parça (2,4 sn ses) 1,3 sn.
+- Tepe bellek (en yoğun Chromium işlemi, RSS): **Enpe ≈ 519 MB**, aynı yöntemle **EMA ≈ 314 MB** (≈1,65×). Yani EMA'dan bellekte ağır; iPhone 7 Plus gibi 3 GB RAM'li cihazlarda WebContent sınırına yaklaşabilir — **cihazda ölçülmedi, sizin test listenizde.**
+- ORT grafik optimizasyon düzeyi karşılaştırması (Node): `all` en hızlı (RTF 0,45) ve en az bellekli sonuca yakın; `basic`/`disabled` hem yavaş hem daha fazla RSS verdi → `all` bırakıldı.
+- Çıktı yalnızca sayısal olarak doğrulandı (sonlu, RMS ≈0,12, tepe ≈0,75, süre beklenen aralıkta). **Telaffuz/doğallık dinlenmedi**; "Enpe EMA'dan doğal" iddiası doğrulanmış değildir (kartı yalnızca UTMOS 3,58 vs 3,30 diyor, WER daha kötü: %3,02 vs %1,04).
+- Model dosyaları sabitlenmiş HF revizyonundan (`45d601af…`) indirildi, sha256 LFS meta verisiyle eşleşti; uygulama aynı değerleri pinli tutar ve indirmeyi bunlarla doğrular.
+
+**Neden Antalia-2 Mini entegre edilmedi:** tek (sentetik) erkek ses; kartın kendi tablosunda EMA'dan düşük UTMOS; Enpe zaten 5 erkek + 4 kadın ses veriyor. ONNX'ler model deposunda değil bir Space'te, ayrı JS ön ucuyla (sözlük + sembol tablosu + EQ/de-esser son işlemi); ikinci bir paket/ön uç yazmak küçük kazanç için bakım yükü. Hafif ve lisansı temiz olduğundan, sahibi isterse aynı `VoicePack` mekanizmasıyla sonradan eklenebilir.
+
+**Neden Yazgı-TTS-1 entegre edilmedi:** kart verilerine göre en doğal aday (UTMOS 4,01, WER %0,90), ama yalnızca PyTorch ağırlıkları var (≈613 MB), otoregresif üretici + kodek iOS'ta çalışan bir biçime dönüştürülmedi ve dönüşüm tek oturumda doğrulanamaz. 613 MB indirme + yüksek RAM, "hafif" hedefiyle de gerilimli. **Gelecek aday:** biri resmi ONNX/Core ML dışa aktarımı yayımlarsa yeniden değerlendirilmeli; sahibin kendi modeli ise (erkamk) dışa aktarım onun tarafından yapılabilir.
+
+**Sonuç:** Enpe AI Turbo6, isteğe bağlı indirilebilir paket olarak eklendi (9 ses; Ayarlar ▸ Alternatif sesler; EMA varsayılan ve gömülü kalır). Gömülü EMA dosyalarına, konuşma sağlayıcı uzantısına (sistem sesi) ve ardışık düzenine dokunulmadı.
+
 ## Cihazda bekleyen (BEKLEYEN)
 1. iPhone'da ORT ile tepe bellek, ilk ses süresi, RTF, ısı (15 dk sürekli üretim), Instruments Energy Log.
 2. Türkçe telaffuz ve F/M seslerinin **insan dinlemesi**; 8/4/2 adım kalite farkı.
@@ -106,3 +137,8 @@ Bu madde listesi benim okumamdır; **sahibin hukuki incelemesi olmadan uygulamay
 2. Aynı makinede: tepe RSS, ilk ses süresi, gerçek-zaman çarpanı; ortamı raporla.
 3. Lisans metinlerini (OpenRAIL-M Supertonic-3 + Lamapi değişikliği) hukuki olarak oku; `docs/DEPENDENCIES.md`'ye ekle.
 4. Ancak 1–3 olumluysa iPhone (A15+) üzerinde ORT ile tek-parça deney.
+
+## Enpe AI paketi — cihazda bekleyen ek maddeler (BEKLEYEN)
+5. Enpe seslerinin Türkçe doğallığı/telaffuzu ve 9 sesin kadın/erkek etiketlerinin **insan dinlemesi** (etiketler model kartındaki adlardır).
+6. iPhone'da (özellikle 3 GB RAM'li eski cihazlarda) Enpe için WebContent tepe belleği, ilk ses süresi, RTF, ısı, pil; 1 saatlik sesli kitapta kararlılık.
+7. Hugging Face'ten indirme: gerçek ağda ilerleme/iptal/hata davranışı; Gizlilik politikası sayfasının (speak.ekatech.net/privacy) isteğe bağlı indirme için güncellenmesi (sahibin işi).

@@ -163,7 +163,10 @@ final class AudiobookJob: ObservableObject {
                 try ensureDiskSpace()
                 status = "Parça \(index + 1) / \(manifest.segments.count) · \(manifest.chapters[manifest.segments[index].chapter].title)"
                 let request = try SpeechRequest(text: manifest.segments[index].text)
-                if session == nil { session = try await engine.openRenderSession() }
+                if session == nil {
+                    engine.activeVoice = manifest.voice // one voice for every part of this book, also after a resume
+                    session = try await engine.openRenderSession()
+                }
                 let speech = try await session!.render(request)
                 try Task.checkCancellation()
                 try speech.wav.write(to: partURL(index), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
@@ -205,7 +208,7 @@ final class AudiobookJob: ObservableObject {
         let file = dir.appendingPathComponent("book.wav")
         let duration = try await stitch(0..<manifest.segments.count, to: file)
         let excerpt = String(manifest.segments.first?.text.prefix(900) ?? "")
-        return try await library.addFile(wavAt: file, title: manifest.title, text: excerpt, duration: duration, engine: "EMA Lightning (ONNX) · sesli kitap")
+        return try await library.addFile(wavAt: file, title: manifest.title, text: excerpt, duration: duration, engine: (manifest.voice.map { "Enpe AI (ONNX) · \($0)" } ?? "EMA Lightning (ONNX)") + " · sesli kitap")
     }
 
     enum ChapterFileFormat: Equatable { case wav, m4a, mp3 }

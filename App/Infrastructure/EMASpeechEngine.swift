@@ -59,6 +59,9 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
     fileprivate final class Operation {
         let id = UUID()
         let diagnosticID: UUID
+        /// Optional voice (and its installed model folder) fixed when the operation starts; nil is the bundled EMA voice.
+        let voice: String?
+        let voiceDirectory: URL?
         var server: LoopbackAssetServer?
         var origin: URL?
         var navigation: WKNavigation?
@@ -69,10 +72,19 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         var playback: CheckedContinuation<Void, Error>?
         var overallTimer: Task<Void, Never>?
         var timers: [EMAStage: Task<Void, Never>] = [:]
-        init(diagnosticID: UUID) { self.diagnosticID = diagnosticID }
+        init(diagnosticID: UUID, voice: String? = nil, voiceDirectory: URL? = nil) {
+            self.diagnosticID = diagnosticID; self.voice = voice; self.voiceDirectory = voiceDirectory
+        }
     }
 
-    let displayName = "EMA Lightning · ONNX / CPU"
+    var displayName: String { activeVoice == nil ? "EMA Lightning · ONNX / CPU" : "Enpe AI · \(activeVoice ?? "") · ONNX / CPU" }
+    /// nil: the bundled EMA voice (default). Otherwise the id of an optional downloaded voice, for example "kadin_1".
+    /// It is read once when an operation starts; changing it never affects a request that is already running.
+    var activeVoice: String?
+    /// Maps an optional voice id to its installed, complete model folder (nil when it is not installed).
+    var voiceDirectory: (@MainActor (String) -> URL?)?
+    /// Human label of the voice a new operation would use (library entries, diagnostics).
+    var engineLabel: String { activeVoice == nil ? "EMA Lightning (ONNX)" : "Enpe AI (ONNX) · \(activeVoice ?? "")" }
     /// Replaced (never mutated) after an aborted operation: see `recycleWebView()`. Hosts read it through the engine.
     private(set) var webView: WKWebView
     let diagnostics: EMADiagnostics
@@ -165,7 +177,8 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         diagnostics.protect(request.text)
         for value in pronunciations.privateValues { diagnostics.protect(value) }
         let speechLexicon = pronunciations.rulesForSpeech(request.text).map { ["word": $0.word, "pronunciation": $0.pronunciation] }
-        let op = Operation(diagnosticID: traceID)
+        let selection = try resolveVoice()
+        let op = Operation(diagnosticID: traceID, voice: selection?.voice, voiceDirectory: selection?.directory)
         active = op
         let operationID = op.id
         return try await withTaskCancellationHandler {
@@ -180,7 +193,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
                     op.javascript = continuation
                     // Use our own continuation, not an uncancellable SDK async promise wait.
                     webView.callAsyncJavaScript("return await window.synthesize(text, requestID, {workerFile: workerFile, bootTimeoutMs: bootTimeout, timeoutMs: promiseTimeout, pronunciations: pronunciations});",
-                        arguments: ["pronunciations": speechLexicon, "text": request.text, "requestID": operationID.uuidString, "workerFile": fault.workerFile, "bootTimeout": fault == .stalledWorker ? 500 : 20000, "promiseTimeout": fault == .unresolvedPromise ? 800 : 180000],
+                        arguments: ["pronunciations": speechLexicon, "text": request.text, "requestID": operationID.uuidString, "workerFile": workerFile(for: op), "bootTimeout": fault == .stalledWorker ? 500 : 20000, "promiseTimeout": fault == .unresolvedPromise ? 800 : 180000],
                         in: nil, in: .page) { [weak self] result in
                             guard let self, self.active?.id == operationID else { return }
                             let pending = op.javascript
@@ -220,7 +233,11 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         let operationID = op.id
         stage(.engine, .running, op: op)
         stage(.server, .running, op: op)
-        let server = LoopbackAssetServer(root: try assetRoot()) { [weak self] event in
+        var overlays: [String: LoopbackAssetServer.Overlay] = [:]
+        if let directory = op.voiceDirectory {
+            overlays[VoicePack.enpeTurbo6.serverDirectory] = .init(directory: directory, allowedFiles: VoicePack.enpeTurbo6.allowedFileNames)
+        }
+        let server = LoopbackAssetServer(root: try assetRoot(), overlays: overlays) { [weak self] event in
             Task { @MainActor [weak self] in self?.serverEvent(event, operationID: operationID) }
         }
         op.server = server
@@ -271,8 +288,9 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
 
     func openRenderSession() async throws -> RenderSession {
         guard active == nil else { throw Failure(message: "EMA isteği zaten çalışıyor; önce Durdur’a basın.") }
+        let selection = try resolveVoice()
         let traceID = diagnostics.begin(engine: displayName, input: "")
-        let op = Operation(diagnosticID: traceID)
+        let op = Operation(diagnosticID: traceID, voice: selection?.voice, voiceDirectory: selection?.directory)
         active = op
         let operationID = op.id
         return try await withTaskCancellationHandler {
@@ -285,7 +303,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
                 let _: Any = try await withCheckedThrowingContinuation { continuation in
                     op.javascript = continuation
                     webView.callAsyncJavaScript("return await window.openSession(requestID, {workerFile: workerFile, bootTimeoutMs: bootTimeout});",
-                        arguments: ["requestID": operationID.uuidString, "workerFile": fault.workerFile, "bootTimeout": fault == .stalledWorker ? 500 : 20000],
+                        arguments: ["requestID": operationID.uuidString, "workerFile": workerFile(for: op), "bootTimeout": fault == .stalledWorker ? 500 : 20000],
                         in: nil, in: .page) { [weak self] result in
                             guard let self, self.active?.id == operationID else { return }
                             let pending = op.javascript
@@ -348,6 +366,22 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         }
     }
 
+    /// Reads `activeVoice` once. An optional voice must be installed; otherwise the request fails loudly instead of
+    /// silently speaking with another voice.
+    private func resolveVoice() throws -> (voice: String, directory: URL)? {
+        guard let voice = activeVoice else { return nil }
+        guard VoicePack.enpeTurbo6.voices.contains(where: { $0.id == voice }) else {
+            throw Failure(message: "Bilinmeyen alternatif ses kimliği.")
+        }
+        guard let directory = voiceDirectory?(voice) else {
+            throw Failure(message: "Seçili alternatif ses cihazda yüklü değil. Ayarlar > Alternatif sesler bölümünden indir veya EMA’ya dön.")
+        }
+        return (voice, directory)
+    }
+    private func workerFile(for op: Operation) -> String {
+        if let voice = op.voice { return "alt/enpe-worker.js?voice=\(voice)" }
+        return fault.workerFile
+    }
     private func assetRoot() throws -> URL {
         guard let root = Bundle.main.url(forResource: "EMA", withExtension: nil) else {
             throw Failure(message: "Bundle içinde EMA klasörü bulunamadı.")

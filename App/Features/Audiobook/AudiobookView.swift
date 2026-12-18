@@ -150,7 +150,8 @@ struct AudiobookView: View {
 
     private func create(_ doc: ImportedDocument) {
         let title = doc.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let manifest = AudiobookManifest(title: title.isEmpty ? "Sesli kitap" : title, chapters: doc.chapters.map { ($0.title, $0.text) })
+        var manifest = AudiobookManifest(title: title.isEmpty ? "Sesli kitap" : title, chapters: doc.chapters.map { ($0.title, $0.text) })
+        manifest.voice = model.currentAlternativeVoice
         guard !manifest.segments.isEmpty else { message = DocumentImportError.empty.errorDescription; return }
         let created = AudiobookJob(manifest: manifest, engine: model.ema)
         job = created

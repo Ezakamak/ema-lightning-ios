@@ -297,4 +297,18 @@ final class WAVStitcherTests: XCTestCase {
         let r = try WAVStitcher.stitch(parts: [.init(url: a, endsParagraph: true)], to: out)
         XCTAssertEqual(r.duration, 0.03, accuracy: 0.001) // all-silent part keeps only the short natural edge
     }
+
+    func testManifestVoiceRoundTripsAndOlderManifestsDecodeAsDefaultVoice() throws {
+        var manifest = AudiobookManifest(title: "Ses", chapters: [("Bir", "Merhaba dünya.")])
+        XCTAssertNil(manifest.voice)
+        let legacy = try manifest.encoded()
+        XCTAssertNil(try AudiobookManifest.decode(legacy).voice)
+        // A manifest written before the field existed has no "voice" key at all.
+        var object = try XCTUnwrap(try JSONSerialization.jsonObject(with: legacy) as? [String: Any])
+        object.removeValue(forKey: "voice")
+        let stripped = try JSONSerialization.data(withJSONObject: object)
+        XCTAssertNil(try AudiobookManifest.decode(stripped).voice)
+        manifest.voice = "kadin_1"
+        XCTAssertEqual(try AudiobookManifest.decode(try manifest.encoded()).voice, "kadin_1")
+    }
 }

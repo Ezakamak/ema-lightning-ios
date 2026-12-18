@@ -54,13 +54,22 @@ struct SpeechView: View {
                 }
         }
     }
+    private var engineTitle: String {
+        switch model.choice {
+        case .ema: return "EMA sesi"
+        case .system: return "Apple önizlemesi"
+        case .alternative:
+            let name = model.voicePacks.pack.voices.first { $0.id == model.alternativeVoiceID }?.title ?? model.alternativeVoiceID
+            return "Enpe AI · \(name)"
+        }
+    }
     private var editor: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Label(model.choice == .ema ? "EMA sesi" : "Apple önizlemesi", systemImage: "waveform").font(.subheadline.weight(.semibold))
+                Label(engineTitle, systemImage: "waveform").font(.subheadline.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                if model.choice == .ema {
+                if model.choice != .system {
                     Text("ÇEVRİMDIŞI").font(.caption2.weight(.bold)).tracking(1).foregroundStyle(StudioStyle.accent)
                         .padding(.horizontal, 8).padding(.vertical, 5).background(StudioStyle.accent.opacity(0.08), in: Capsule())
                         .accessibilityLabel("Çevrimdışı çalışır")
@@ -99,7 +108,7 @@ struct SpeechView: View {
                 }.frame(maxWidth: .infinity, minHeight: 52)
             }.buttonStyle(.plain).foregroundStyle(.white).background(StudioStyle.accent, in: RoundedRectangle(cornerRadius: 16))
                 .opacity(model.isGenerating ? 0.7 : 1).disabled(model.isGenerating || exporter.isExporting)
-                .accessibilityHint(model.choice == .ema ? "Metni çevrimdışı EMA sesiyle okur ve kaydeder" : "Metni Apple önizleme sesiyle okur")
+                .accessibilityHint(model.choice == .system ? "Metni Apple önizleme sesiyle okur" : "Metni çevrimdışı \(engineTitle) ile okur ve kaydeder")
                 .accessibilityIdentifier("readButton")
             ReadStatus(diagnostics: model.diagnostics, working: model.isGenerating, developer: settings.developerMode, progress: model.progressText, stop: model.stop)
             if model.choice == .system {
