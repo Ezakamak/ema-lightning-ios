@@ -16,7 +16,7 @@ physical-device run. Last handoff: [HANDOFF.md](HANDOFF.md).
 | MP3 export | DONE-VERIFIED (pre-existing) | lamejs LGPL component retained, sources/notices bundled. Not touched |
 | MP4 caption video | DONE-VERIFIED (pre-existing) | Timing stays "approximate", not word alignment |
 | Additional Turkish models | RESEARCH — result recorded, **nothing added** | [MODEL-EVALUATION.tr.md](MODEL-EVALUATION.tr.md): licences, sizes, voices, plus **measured** Supertonic-3 numbers (Linux x86, offline sandbox, not a phone): 398 MB FP32, ≈607 MB peak RSS, RTF 0.30–0.34 (1 thread, 8 steps) / ≈0.16 (4 threads), ≈11× EMA's size, OpenRAIL-M obligations (usage terms, "machine-generated" disclosure). Battery not measured. Adding it needs the owner's explicit approval; no model was integrated |
-| Donations / paid voices | NOT APPROVED | Verified by search: no donation link, StoreKit, subscription or payment code exists in the repo; none added. Owner decision required (and App Store review rules apply to any in-app donation) |
+| Donations | DONE (owner-requested; build/UI test pending CI) — **App Store review risk** | Owner asked for it explicitly: Settings ▸ last section, **"Bize Destek Ol"** (`Link`, identifier `supportLink`, VoiceOver hint, footer says it is optional and the app stays free/ad-free) opens `https://kreosus.com/ekatech` in the browser. The URL comes from `ekatech-corporate` (`docs/kreosus-entegrasyon.md`; the `ekatech-homepage` repo has no Kreosus reference). No payment/StoreKit code, no tracking parameters, nothing unlocked by paying. **Risk:** Apple guideline 3.1.1 can reject links to external payment for tips in an app (storefront-dependent); decide before submission. Paid voices remain NOT APPROVED |
 | EkaTech Study VoiceOver | SEPARATE REPO | Checklist: [STUDY-VOICEOVER-CHECKLIST.md](STUDY-VOICEOVER-CHECKLIST.md). `ekatech-study-ios` was not modified |
 
 ## Feedback B — audiobook workflow
@@ -56,7 +56,7 @@ or device numbers are claimed.
 
 ## Not done on purpose
 - **NeuVoice / Supertonic-3 in the app:** not added (owner approval required). A measurement-only study was done without running any third-party code: own ONNX Runtime runner (`docs/research/supertonic-runner.py`), network-less sandbox, results in [MODEL-EVALUATION.tr.md](MODEL-EVALUATION.tr.md). Voice quality and phone measurements remain DEVICE/human.
-- Cloudflare live deployment, payments/donations, paid voices, new models: need the owner's explicit approval; none done.
+- Cloudflare live deployment, paid voices, new models: need the owner's explicit approval; none done. (The Kreosus support link was explicitly requested by the owner.)
 
 ## CI status
 See HANDOFF.md for the last runs and results.

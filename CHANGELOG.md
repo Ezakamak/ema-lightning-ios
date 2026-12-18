@@ -3,6 +3,7 @@
 ## Unreleased — audiobook workflow (branch claude/adoring-franklin-fidz3s)
 
 ### Added
+* Settings: last section **Bize Destek Ol** opens the Kreosus page (optional support; app stays free and ad-free; VoiceOver label + hint; UI test).
 * **Create box without a visible character limit**: text beyond the engine's safe 1,000-character request limit is split automatically (`SpeechPlan`), rendered in the background with "Parça n / m" progress, joined into one recording and played. Audiobook mode remains for import and chapter management.
 * **Single M4A with chapter markers** written as a real QuickTime text chapter track (`MP4ChapterTrack`, streaming, byte-compared with ffmpeg fixtures); AVFoundation reads the chapters back in the simulator test.
 * Supertonic-3 offline measurements (size/RAM/speed) in `docs/MODEL-EVALUATION.tr.md`; nothing added to the app.
