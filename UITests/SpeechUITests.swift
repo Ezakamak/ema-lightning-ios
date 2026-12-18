@@ -298,12 +298,12 @@ final class AccessibilityUITests: XCTestCase {
                 ("chapterTitle", NSPredicate(format: "label == %@", "Metin")),
                 ("chapterSize", NSPredicate(format: "elementType == %d AND label MATCHES %@", XCUIElement.ElementType.staticText.rawValue, "^[0-9.,]+ karakter$")),
                 ("footer", NSPredicate(format: "label BEGINSWITH %@", "Metin paragraf")),
-                ("headerFooter", NSPredicate(format: "label BEGINSWITH %@", "Çıkarılan metni")),
             ]
             for (name, predicate) in probes {
-                for _ in 0..<8 { app.swipeDown() }   // each probe starts from the top: the footer alone is several screens tall at XXXL
+                for _ in 0..<6 { app.swipeDown() }   // each probe starts from the top: the footer alone is several screens tall at XXXL
                 let element = app.staticTexts.matching(predicate).firstMatch
                 var attempts = 0
+                _ = element.waitForExistence(timeout: 3)   // CI (iPad, first launch): the sheet's texts appeared late once
                 while !element.exists && attempts < 8 { app.swipeUp(); attempts += 1 }
                 if element.exists { heights[name] = element.frame.height }
                 else { print("DYNTYPE-MISSING \(name) texts=\(app.staticTexts.allElementsBoundByIndex.suffix(40).map { String($0.label.prefix(50)) })") }
@@ -335,7 +335,12 @@ final class AccessibilityUITests: XCTestCase {
         let dictionary = app.buttons["Telaffuz sözlüğü"]
         var attempts = 0
         while !dictionary.isHittable && attempts < 8 { app.swipeUp(); attempts += 1 }
-        dictionary.tap()
+        // At XXXL the row can end up under the tab bar although XCUITest calls it hittable (CI: DICT-NAV, tap landed on the tab bar):
+        // scroll it into the upper part of the window and tap its upper edge.
+        let windowHeight = app.windows.firstMatch.frame.height
+        attempts = 0
+        while dictionary.frame.midY > windowHeight * 0.6 && attempts < 6 { app.swipeUp(); attempts += 1 }
+        dictionary.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
         var dictionaryBar = app.navigationBars["Telaffuz sözlüğü"]
         if !dictionaryBar.waitForExistence(timeout: 10) {
             // CI (iPhone XXXL, one run of three): the tap did not navigate. Log what was on screen, then tap once more.

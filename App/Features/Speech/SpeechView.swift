@@ -96,7 +96,7 @@ struct SpeechView: View {
                 HStack(spacing: 10) {
                     if model.isGenerating { ProgressView().tint(.white) } else { Image(systemName: "play.fill") }
                     Text(model.isGenerating ? "Ses oluşturuluyor" : "Oku").fontWeight(.semibold)
-                }.frame(maxWidth: .infinity).frame(height: 52)
+                }.frame(maxWidth: .infinity, minHeight: 52)
             }.buttonStyle(.plain).foregroundStyle(.white).background(StudioStyle.accent, in: RoundedRectangle(cornerRadius: 16))
                 .opacity(model.isGenerating ? 0.7 : 1).disabled(model.isGenerating || exporter.isExporting)
                 .accessibilityHint(model.choice == .ema ? "Metni çevrimdışı EMA sesiyle okur ve kaydeder" : "Metni Apple önizleme sesiyle okur")
