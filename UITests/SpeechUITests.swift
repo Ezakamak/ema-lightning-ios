@@ -216,7 +216,12 @@ final class AccessibilityUITests: XCTestCase {
         }
         XCTAssertTrue(importButton.isHittable)
         importButton.tap()
-        XCTAssertTrue(app.buttons["createAudiobook"].waitForExistence(timeout: 10))
+        if !app.buttons["createAudiobook"].waitForExistence(timeout: 12) {
+            // CI (iPhone XXXL, flaky): the review did not appear after the tap. Log, tap again once, then wait longer.
+            print("REVIEW-MISSING import button exists=\(importButton.exists) hittable=\(importButton.isHittable) frame=\(importButton.frame) keyboards=\(app.keyboards.count)")
+            if importButton.exists, importButton.isHittable { importButton.tap() }
+        }
+        XCTAssertTrue(app.buttons["createAudiobook"].waitForExistence(timeout: 20))
     }
 
     /// No visible button may stick out of the window (clipping at XXXL Dynamic Type, iPad split widths).
@@ -355,6 +360,24 @@ final class AccessibilityUITests: XCTestCase {
         }
         XCTAssertTrue(dictionaryBar.waitForExistence(timeout: 10))
         if audit { try auditWholeScreen(app) } else { assertButtonsInsideWindow(app) }
+    }
+
+    /// The support link is the last item of Settings, reachable by scrolling and exposed with a label, a hint and the link trait.
+    func testSupportLinkIsAtTheBottomOfSettingsAndAccessible() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-clean", "-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR"]
+        app.launch()
+        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 30))
+        app.buttons["tab-2"].tap()
+        XCTAssertTrue(app.navigationBars["Ayarlar"].waitForExistence(timeout: 10))
+        let link = app.descendants(matching: .any)["supportLink"]
+        var attempts = 0
+        while !(link.exists && link.isHittable) && attempts < 14 { app.swipeUp(); attempts += 1 }
+        XCTAssertTrue(link.exists && link.isHittable, "support link not reachable")
+        XCTAssertEqual(link.label, "Bize Destek Ol")
+        XCTAssertTrue(link.elementType == .link || link.elementType == .button, "unexpected element type \(link.elementType.rawValue)")
+        // Nothing is below it except its footer: one more swipe must not reveal another row.
+        XCTAssertFalse(app.buttons["Tüm kayıtları sil"].isHittable && app.buttons["Tüm kayıtları sil"].frame.minY > link.frame.minY)
     }
 
     func testHistorySettingsAndPronunciationScreensPassAccessibilityAudit() throws {

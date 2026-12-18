@@ -10,6 +10,8 @@ struct SettingsView: View {
     @ObservedObject var exporter: ExportCoordinator
     @State private var confirmDeleteAll = false
     @State private var error: String?
+    /// Kreosus creator page, taken from the ekatech-corporate repository (docs/kreosus-entegrasyon.md). Plain page link, no tracking parameters.
+    private static let supportURL = URL(string: "https://kreosus.com/ekatech")!
     var body: some View {
         NavigationStack {
             Form {
@@ -71,6 +73,15 @@ struct SettingsView: View {
                     Link("Sorun bildir", destination: URL(string: "https://github.com/Ezakamak/ema-lightning-ios/issues/new/choose")!)
                 }
                 if let error { Section { Text(error).foregroundStyle(.red) } }
+                Section {
+                    Link(destination: Self.supportURL) {
+                        Label("Bize Destek Ol", systemImage: "heart")
+                    }
+                    .accessibilityHint("Kreosus sayfamızı tarayıcıda açar. Destek isteğe bağlıdır.")
+                    .accessibilityIdentifier("supportLink")
+                } footer: {
+                    Text("EMA Lightning ücretsiz ve reklamsız kalır. Destek isteğe bağlıdır; ödeme uygulamanın dışında, Kreosus sayfasında tamamlanır.")
+                }
             }.navigationTitle("Ayarlar")
                 .confirmationDialog("Tüm kayıtlar kalıcı olarak silinsin mi?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
                     Button("Tümünü sil", role: .destructive) {
