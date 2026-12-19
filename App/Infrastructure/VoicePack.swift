@@ -30,6 +30,8 @@ struct VoicePack: Sendable, Identifiable, Equatable {
     let title: String
     let summary: String
     let remoteFolder: URL
+    /// Tried in order when `remoteFolder` cannot be reached or serves a file that fails size/SHA-256 (e.g. a network that blocks one host).
+    var fallbackFolders: [URL] = []
     let files: [VoicePackFile]
     let voices: [AlternativeVoice]
     /// Shown (and must be accepted) before the first download.
@@ -87,7 +89,8 @@ extension VoicePack {
         id: "antalia-mini",
         title: "Antalia-2 Mini sesi",
         summary: "Tek (sentetik) erkek Türkçe ses, 48 kHz. İlk indirmeden sonra çevrimdışı çalışır.",
-        remoteFolder: URL(string: "https://pub-8f3b646ef8aa4e6091a48c2800e923cd.r2.dev/antalia-mini/b85000d2c360a531b403e6142829de6f0f858c71")!,
+        remoteFolder: URL(string: "https://models.ekatech.net/antalia-mini/b85000d2c360a531b403e6142829de6f0f858c71")!,
+        fallbackFolders: [URL(string: "https://huggingface.co/spaces/cloud0day3/antalia-mini/resolve/b85000d2c360a531b403e6142829de6f0f858c71")!],
         files: [
             VoicePackFile(name: "manifest.json", bytes: 2_477, sha256: "3e5a3829d64f020f55fda80535f944695640952d97389e5abf480e873954cc88", remotePath: "models/manifest.json"),
             VoicePackFile(name: "text.onnx", bytes: 4_048_328, sha256: "6b74570a31734f9aebb121dce04a44f09c2aa0fbe0d299147c4506b4546b2ce8", remotePath: "models/text.onnx"),
@@ -99,7 +102,7 @@ extension VoicePack {
         voices: [AlternativeVoice(id: "antalia_erkek", title: "Erkek", isFemale: false)],
         consentLines: [
             "Model: Antalia-2 Mini 1.0.1 (PatientDesk AI, Apache-2.0). Metin ön yüzü verisi kısmen CMU Telaffuz Sözlüğü’nden türetilmiştir (BSD tarzı bildirim). Dosyalar değiştirilmeden indirilir ve SHA-256 ile doğrulanır.",
-            "İndirme r2.dev (Cloudflare) adresine bağlanır; yazdığın metin hiçbir yere gönderilmez. Ses indirildikten sonra çevrimdışı çalışır.",
+            "İndirme models.ekatech.net (Cloudflare) adresine, ulaşılamazsa huggingface.co adresine bağlanır; yazdığın metin hiçbir yere gönderilmez. Ses indirildikten sonra çevrimdışı çalışır.",
             "Bu ses yapay zekâ ile üretilmiş sentetik bir erkek sesidir; gerçek bir kişinin sesi değildir. Başkasını taklit etmek, aldatmak veya dolandırıcılık için kullanmak yasaktır; paylaştığın kayıtlarda sesin yapay olduğunu belirt.",
         ],
         kind: .antalia, engineName: "Antalia-2 Mini", licenseSummary: "Apache-2.0 · CMU sözlük bildirimi", licenseFilePrefix: "antalia-mini")
@@ -182,6 +185,7 @@ final class VoicePackStore: ObservableObject {
     let pack: VoicePack
     let rootDirectory: URL
     private let baseURL: URL
+    private let fallbackURLs: [URL]
     private let session: URLSession
     private var task: Task<Void, Never>?
 
@@ -190,7 +194,7 @@ final class VoicePackStore: ObservableObject {
     }
 
     init(pack: VoicePack = .enpeTurbo6, rootDirectory: URL = VoicePackStore.defaultRoot, baseURL: URL? = nil, session: URLSession = .shared) {
-        self.pack = pack; self.rootDirectory = rootDirectory; self.baseURL = baseURL ?? pack.remoteFolder; self.session = session
+        self.pack = pack; self.rootDirectory = rootDirectory; self.baseURL = baseURL ?? pack.remoteFolder; self.fallbackURLs = baseURL == nil ? pack.fallbackFolders : []; self.session = session
         refresh()
     }
 
@@ -266,15 +270,26 @@ final class VoicePackStore: ObservableObject {
                 }
             }
             state = .downloading(fraction: Double(base) / Double(total), file: file.name)
-            var request = URLRequest(url: baseURL.appendingPathComponent(file.remoteName))
-            request.timeoutInterval = 60
-            let (temporary, response) = try await session.download(for: request, delegate: progress)
+            var lastError: Error = VoicePackError.badStatus(0)
+            var temporary: URL?
+            for root in [baseURL] + fallbackURLs {
+                try Task.checkCancellation()
+                var request = URLRequest(url: root.appendingPathComponent(file.remoteName))
+                request.timeoutInterval = 60
+                do {
+                    let (candidate, response) = try await session.download(for: request, delegate: progress)
+                    if let http = response as? HTTPURLResponse, http.statusCode != 200 { try? fm.removeItem(at: candidate); throw VoicePackError.badStatus(http.statusCode) }
+                    let size = (try fm.attributesOfItem(atPath: candidate.path)[.size] as? NSNumber)?.int64Value
+                    guard size == file.bytes else { try? fm.removeItem(at: candidate); throw VoicePackError.sizeMismatch(file.name) }
+                    let digest = try await Task.detached(priority: .utility) { try Self.sha256(of: candidate) }.value
+                    guard digest == file.sha256 else { try? fm.removeItem(at: candidate); throw VoicePackError.hashMismatch(file.name) }
+                    temporary = candidate
+                    break
+                } catch is CancellationError { throw CancellationError() }
+                catch { lastError = error }   // unreachable host, bad status, wrong size or wrong hash: try the next source
+            }
+            guard let temporary else { throw lastError }
             defer { try? fm.removeItem(at: temporary) }
-            if let http = response as? HTTPURLResponse, http.statusCode != 200 { throw VoicePackError.badStatus(http.statusCode) }
-            let size = (try fm.attributesOfItem(atPath: temporary.path)[.size] as? NSNumber)?.int64Value
-            guard size == file.bytes else { throw VoicePackError.sizeMismatch(file.name) }
-            let digest = try await Task.detached(priority: .utility) { try Self.sha256(of: temporary) }.value
-            guard digest == file.sha256 else { throw VoicePackError.hashMismatch(file.name) }
             try fm.moveItem(at: temporary, to: staging.appendingPathComponent(file.name))
             finished += file.bytes
         }
