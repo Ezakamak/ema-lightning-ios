@@ -115,12 +115,14 @@ def convert(kind, bucket, onnx_dir, models):
     model = ct.convert(traced, inputs=inputs, outputs=outputs, convert_to="mlprogram", minimum_deployment_target=ct.target.iOS18,
                        compute_precision=ct.precision.FLOAT16)
     out = os.path.join(models, f"{kind}_{bucket}.mlpackage"); model.save(out)
+    print(f"converted {kind} bucket={bucket} {folder_mb(out)} MB", flush=True)
     return out
 
 
 def merge(kind, buckets, models):
     """One package per network with one function per bucket: the weights are stored once."""
     import coremltools as ct
+    print(f"merging {kind} buckets {buckets}", flush=True)
     desc = ct.utils.MultiFunctionDescriptor()
     for b in buckets:
         desc.add_function(os.path.join(models, f"{kind}_{b}.mlpackage"), src_function_name="main", target_function_name=f"b{b}")
