@@ -31,6 +31,11 @@ struct AudiobookView: View {
 
     private static let types: [UTType] = [.plainText, .pdf, UTType(filenameExtension: "epub")].compactMap { $0 }
 
+    init(model: SpeechViewModel, playback: RecordingPlayback, initialDocument: ImportedDocument? = nil) {
+        self.model = model; self.playback = playback
+        _document = State(initialValue: initialDocument)   // nil in the app; set only by the DEBUG audit probe
+    }
+
     var body: some View {
         NavigationStack {
             Group {

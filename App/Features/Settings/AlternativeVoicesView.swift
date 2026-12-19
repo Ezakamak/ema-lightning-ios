@@ -176,35 +176,56 @@ private struct VoicePackSections: View {
 }
 
 /// "Title … value" on one line while it fits, otherwise title above value. Never truncates.
+/// One layout decides (no if/else, no ViewThatFits), so both texts stay the same views when the text size changes.
 private struct AdaptiveRow: View {
     let title: String
     let value: String
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        Group {
-            if typeSize.isAccessibilitySize {
-                stacked
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(title)
-                        Spacer(minLength: 12)
-                        Text(value).foregroundStyle(.secondary)
-                    }
-                    stacked
-                }
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .combine)
-    }
-
-    private var stacked: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        TitleValueLayout(forceStacked: typeSize.isAccessibilitySize) {
             Text(title)
             Text(value).foregroundStyle(.secondary)
-        }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Two subviews: side by side (value trailing) when both fit the offered width with a 12 pt gap, otherwise stacked (2 pt apart).
+private struct TitleValueLayout: Layout {
+    var forceStacked: Bool
+    private func horizontal(_ proposal: ProposedViewSize, _ subviews: Subviews) -> Bool {
+        guard !forceStacked, subviews.count == 2, let width = proposal.width else { return !forceStacked && proposal.width == nil }
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }
+        return ideal[0] + 12 + ideal[1] <= width
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard subviews.count == 2 else { return .zero }
+        if horizontal(proposal, subviews) {
+            let a = subviews[0].sizeThatFits(.unspecified), b = subviews[1].sizeThatFits(.unspecified)
+            return CGSize(width: proposal.width ?? (a.width + 12 + b.width), height: max(a.height, b.height))
+        }
+        let width = proposal.width
+        let a = subviews[0].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        let b = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil))
+        return CGSize(width: width ?? max(a.width, b.width), height: a.height + 2 + b.height)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        if horizontal(ProposedViewSize(width: bounds.width, height: nil), subviews) {
+            let a = subviews[0].sizeThatFits(.unspecified), b = subviews[1].sizeThatFits(.unspecified)
+            let baseline = max(subviews[0].dimensions(in: .unspecified)[VerticalAlignment.firstTextBaseline],
+                               subviews[1].dimensions(in: .unspecified)[VerticalAlignment.firstTextBaseline])
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY + baseline - subviews[0].dimensions(in: .unspecified)[VerticalAlignment.firstTextBaseline]),
+                              proposal: ProposedViewSize(a))
+            subviews[1].place(at: CGPoint(x: bounds.maxX - b.width, y: bounds.minY + baseline - subviews[1].dimensions(in: .unspecified)[VerticalAlignment.firstTextBaseline]),
+                              proposal: ProposedViewSize(b))
+        } else {
+            let width = ProposedViewSize(width: bounds.width, height: nil)
+            let a = subviews[0].sizeThatFits(width)
+            subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.minY), proposal: width)
+            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + a.height + 2), proposal: width)
+        }
     }
 }
 
@@ -218,20 +239,21 @@ private struct VoiceRow: View {
 
     var body: some View {
         Button(action: action) {
-            Group {
-                if typeSize.isAccessibilitySize {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(title)
-                        if selected { Label("Seçili", systemImage: "checkmark").font(.footnote).foregroundStyle(.secondary) }
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                } else {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(title)
-                        Spacer(minLength: 12)
-                        if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
-                    }
+            // One AnyLayout and one mark view (label text shown only at accessibility sizes): the title keeps its identity
+            // when the text size crosses into the accessibility range (an if/else here made Apple's audit flag the texts).
+            let stacked = typeSize.isAccessibilitySize
+            let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            layout {
+                Text(title)
+                Spacer(minLength: stacked ? 0 : 12).frame(maxHeight: stacked ? 0 : nil)
+                if selected {
+                    Label("Seçili", systemImage: "checkmark")
+                        .labelStyle(VoiceMarkStyle(showsTitle: stacked))
+                        .font(stacked ? .footnote : .body).foregroundStyle(stacked ? .secondary : .primary)
+                        .accessibilityHidden(true)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
             .contentShape(Rectangle())
         }
@@ -284,5 +306,13 @@ private struct VoicePackConsentView: View {
                 .padding().background(.bar)
             }
         }
+    }
+}
+
+/// The voice row's "selected" mark: icon only on one line, icon + "Seçili" when stacked at accessibility sizes.
+private struct VoiceMarkStyle: LabelStyle {
+    var showsTitle: Bool
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) { configuration.icon; if showsTitle { configuration.title } }
     }
 }
