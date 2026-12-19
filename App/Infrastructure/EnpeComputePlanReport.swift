@@ -32,7 +32,8 @@ extension EnpeCoreMLEngine {
     private static func planLine(kind: String, bucket: Int, compiled: URL, units: MLComputeUnits) async throws -> String {
         let configuration = MLModelConfiguration()
         configuration.computeUnits = units
-        configuration.functionName = "b\(bucket)"
+        // No functionName here: MLComputePlan describes every function of the program (selected below by name), and Core ML rejects
+        // `functionName` for plan loading on engines that profile through the non-ML-Program path.
         let plan = try await MLComputePlan.load(contentsOf: compiled, configuration: configuration)
         guard case .program(let program) = plan.modelStructure, let function = program.functions["b\(bucket)"] ?? program.functions.values.first else {
             return "\(kind) b\(bucket): model yapısı program değil"
