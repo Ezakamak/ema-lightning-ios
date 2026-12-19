@@ -2,6 +2,16 @@
 
 ## Unreleased — audiobook workflow (branch claude/adoring-franklin-fidz3s)
 
+### Added (2026-12-19 session)
+* **Dynamic Type on all Studio screens**: adaptive stacks instead of text caps (no `dynamicTypeSize` limits, no `minimumScaleFactor`); the tab bar is a real sibling under the content so "Oku" can no longer hide behind it; voice title and "Çevrimdışı" badge stack at accessibility sizes; the audiobook action bar is a bottom `safeAreaInset`. New `DynamicTypeLayoutUITests`.
+* **Antalia-2 Mini optional voice pack** (see TASKS.md), consent screen, delete, offline.
+* **Enpe Core ML production path**: compute-unit policy (thermal/low-power lowering), model-cache key + integrity manifest, ONNX fallback, constant-memory streaming playback with pause/resume/skip, on-device compute-plan report. Parity test enveloped against ONNX.
+* **Audiobook robustness**: import limits and typed errors, resume without the pause→resume race, intact-WAV check, `progress.log`, hardened ZIP/EPUB/PDF handling, MP3/M4A export fixes.
+* Yazgı-TTS-1 research report + reproducible conversion scripts (not integrated).
+
+### Not verified (device)
+* Dynamic Type/VoiceOver on a physical device, Core ML speed/Neural Engine placement, listening quality of Antalia, battery/heat. Simulator CI is not a device.
+
 ### Added
 * **Enpe: streamed playback + native Core ML path.** Owner measured ≈2 min before the first sound for 2,713 characters (iPhone 15 Pro). Long texts now start playing after the first short part (`StreamingPlayback`, first part ≤160 characters of whole sentences, remaining parts queued as they finish; the joined recording is only saved). On iOS 18+ the Enpe networks can run through Core ML instead of WebView/WASM (`EnpeCoreMLEngine`; Settings ▸ Alternatif sesler ▸ Hızlandırma: Otomatik / CPU / CPU+GPU / CPU+Neural Engine / ONNX, plus an on-device "Hız ölçümü yap" comparison). Owner device numbers (iPhone 15 Pro, 392 characters = 29 s of speech): Core ML 0.7 s (40× real time, automatic ≈ Neural Engine), CPU only 1.0 s, GPU 1.4 s. Conversion tooling in `scripts/coreml/` (dequantised INT8 weights, padding masks, float16 multi-function packages ≈84 MB). The Core ML packages are **not** in store builds and not hosted anywhere yet: only preview TestFlight builds (`ios-testflight.yml`, `bundle_coreml=true`) carry them; older iOS and builds without packages keep the ONNX path. Not verified: Neural Engine placement on device, ONNX↔Core ML quality by structured listening, battery/heat.
 * **Audiobook: direct play button.** The finished screen offered only share/export items. It now leads with **Dinle** (adds the single-file book to Geçmiş once, then plays; button toggles Duraklat / Devam ettir; position readout; VoiceOver label/hint; id `audiobookPlay`). The library entry is created once, so repeated taps never duplicate it.

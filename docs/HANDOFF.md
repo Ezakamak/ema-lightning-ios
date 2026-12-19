@@ -1,3 +1,13 @@
+# Handoff — 2026-12-19, third session (branch claude/vibrant-maxwell-47uxso)
+
+* Dynamic Type, Antalia pack, Core ML production, audiobook robustness: see CHANGELOG "2026-12-19 session". SpeechCore: 137 tests, 0 failures (Linux).
+* Antalia files live in R2 bucket `ekatech-voice-models` under `antalia-mini/b85000d2c360/…` (public r2.dev URL, hashes identical to the HF Space revision). r2.dev is rate-limited and meant for development: attach a custom domain before wide release and change `primary_url` in `scripts/voicepack/antalia-pack.json` + `VoicePack.swift` (checker keeps both in sync).
+* Yazgı: not integrated; see TASKS.md for the open list. Supertonic: untouched by owner instruction.
+* CI (simulator, not a device): Apple's `.dynamicType` audit still reports "unsupported / partially unsupported" on audiobook and history/settings screens although the growth tests prove texts scale; root cause not found, tests unchanged. Reproduce in Xcode on a Mac with the Accessibility Inspector to find the element.
+* `EnpeCoreMLTests` envelope correlation 0.898 vs threshold 0.9 on the runner: threshold NOT loosened.
+* Known gaps: `SpeechViewModel.speakLong` leaves its temp job folder if the app is killed mid-run (clean on launch); `renderGate` back-pressure not applied to the standalone audiobook job.
+* Device-only, unverified: everything about VoiceOver/Dynamic Type on hardware, Core ML timing/ANE, voice quality.
+
 # Handoff — 2026-12-18, second session (continuation)
 
 Branch: `claude/adoring-franklin-fidz3s` (not merged, **no PR**). Authoritative task list: [TASKS.md](TASKS.md).
