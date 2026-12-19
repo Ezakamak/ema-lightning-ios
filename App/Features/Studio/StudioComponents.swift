@@ -17,11 +17,12 @@ struct AdaptiveStack<Content: View>: View {
     var verticalSpacing: CGFloat? = nil
     @ViewBuilder var content: Content
     var body: some View {
-        if typeSize.isAccessibilitySize {
-            VStack(alignment: horizontalAlignment, spacing: verticalSpacing ?? spacing) { content }
-        } else {
-            HStack(alignment: verticalAlignment, spacing: spacing) { content }
-        }
+        // AnyLayout, not if/else: the children keep their identity when the text size crosses into the accessibility range, so
+        // nothing is torn down and rebuilt (state, focus and the accessibility elements survive a live Dynamic Type change).
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: horizontalAlignment, spacing: verticalSpacing ?? spacing))
+            : AnyLayout(HStackLayout(alignment: verticalAlignment, spacing: spacing))
+        layout { content }
     }
 }
 @MainActor

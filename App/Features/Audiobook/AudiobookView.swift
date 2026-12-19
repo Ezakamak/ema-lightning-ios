@@ -292,16 +292,13 @@ private struct JobSection: View {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     Text(job.manifest.title).font(.headline).accessibilityAddTraits(.isHeader)
-                    if typeSize.isAccessibilitySize {
-                        // Side by side the two texts squeeze each other until words break; stacked they each get the full width.
+                    // Side by side the two texts squeeze each other until words break; stacked they each get the full width.
+                    // AnyLayout keeps both texts the same views across the switch (see AdaptiveStack).
+                    let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+                    row {
                         Text("%\(percent)").font(.system(.largeTitle, design: .rounded).weight(.bold)).monospacedDigit()
+                        if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                         Text("\(job.manifest.completedCount) / \(job.manifest.segments.count) parça").font(.subheadline).foregroundStyle(.secondary)
-                    } else {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("%\(percent)").font(.system(.largeTitle, design: .rounded).weight(.bold)).monospacedDigit()
-                            Spacer()
-                            Text("\(job.manifest.completedCount) / \(job.manifest.segments.count) parça").font(.subheadline).foregroundStyle(.secondary)
-                        }
                     }
                     ProgressView(value: job.manifest.progress).tint(StudioStyle.accent)
                     Text(job.status).font(.footnote).foregroundStyle(.secondary).accessibilityIdentifier("audiobookStatus")
@@ -453,11 +450,9 @@ private struct JobSection: View {
 struct AdaptiveLabelStyle: LabelStyle {
     @Environment(\.dynamicTypeSize) private var typeSize
     func makeBody(configuration: Configuration) -> some View {
-        if typeSize.isAccessibilitySize {
-            VStack(spacing: 6) { configuration.icon; configuration.title.multilineTextAlignment(.center) }
-        } else {
-            HStack(spacing: 8) { configuration.icon; configuration.title }
-        }
+        // AnyLayout keeps the icon and title the same views across the switch (see AdaptiveStack).
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
+        layout { configuration.icon; configuration.title.multilineTextAlignment(typeSize.isAccessibilitySize ? .center : .leading) }
     }
 }
 
