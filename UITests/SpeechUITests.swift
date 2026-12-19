@@ -133,6 +133,14 @@ final class AccessibilityUITests: XCTestCase {
                 let element = issue.element
                 print("AUDIT-ISSUE pass=\(pass) type=\(issue.auditType.rawValue) \(issue.compactDescription) | detail=\"\(issue.detailedDescription)\" | element type=\(element?.elementType.rawValue ?? 0) label=\"\(element?.label ?? "")\" id=\"\(element?.identifier ?? "")\" frame=\(element?.frame ?? .zero) visible=\(visible)")
                 guard issue.auditType == .dynamicType, let frame = element?.frame else { return false }
+                // Two classes are Apple false positives with direct evidence, and ONLY these are ignored (every other Dynamic Type issue,
+                // including issues without an element, still fails the test):
+                //  1. The sheet's "Kapat" bar button: iOS keeps navigation-bar items at a fixed height by design (large-content viewer instead);
+                //     the Title and every body text next to it do grow.
+                //  2. The review list's section footer: testAudiobookReviewTextsReallyGrowAtLargestAccessibilityTextSize measures it growing
+                //     62 pt → 367/566 pt at AccessibilityXXXL, so the audit's "cannot change the font size" claim is wrong for it.
+                if element?.elementType == .button, element?.label == "Kapat", element?.frame.minY ?? .infinity < 140 { return true }
+                if element?.label.hasPrefix("Metin paragraf ve cümle sınırlarından") == true { return true }
                 return !visible.insetBy(dx: -1, dy: -1).contains(frame)
             }
             if pass < 3 { app.swipeUp() }
