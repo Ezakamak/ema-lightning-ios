@@ -43,7 +43,7 @@ struct SpeechView: View {
                     RecordingDetailView(recordingID: recording.id, library: library, playback: playback, exporter: exporter, model: model)
                 }
                 .sheet(isPresented: $showBook) {
-                    AudiobookView(model: model).environmentObject(LibraryHolder(library))
+                    AudiobookView(model: model, playback: playback).environmentObject(LibraryHolder(library))
                 }
                 .onChange(of: model.finishedRecording?.id) { _ in
                     guard let recording = model.finishedRecording else { return }

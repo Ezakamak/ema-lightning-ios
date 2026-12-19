@@ -8,6 +8,7 @@ import SpeechCore
 @MainActor
 struct AudiobookView: View {
     @ObservedObject var model: SpeechViewModel
+    @ObservedObject var playback: RecordingPlayback
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @State private var document: ImportedDocument?
@@ -145,7 +146,7 @@ struct AudiobookView: View {
     }
 
     private func jobSection(_ job: AudiobookJob) -> some View {
-        JobSection(job: job, model: model, close: { self.job = nil; self.document = nil; stored = AudiobookJob.stored(engine: model.ema) },
+        JobSection(job: job, model: model, playback: playback, close: { self.job = nil; self.document = nil; stored = AudiobookJob.stored(engine: model.ema) },
                    share: { urls in shareURLs = urls; sharing = true }, report: { message = $0 })
     }
 
@@ -173,12 +174,17 @@ struct AudiobookView: View {
 private struct JobSection: View {
     @ObservedObject var job: AudiobookJob
     @ObservedObject var model: SpeechViewModel
+    @ObservedObject var playback: RecordingPlayback
     @EnvironmentObject private var libraryHolder: LibraryHolder
     let close: () -> Void
     let share: ([URL]) -> Void
     let report: (String?) -> Void
     @State private var working = false
     @State private var chooseFormat = false
+    /// The single-file recording made for playback / "add to library"; created once so repeated taps never duplicate it.
+    @State private var savedRecording: SpeechRecording?
+
+    private var isPlayingThisBook: Bool { playback.isPlaying && savedRecording != nil && playback.recordingID == savedRecording?.id }
 
     var body: some View {
         Section {
@@ -207,8 +213,27 @@ private struct JobSection: View {
                     .buttonStyle(StudioPrimaryButtonStyle()).disabled(model.isGenerating)
                     .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
             case .completed:
-                Button("Kayıtlara tek dosya olarak ekle", systemImage: "waveform") { run { try await job.addToLibrary(libraryHolder.library) } }
-                    .disabled(working)
+                // Listening comes first: before this the finished screen only offered export/share actions.
+                Button { listen() } label: {
+                    Label(isPlayingThisBook ? "Duraklat" : (savedRecording == nil ? "Dinle" : "Devam ettir"), systemImage: isPlayingThisBook ? "pause.fill" : "play.fill")
+                }
+                .buttonStyle(StudioPrimaryButtonStyle()).disabled(working)
+                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                .accessibilityIdentifier("audiobookPlay")
+                .accessibilityHint(savedRecording == nil ? "Kitabı tek ses dosyası yapar, Geçmiş’e ekler ve çalmaya başlar" : "Kitabı oynatır veya duraklatır")
+                if let savedRecording, playback.recordingID == savedRecording.id, playback.duration > 0 {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ProgressView(value: min(playback.position, playback.duration), total: playback.duration).tint(StudioStyle.accent)
+                        Text("\(Self.clock(playback.position)) / \(Self.clock(playback.duration))").font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Çalma konumu")
+                    .accessibilityValue("\(Self.clock(playback.position)) / \(Self.clock(playback.duration))")
+                }
+                Button(savedRecording == nil ? "Kayıtlara tek dosya olarak ekle" : "Geçmiş’e eklendi", systemImage: savedRecording == nil ? "waveform" : "checkmark.circle") {
+                    run { _ = try await saveOnce() }
+                }
+                .disabled(working || savedRecording != nil)
                 // Chapter markers are a real QuickTime text chapter track; AVFoundation reads them back
                 // (testRealSynthesisJobCompletesResumesAndStitchesChapters, CI run 50350399130). Apple Books/players are a device check.
                 Button("Tek M4A kitap (bölüm işaretli) paylaş", systemImage: "book.closed") { run { share([try await job.bookWithChapters()]) } }
@@ -228,6 +253,30 @@ private struct JobSection: View {
         } footer: {
             Text("Tek dosya WAV olarak Geçmiş’e eklenir; oradan WAV, M4A, MP3 veya MP4 olarak paylaşabilirsin. Bölüm sırası ve adları korunur.")
         }
+    }
+
+    private func saveOnce() async throws -> SpeechRecording {
+        if let savedRecording { return savedRecording }
+        let recording = try await job.addToLibrary(libraryHolder.library)
+        savedRecording = recording
+        return recording
+    }
+    private func listen() {
+        if let recording = savedRecording { toggle(recording); return }
+        working = true; report(nil)
+        Task {
+            do { toggle(try await saveOnce()) }
+            catch { report(error.localizedDescription) }
+            working = false
+        }
+    }
+    private func toggle(_ recording: SpeechRecording) {
+        do { try playback.play(recording, url: libraryHolder.library.url(for: recording)) }
+        catch { report(error.localizedDescription) }
+    }
+    private static func clock(_ seconds: Double) -> String {
+        let total = Int(max(0, seconds).rounded(.down))
+        return total >= 3600 ? String(format: "%d:%02d:%02d", total / 3600, total % 3600 / 60, total % 60) : String(format: "%d:%02d", total / 60, total % 60)
     }
 
     private func run(_ work: @escaping () async throws -> Void) {
