@@ -167,8 +167,9 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(entry.waitForExistence(timeout: 5))
         entry.tap()
         XCTAssertTrue(app.navigationBars["Sesli kitap"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["TXT, EPUB veya PDF seç"].exists)
-        XCTAssertTrue(app.buttons["Metni içe aktar"].exists)
+        // The list renders lazily and CI runners are slow: wait for the controls instead of sampling once (same assertions).
+        XCTAssertTrue(app.buttons["TXT, EPUB veya PDF seç"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Metni içe aktar"].waitForExistence(timeout: 10))
         try app.performAccessibilityAudit(for: .sufficientElementDescription)
         let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "Audiobook"; attachment.lifetime = .keepAlways; add(attachment)
     }
@@ -340,7 +341,7 @@ final class AccessibilityUITests: XCTestCase {
                     element = app.descendants(matching: .any).matching(predicate).firstMatch
                     _ = element.waitForExistence(timeout: 3)
                 }   // CI (iPad, first launch): the sheet's texts appeared late once
-                while !element.exists && attempts < 12 { nudge(app); attempts += 1 }
+                while !element.exists && attempts < 30 { nudge(app); attempts += 1 }   // the review list has more rows at AccessibilityXXXL
                 if element.exists { heights[name] = element.frame.height }
                 else if heights.isEmpty && name == "chapterTitle" { print("DYNTYPE-HIERARCHY \(String(app.debugDescription.prefix(7000)))") }
                 else { print("DYNTYPE-MISSING \(name) texts=\(app.staticTexts.allElementsBoundByIndex.suffix(40).map { String($0.label.prefix(50)) })") }
