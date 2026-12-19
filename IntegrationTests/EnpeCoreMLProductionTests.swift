@@ -283,23 +283,23 @@ final class EnpeCoreMLProductionTests: XCTestCase {
         engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
         let window = mount(engine)
         defer { EnpeRuntimeMonitor.shared.testOverride = nil; engine.stop(); window.isHidden = true }
-        await store.downloadAndWait()
+        await traced("download") { await store.downloadAndWait() }
         XCTAssertEqual(store.state, .installed, "\(store.state)")
         engine.activeVoice = "kadin_1"
         engine.nativeChoice = .all
         let text = "Merhaba dünya. Bugün hava çok güzel."
 
         EnpeRuntimeMonitor.shared.testOverride = EnpeConditions(thermal: .nominal)
-        _ = try await engine.render(SpeechRequest(text: text))
+        _ = try await traced("render-condition") { try await engine.render(SpeechRequest(text: text)) }
         XCTAssertEqual(engine.lastNativeTiming?.units, "all")
         EnpeRuntimeMonitor.shared.testOverride = EnpeConditions(thermal: .fair)
-        _ = try await engine.render(SpeechRequest(text: text))
+        _ = try await traced("render-condition") { try await engine.render(SpeechRequest(text: text)) }
         XCTAssertEqual(engine.lastNativeTiming?.units, "cpuAndNeuralEngine", "a warm device drops the GPU")
         EnpeRuntimeMonitor.shared.testOverride = EnpeConditions(thermal: .nominal, inBackground: true)
-        _ = try await engine.render(SpeechRequest(text: text))
+        _ = try await traced("render-condition") { try await engine.render(SpeechRequest(text: text)) }
         XCTAssertEqual(engine.lastNativeTiming?.units, "cpuAndNeuralEngine", "the GPU is not used in the background")
         EnpeRuntimeMonitor.shared.testOverride = EnpeConditions(thermal: .serious)
-        _ = try await engine.render(SpeechRequest(text: text))
+        _ = try await traced("render-condition") { try await engine.render(SpeechRequest(text: text)) }
         XCTAssertEqual(engine.lastNativeTiming?.units, "cpuOnly")
         EnpeRuntimeMonitor.shared.testOverride = nil
 
@@ -307,7 +307,7 @@ final class EnpeCoreMLProductionTests: XCTestCase {
         var rendered: [EnpeComputeUnits: [Float]] = [:]
         for units in [EnpeComputeUnits.cpuOnly, .cpuAndNeuralEngine] {
             engine.nativeChoice = EnpeCoreMLEngine.ComputeChoice(policy: units)
-            rendered[units] = envelope(samples(try await engine.render(SpeechRequest(text: text)).wav))
+            rendered[units] = envelope(samples(try await traced("render-units-\(units)") { try await engine.render(SpeechRequest(text: text)) }.wav))
         }
         XCTAssertGreaterThan(correlation(try XCTUnwrap(rendered[.cpuOnly]), try XCTUnwrap(rendered[.cpuAndNeuralEngine])), 0.95)
 
@@ -319,12 +319,12 @@ final class EnpeCoreMLProductionTests: XCTestCase {
         catch { XCTAssertTrue(error.localizedDescription.contains("zaten çalışıyor"), error.localizedDescription) }
         engine.stop()
         do { _ = try await running.value; XCTFail("stopped render must not finish") } catch { /* cancelled */ }
-        let after = try await engine.render(SpeechRequest(text: "Merhaba."))
+        let after = try await traced("render-after-stop") { try await engine.render(SpeechRequest(text: "Merhaba.")) }
         XCTAssertGreaterThan(after.sampleCount, 4800, "the engine is usable after Stop")
 
         // compute plan: what Core ML plans for each operation (iOS 17.4+/18). A plan, not a timing.
         let native = try XCTUnwrap(engine.nativeEngineIfAvailable(voice: "kadin_1"))
-        let lines = try await native.computePlanReport(requested: .all)
+        let lines = try await traced("compute-plan") { try await native.computePlanReport(requested: .all) }
         for line in lines { print("COREML-PLAN \(line)") }
         XCTAssertEqual(lines.count, 8)
         XCTAssertTrue(lines.dropFirst().dropLast().allSatisfy { $0.contains("işlem") && $0.contains("Neural Engine") && $0.contains("CPU") }, "\(lines)")
