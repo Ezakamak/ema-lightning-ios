@@ -42,14 +42,19 @@ jobs:
           mkdir -p build/coreml
           python scripts/coreml/enpe_coreml.py --out build/coreml --frames 128 256 512 2>&1 | grep -v "ops/s\|passes/s\|Failed to load" | tee build/coreml/log.txt
           uname -m; sysctl -n machdep.cpu.brand_string || true
-      - name: Package models and report
+      - name: Collect the three merged packages and the report
         if: always()
-        run: cd build/coreml && zip -qr coreml-enpe.zip models coreml-report.json log.txt || true
+        run: |
+          mkdir -p build/coreml/pack
+          for n in encoder decoder vocos; do cp -R build/coreml/models/$n.mlpackage build/coreml/pack/ || true; done
+          cp build/coreml/coreml-report.json build/coreml/log.txt build/coreml/pack/ || true
+          cp build/coreml/onnx/config.json build/coreml/pack/ || true
+          du -sh build/coreml/pack/* || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: enpe-coreml
-          path: build/coreml/coreml-enpe.zip
+          name: enpe-coreml-pack
+          path: build/coreml/pack
           retention-days: 7
 
   native-linux:
@@ -156,10 +161,15 @@ jobs:
   simulator-tests:
     name: Simulator speech provider and accessibility tests
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
+    needs: enpe-coreml
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with:
+          name: enpe-coreml-pack
+          path: build/enpe-coreml-pack
       - run: sudo xcode-select -s /Applications/Xcode_26.5.app/Contents/Developer
       - name: Cache native frameworks (shared key)
         id: native-cache
@@ -177,16 +187,18 @@ jobs:
       - name: Provider Audio Unit and accessibility audit tests
         env:
           EMA_SIMULATOR_RUNTIME: iOS-26-2
+          TEST_RUNNER_EMA_COREML_PACK_DIR: ${{ github.workspace }}/build/enpe-coreml-pack
         run: |
           mkdir -p build
           python3 scripts/boot-sync-simulator.py 2>&1 | tee build/simulator-boot.log
           device=$(cat build/simulator-id)
           xcodebuild test -project EMALightning.xcodeproj -scheme EMALightning -destination "platform=iOS Simulator,id=$device" \
-            -only-testing:EMAIntegrationTests/AudiobookIntegrationTests -only-testing:EMAIntegrationTests/DocumentImportFixtureTests -only-testing:EMAIntegrationTests/RenderCostMeasurementTests -only-testing:EMAIntegrationTests/LongTextQuickModeTests -only-testing:EMAIntegrationTests/VoicePackStoreTests -only-testing:EMAIntegrationTests/StreamingPlaybackTests -only-testing:EMAIntegrationTests/OptionalVoiceEndToEndTests -only-testing:EMAIntegrationTests/SpeechProviderTests -only-testing:EMAIntegrationTests/SystemSpeechPathTests -only-testing:SpeechUITests/AccessibilityUITests \
+            -only-testing:EMAIntegrationTests/AudiobookIntegrationTests -only-testing:EMAIntegrationTests/DocumentImportFixtureTests -only-testing:EMAIntegrationTests/RenderCostMeasurementTests -only-testing:EMAIntegrationTests/LongTextQuickModeTests -only-testing:EMAIntegrationTests/VoicePackStoreTests -only-testing:EMAIntegrationTests/StreamingPlaybackTests -only-testing:EMAIntegrationTests/EnpeCoreMLTests -only-testing:EMAIntegrationTests/OptionalVoiceEndToEndTests -only-testing:EMAIntegrationTests/SpeechProviderTests -only-testing:EMAIntegrationTests/SystemSpeechPathTests -only-testing:SpeechUITests/AccessibilityUITests \
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO -resultBundlePath build/NativeSimulator.xcresult 2>&1 | tee build/simulator-tests.log
           grep -E "Test Case .*(passed|failed|skipped)" build/simulator-tests.log || true
-          grep -E "IMPORT-FIXTURE|PDFKIT-RAW|RENDER-COST|ENPE-|STREAM-" build/simulator-tests.log || true
+          grep -E "IMPORT-FIXTURE|PDFKIT-RAW|RENDER-COST|ENPE-|STREAM-|COREML-" build/simulator-tests.log || true
+          grep -q "COREML-PARITY" build/simulator-tests.log || { echo "::error::the Core ML parity test did not run (skipped or missing)"; exit 1; }
       - name: Collect provider and system speech logs
         if: always()
         run: |
