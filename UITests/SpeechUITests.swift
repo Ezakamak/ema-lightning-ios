@@ -501,3 +501,29 @@ final class DynamicTypeLayoutUITests: XCTestCase {
         }
     }
 }
+
+/// Diagnostic for the Apple `.dynamicType` audit reds: the same strict audit (nothing ignored) on minimal screens that contain only
+/// system text styles in a List, a ScrollView and a sheet with a toolbar button (DynamicTypeAuditProbe, DEBUG builds only).
+/// Clean here + red on the app screens = the cause is in the app screens. Red here too = the finding comes from the audit itself.
+final class AuditProbeUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = true }
+
+    private func audit(_ variant: String) throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-clean", "--a11y-probe=\(variant)"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Metin"].waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 2.0)
+        var count = 0
+        try app.performAccessibilityAudit(for: .dynamicType) { issue in
+            count += 1
+            print("PROBE-ISSUE variant=\(variant) \(issue.compactDescription) | element type=\(issue.element?.elementType.rawValue ?? -1) label=\"\(issue.element?.label ?? "<nil element>")\" frame=\(issue.element?.frame ?? .zero)")
+            return false
+        }
+        print("PROBE-RESULT variant=\(variant) issues=\(count)")
+    }
+
+    func testPlainListPassesDynamicTypeAudit() throws { try audit("list") }
+    func testPlainScrollViewPassesDynamicTypeAudit() throws { try audit("vstack") }
+    func testSheetWithToolbarPassesDynamicTypeAudit() throws { try audit("sheet") }
+}
