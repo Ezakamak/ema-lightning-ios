@@ -517,7 +517,7 @@ final class AuditProbeUITests: XCTestCase {
         var count = 0
         try app.performAccessibilityAudit(for: .dynamicType) { issue in
             count += 1
-            print("PROBE-ISSUE variant=\(variant) \(issue.compactDescription) | element type=\(issue.element?.elementType.rawValue ?? -1) label=\"\(issue.element?.label ?? "<nil element>")\" frame=\(issue.element?.frame ?? .zero)")
+            print("PROBE-ISSUE variant=\(variant) \(issue.compactDescription) | element type=\(issue.element.map { String($0.elementType.rawValue) } ?? "nil") label=\"\(issue.element?.label ?? "<nil element>")\" frame=\(issue.element?.frame ?? .zero)")
             return false
         }
         print("PROBE-RESULT variant=\(variant) issues=\(count)")
