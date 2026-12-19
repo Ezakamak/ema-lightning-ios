@@ -87,7 +87,7 @@ extension VoicePack {
         id: "antalia-mini",
         title: "Antalia-2 Mini sesi",
         summary: "Tek (sentetik) erkek Türkçe ses, 48 kHz. İlk indirmeden sonra çevrimdışı çalışır.",
-        remoteFolder: URL(string: "https://huggingface.co/spaces/cloud0day3/antalia-mini/resolve/b85000d2c360a531b403e6142829de6f0f858c71")!,
+        remoteFolder: URL(string: "https://pub-8f3b646ef8aa4e6091a48c2800e923cd.r2.dev/antalia-mini/b85000d2c360")!,
         files: [
             VoicePackFile(name: "manifest.json", bytes: 2_477, sha256: "3e5a3829d64f020f55fda80535f944695640952d97389e5abf480e873954cc88", remotePath: "models/manifest.json"),
             VoicePackFile(name: "text.onnx", bytes: 4_048_328, sha256: "6b74570a31734f9aebb121dce04a44f09c2aa0fbe0d299147c4506b4546b2ce8", remotePath: "models/text.onnx"),
@@ -99,7 +99,7 @@ extension VoicePack {
         voices: [AlternativeVoice(id: "antalia_erkek", title: "Erkek", isFemale: false)],
         consentLines: [
             "Model: Antalia-2 Mini 1.0.1 (PatientDesk AI, Apache-2.0). Metin ön yüzü verisi kısmen CMU Telaffuz Sözlüğü’nden türetilmiştir (BSD tarzı bildirim). Dosyalar değiştirilmeden indirilir ve SHA-256 ile doğrulanır.",
-            "İndirme huggingface.co adresine bağlanır; yazdığın metin hiçbir yere gönderilmez. Ses indirildikten sonra çevrimdışı çalışır.",
+            "İndirme r2.dev (Cloudflare) adresine bağlanır; yazdığın metin hiçbir yere gönderilmez. Ses indirildikten sonra çevrimdışı çalışır.",
             "Bu ses yapay zekâ ile üretilmiş sentetik bir erkek sesidir; gerçek bir kişinin sesi değildir. Başkasını taklit etmek, aldatmak veya dolandırıcılık için kullanmak yasaktır; paylaştığın kayıtlarda sesin yapay olduğunu belirt.",
         ],
         kind: .antalia, engineName: "Antalia-2 Mini", licenseSummary: "Apache-2.0 · CMU sözlük bildirimi", licenseFilePrefix: "antalia-mini")

@@ -100,5 +100,7 @@
         "sha256": "11033d4f4e1cfdd2868f65c0378bf201807402e3f1dd7d86fa46a64bd05ee0ab"
       }
     ]
-  }
+  },
+  "primary_url": "https://pub-8f3b646ef8aa4e6091a48c2800e923cd.r2.dev/antalia-mini/b85000d2c360",
+  "_primary_comment": "Files are mirrored byte-identically (same SHA-256) from the pinned Space revision into R2 bucket ekatech-voice-models; the app downloads from primary_url, Hugging Face remains the verifiable source/mirror."
 }
