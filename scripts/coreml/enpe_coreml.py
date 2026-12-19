@@ -166,8 +166,9 @@ def bucket_for(n, buckets):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True); ap.add_argument("--src"); ap.add_argument("--convert-only", action="store_true")
-    ap.add_argument("--runs", type=int, default=3)
+    ap.add_argument("--runs", type=int, default=3); ap.add_argument("--phase", choices=["all", "refs", "bench"], default="all")
     a = ap.parse_args()
+    if a.phase != "all": return benchmark(a)
     stub_torchvision()   # before anything imports torch/onnx2torch: the installed torchvision may not match the torch version
     import numpy as np
     sys.path.insert(0, HERE)
@@ -182,25 +183,29 @@ def main():
     print("merged packages (MB):", json.dumps(sizes), "| separate bucket packages total MB:", folder_mb(models) - sum(sizes.values()))
     if a.convert_only: return
     if sys.platform != "darwin": sys.exit("prediction and compute plans need macOS")
-    # Which packages does Core ML on this machine actually load? (child processes, results are part of the report)
-    probes = {}; merged_ok = {}
-    for kind, buckets in (("encoder", TOKEN_BUCKETS), ("decoder", FRAME_BUCKETS), ("vocos", FRAME_BUCKETS)):
-        merged_ok[kind] = True
-        for b in buckets:
-            for unit in ("CPU_ONLY", "ALL"):
-                r = probe(package[kind], f"b{b}", unit); probes[f"{kind}.b{b}.{unit}.merged"] = r
-                print(f"PROBE {kind} merged function b{b} {unit}: {r}", flush=True)
-                if r != "ok": merged_ok[kind] = False
-            r = probe(os.path.join(models, f"{kind}_{b}.mlpackage"), None, "CPU_ONLY"); probes[f"{kind}.b{b}.CPU_ONLY.single"] = r
-            print(f"PROBE {kind} single package bucket {b} CPU_ONLY: {r}", flush=True)
-    print("merged packages usable:", merged_ok, flush=True)
-    import onnxruntime as ort, coremltools as ct
+    # Core ML must not share a process with torch / onnx2torch / onnxruntime (loading a model crashed there with a segfault):
+    # the ONNX reference runs in one child process, the Core ML benchmark in another.
+    import subprocess
+    for phase in ("refs", "bench"):
+        rc = subprocess.run([sys.executable, os.path.abspath(__file__), "--out", a.out, "--phase", phase]).returncode
+        if rc: sys.exit(f"phase {phase} failed with exit code {rc}")
+
+
+def benchmark(a):
+    import numpy as np, pickle
+    onnx_dir = os.path.join(a.out, "onnx"); models = os.path.join(a.out, "models")
+    package = {k: os.path.join(models, f"{k}.mlpackage") for k in ("encoder", "decoder", "vocos")}
+    sizes = {k: folder_mb(v) for k, v in package.items()}
+    refs_file = os.path.join(a.out, "refs.pkl")
+    if a.phase == "refs": import onnxruntime as ort
+    else: import coremltools as ct
     cfg = json.load(open(f"{onnx_dir}/config.json")); fx = json.load(open(os.path.join(HERE, "fixture-sentences.json")))
     mean = np.array(cfg["mel_mean"], np.float32)[:, None]; std = np.array(cfg["mel_std"], np.float32)[:, None]
     steps = int(cfg["recommended_steps"]); sway = float(cfg["sway_s"])
     ts = [i / steps + sway * (np.cos(.5 * np.pi * i / steps) - 1 + i / steps) for i in range(steps + 1)]; ts[0] = 0; ts[-1] = 1
-    S = lambda p: ort.InferenceSession(p, providers=["CPUExecutionProvider"])
-    ref = {"enc": S(f"{onnx_dir}/encoder.onnx"), "dec": S(f"{onnx_dir}/decoder_step.onnx"), "voc": S(f"{onnx_dir}/vocos_spec.onnx")}
+    if a.phase == "refs":
+        S = lambda p: ort.InferenceSession(p, providers=["CPUExecutionProvider"])
+        ref = {"enc": S(f"{onnx_dir}/encoder.onnx"), "dec": S(f"{onnx_dir}/decoder_step.onnx"), "voc": S(f"{onnx_dir}/vocos_spec.onnx")}
     spk_id = np.array([fx["speaker"]], np.int64)
 
     def run_pipeline(enc, dec, voc, ids, noise):
@@ -229,14 +234,31 @@ def main():
         for i in range(frame.shape[1]): out[i * 256:i * 256 + 1024] += frame[:, i]
         return out
 
-    report = {"platform": sys.platform, "machine": os.uname().machine, "coremltools": ct.__version__, "package_mb": sizes,
-              "sentences": [], "units": {}, "plan": {}, "probes": probes, "merged_ok": merged_ok}
     rng = np.random.default_rng(1)
     noises = [(rng.standard_normal((100, 2000)) * 0.667).astype(np.float32) for _ in fx["sentences"]]
-    refs = []
-    for sent, noise in zip(fx["sentences"], noises):
-        t = time.perf_counter(); r = run_pipeline(ref_enc, ref_dec, ref_voc, sent["ids"], noise); refs.append(r)
-        report["sentences"].append({"tokens": len(sent["ids"]), "frames": r[4], "seconds_of_audio": round(r[4] * 256 / 24000, 2), "onnx_int8_seconds": round(time.perf_counter() - t, 3)})
+    if a.phase == "refs":
+        refs, info = [], []
+        for sent, noise in zip(fx["sentences"], noises):
+            t = time.perf_counter(); r = run_pipeline(ref_enc, ref_dec, ref_voc, sent["ids"], noise); refs.append(r)
+            info.append({"tokens": len(sent["ids"]), "frames": r[4], "seconds_of_audio": round(r[4] * 256 / 24000, 2), "onnx_int8_seconds": round(time.perf_counter() - t, 3)})
+        pickle.dump((refs, info), open(refs_file, "wb"))
+        print("reference outputs written", flush=True)
+        return
+    refs, info = pickle.load(open(refs_file, "rb"))
+    # Which packages does Core ML on this machine actually load? (child processes, results are part of the report)
+    probes = {}; merged_ok = {}
+    for kind, buckets in (("encoder", TOKEN_BUCKETS), ("decoder", FRAME_BUCKETS), ("vocos", FRAME_BUCKETS)):
+        merged_ok[kind] = True
+        for b in buckets:
+            for unit in ("CPU_ONLY", "ALL"):
+                r = probe(package[kind], f"b{b}", unit); probes[f"{kind}.b{b}.{unit}.merged"] = r
+                print(f"PROBE {kind} merged function b{b} {unit}: {r}", flush=True)
+                if r != "ok": merged_ok[kind] = False
+            r = probe(os.path.join(models, f"{kind}_{b}.mlpackage"), None, "CPU_ONLY"); probes[f"{kind}.b{b}.CPU_ONLY.single"] = r
+            print(f"PROBE {kind} single package bucket {b} CPU_ONLY: {r}", flush=True)
+    print("merged packages usable:", merged_ok, flush=True)
+    report = {"platform": sys.platform, "machine": os.uname().machine, "coremltools": ct.__version__, "package_mb": sizes,
+              "sentences": info, "units": {}, "plan": {}, "probes": probes, "merged_ok": merged_ok}
     units = {"CPU_ONLY": ct.ComputeUnit.CPU_ONLY, "CPU_AND_GPU": ct.ComputeUnit.CPU_AND_GPU, "CPU_AND_NE": ct.ComputeUnit.CPU_AND_NE, "ALL": ct.ComputeUnit.ALL}
     for uname, unit in units.items():
         entry = {"load_seconds": {}, "per_sentence": [], "total_seconds_second_pass": None}
