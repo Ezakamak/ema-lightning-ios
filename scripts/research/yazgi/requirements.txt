@@ -1,0 +1,14 @@
+# Ana ortam (ONNX dışa aktarım, nicemleme, ölçüm) — test edilen sürümler
+torch==2.16.0        # CPU tekerleği; legacy dynamo=False dışa aktarımı kullanılır
+onnx==1.24.0
+onnxruntime==1.32.0
+onnxscript==0.7.2
+onnxconverter-common   # yalnız FP16 boyut denemesi (ORT'de yüklenmiyor, bkz. rapor)
+numpy
+soundfile
+scipy
+librosa
+jiwer
+transformers           # yalnız Whisper ile yaklaşık WER
+accelerate
+normalizer-tr==0.7.0   # Yazgı ön ucunun sabitlediği sürüm (Apache-2.0)

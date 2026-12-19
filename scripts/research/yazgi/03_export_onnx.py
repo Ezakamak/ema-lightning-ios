@@ -36,4 +36,3 @@ for v in json.load(open(HF / "config.json"))["voices"]:
         vt_all[v] = (model.voice(codes[None], torch.ones(1, codes.shape[0], dtype=torch.bool)) + model.spk(spk[None]).view(1, 4, 512))[0].numpy()
 np.savez(D / "voice_tokens.npz", **vt_all)
 print("voice_tokens.npz %.0f KB" % (sizeof_mb(D / "voice_tokens.npz") * 1000))
-json.dump({k: list(map(float, v.ravel()[:0])) for k, v in vt_all.items()}, open(D/"_voices_index.json","w"))
