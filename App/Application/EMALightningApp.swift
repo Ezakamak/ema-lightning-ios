@@ -46,8 +46,47 @@ private struct DynamicTypeAuditProbe: View {
             List { Section { IfAdaptiveRow() ; texts } footer: { Text("Alt bilgi metni") } }
         case "list-adaptive-layout":  // the same row with AnyLayout (identity kept)
             List { Section { LayoutAdaptiveRow() ; texts } footer: { Text("Alt bilgi metni") } }
+        case "list-navlink":          // chapter rows of the review screen: NavigationLink + swipe action + named action
+            NavigationStack {
+                List {
+                    Section {
+                        NavigationLink { Text("Ayrıntı") } label: {
+                            VStack(alignment: .leading, spacing: 4) { Text("Metin").font(.headline); Text("74 karakter").font(.caption).foregroundStyle(.secondary) }
+                        }
+                        .accessibilityHint("Bölüm metnini ve adını düzenler")
+                        .swipeActions { Button("Çıkar", role: .destructive) { } }
+                        .accessibilityAction(named: "Bölümü çıkar") { }
+                    }
+                }
+            }
+        case "list-dialog":           // a list button carrying a confirmation dialog, like "Bölümleri ayrı dosyalar olarak paylaş"
+            List { Section { DialogRow(); texts } }
+        case "tabbar":                // plain list above a tab bar whose labels are removed at accessibility sizes (the app's bar)
+            VStack(spacing: 0) {
+                List { Section { texts } }
+                HStack(spacing: 0) { TabLikeButton(title: "Oluştur"); TabLikeButton(title: "Geçmiş"); TabLikeButton(title: "Ayarlar") }
+            }
         default:
             List { Section { texts } footer: { Text("Alt bilgi metni") } }
+        }
+    }
+    private struct DialogRow: View {
+        @State private var open = false
+        var body: some View {
+            Button("Bölümleri ayrı dosyalar olarak paylaş", systemImage: "square.and.arrow.up.on.square") { open = true }
+                .confirmationDialog("Dosya biçimi", isPresented: $open, titleVisibility: .visible) { Button("WAV") { } }
+        }
+    }
+    private struct TabLikeButton: View {
+        @Environment(\.dynamicTypeSize) private var size
+        let title: String
+        var body: some View {
+            Button { } label: {
+                VStack(spacing: 5) {
+                    Image(systemName: "clock").font(.title3).frame(minHeight: 24)
+                    if !size.isAccessibilitySize { Text(title).font(.caption2.weight(.semibold)).lineLimit(1) }
+                }.frame(maxWidth: .infinity).frame(minHeight: 44)
+            }.buttonStyle(.plain).accessibilityLabel(title)
         }
     }
     private struct IfAdaptiveRow: View {
