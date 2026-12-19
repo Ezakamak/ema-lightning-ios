@@ -29,6 +29,8 @@ final class SpeechViewModel: ObservableObject {
     @Published private(set) var progressText: String?
     /// Set when a long text has been rendered, joined and saved; the view plays it.
     @Published private(set) var finishedRecording: SpeechRecording?
+    /// Plays long text part by part while the rest is still rendering.
+    let streaming = StreamingPlayback()
     private var longJob: AudiobookJob?
     let diagnostics: EMADiagnostics
     let ema: EMASpeechEngine
@@ -85,7 +87,8 @@ final class SpeechViewModel: ObservableObject {
             return
         }
         errorMessage = nil
-        finishedRecording = nil
+        finishedRecording = nil; savedRecordingAfterStream = nil
+        streaming.stop()
         isGenerating = true
         let selected = choice
         ema.activeVoice = currentAlternativeVoice
@@ -130,7 +133,8 @@ final class SpeechViewModel: ObservableObject {
     private func speakLong(_ fullText: String, id: UUID, selected: EngineChoice) async throws {
         let trimmed = fullText.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = String(trimmed.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(52))
-        var manifest = AudiobookManifest(title: title, chapters: [("Metin", trimmed)])
+        // The first part is short on purpose: playback starts as soon as it is rendered.
+        var manifest = AudiobookManifest(title: title, chapters: [("Metin", trimmed)], leadingSegmentLength: Self.leadingSegmentLength)
         manifest.voice = selected == .alternative ? alternativeVoiceID : nil
         let total = manifest.segments.count
         progressText = "Parça 1 / \(total)"
@@ -155,6 +159,15 @@ final class SpeechViewModel: ObservableObject {
         diagnostics.note("Uzun metin \(total) parçaya bölündü; arka planda sırayla seslendiriliyor.", id: id)
         _ = diagnostics.update(.engine, .running, id: id, detail: "\(total) parça")
         let job = AudiobookJob(manifest: manifest, engine: ema)
+        streaming.begin()
+        job.onPartReady = { [weak self, weak job] index in
+            guard let self, let job, self.requestID == id else { return }
+            let segment = job.manifest.segments[index]
+            do {
+                try self.streaming.enqueue(partAt: job.partURL(index), endsParagraph: segment.endsParagraph, isLast: index == total - 1)
+                if index == 0, let latency = self.streaming.firstAudioLatency { self.diagnostics.note(String(format: "İlk ses %.1f sn sonra çalmaya başladı.", latency), id: id) }
+            } catch { self.streaming.stop(); self.diagnostics.note("Anlık oynatma kapatıldı: \(self.diagnostics.clean(error.localizedDescription))", id: id) }
+        }
         longJob = job
         defer { if longJob === job { longJob = nil }; job.discard() }
         let watcher = Task { @MainActor [weak self, weak job] in
@@ -179,11 +192,18 @@ final class SpeechViewModel: ObservableObject {
         progressText = "Parçalar birleştiriliyor…"
         let recording = try await job.addToLibrary(library)
         guard requestID == id else { return }
+        let streamed = streaming.firstAudioLatency != nil
+        streaming.finishQueueing()
         _ = diagnostics.update(.engine, .success, id: id)
         _ = diagnostics.update(.completed, .running, id: id)
         _ = diagnostics.update(.completed, .success, id: id, detail: "\(total) parça tek kayıtta birleştirildi")
-        finishedRecording = recording
+        // When the parts were already played while rendering, the finished file is only saved (History), not played a second time.
+        if !streamed { finishedRecording = recording }
+        else { savedRecordingAfterStream = recording }
     }
+    /// Latest long text that was heard while rendering and then saved to History.
+    @Published private(set) var savedRecordingAfterStream: SpeechRecording?
+    private static let leadingSegmentLength = 160
 
     func reportPlaybackFailure(_ error: Error) { errorMessage = "Kayıt hazır ama oynatılamadı: \(error.localizedDescription)" }
 
@@ -200,6 +220,7 @@ final class SpeechViewModel: ObservableObject {
             diagnostics.cancel(id: id)
         }
         task?.cancel(); task = nil
+        streaming.stop()
         ema.stop(); system?.stop()
         isGenerating = false
         requestID = nil

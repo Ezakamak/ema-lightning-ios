@@ -548,7 +548,18 @@ final class LongTextQuickModeTests: XCTestCase {
         XCTAssertNil(model.errorMessage, model.errorMessage ?? "")
         XCTAssertEqual(library.recordings.count, 1, "one joined recording, not one per part")
         let recording = try XCTUnwrap(library.recordings.first)
-        XCTAssertEqual(model.finishedRecording?.id, recording.id)
+        // Either the finished file is played (no streaming possible) or the parts were already heard while rendering
+        // and the finished file was only saved. Exactly one of the two, never both and never neither.
+        let streamed = model.streaming.firstAudioLatency != nil
+        print("STREAM-LONGTEXT streamed=\(streamed) parts=\(model.streaming.scheduledParts) firstAudio=\(model.streaming.firstAudioLatency ?? -1)")
+        if streamed {
+            XCTAssertNil(model.finishedRecording, "the finished file must not be played again after streaming")
+            XCTAssertEqual(model.savedRecordingAfterStream?.id, recording.id)
+            XCTAssertGreaterThanOrEqual(model.streaming.scheduledParts, 2)
+            XCTAssertEqual(model.streaming.scheduledSeconds, recording.duration, accuracy: 6, "streamed audio (plus pauses) covers the saved recording")
+        } else {
+            XCTAssertEqual(model.finishedRecording?.id, recording.id)
+        }
         let player = try AVAudioPlayer(contentsOf: library.url(for: recording))
         XCTAssertEqual(player.duration, recording.duration, accuracy: 0.2)
         // 1,300 characters of Turkish are far longer than what one request could contain in 10 seconds.
