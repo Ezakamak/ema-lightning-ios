@@ -11,13 +11,48 @@ enum EngineChoice: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// How the optional Enpe voices are computed. Only offered when the converted Core ML packages are present.
+enum Acceleration: String, CaseIterable, Identifiable {
+    case automatic, cpu, gpu, neuralEngine, onnx
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .automatic: return "Otomatik (önerilen)"
+        case .cpu: return "Yalnız CPU"
+        case .gpu: return "CPU + GPU"
+        case .neuralEngine: return "CPU + Neural Engine"
+        case .onnx: return "ONNX / WebKit (eski yol, yavaş)"
+        }
+    }
+    var compute: EnpeCoreMLEngine.ComputeChoice {
+        switch self {
+        case .automatic, .onnx: return .all
+        case .cpu: return .cpuOnly
+        case .gpu: return .cpuAndGPU
+        case .neuralEngine: return .cpuAndNeuralEngine
+        }
+    }
+}
+
 @MainActor
 final class SpeechViewModel: ObservableObject {
     static let exampleText = "Merhaba! Bugün güzel bir fikri sese dönüştürmek için harika bir gün."
     @Published var text = ""
     @Published var choice: EngineChoice = .ema { didSet { stop(); defaults.set(choice == .alternative ? "alternative" : "ema", forKey: Self.choiceKey) } }
     @Published var alternativeVoiceID: String { didSet { defaults.set(alternativeVoiceID, forKey: Self.voiceKey) } }
-    private static let choiceKey = "speech.engineChoice.v1", voiceKey = "speech.alternativeVoice.v1"
+    private static let choiceKey = "speech.engineChoice.v1", voiceKey = "speech.alternativeVoice.v1", accelerationKey = "speech.acceleration.v1"
+    @Published var acceleration: Acceleration = .automatic {
+        didSet { applyAcceleration(); defaults.set(acceleration.rawValue, forKey: Self.accelerationKey) }
+    }
+    /// True when the converted Core ML packages are on the device (preview builds) and the system can use them.
+    var accelerationAvailable: Bool { EMASpeechEngine.nativeAccelerationAvailable }
+    @Published private(set) var benchmarkLines: [String] = []
+    @Published private(set) var benchmarking = false
+    private var benchmarkTask: Task<Void, Never>?
+    private func applyAcceleration() {
+        ema.nativeEnabled = acceleration != .onnx
+        ema.nativeChoice = acceleration.compute
+    }
     private let defaults: UserDefaults
     let voicePacks: VoicePackStore
     private var packObservation: AnyCancellable?
@@ -56,6 +91,8 @@ final class SpeechViewModel: ObservableObject {
         self.voicePacks = packs
         alternativeVoiceID = defaults.string(forKey: Self.voiceKey).flatMap { id in packs.pack.voices.contains { $0.id == id } ? id : nil } ?? packs.pack.voices[0].id
         ema.voiceDirectory = { [weak packs] _ in packs?.installedDirectory }
+        acceleration = defaults.string(forKey: Self.accelerationKey).flatMap(Acceleration.init(rawValue:)) ?? .automatic
+        applyAcceleration()
         if defaults.string(forKey: Self.choiceKey) == "alternative", packs.isInstalled { choice = .alternative }
         // Deleting the pack (or a failed refresh) must never leave the app pointing at a voice that is gone.
         packObservation = packs.$state.sink { [weak self] state in
@@ -205,6 +242,51 @@ final class SpeechViewModel: ObservableObject {
     @Published private(set) var savedRecordingAfterStream: SpeechRecording?
     private static let leadingSegmentLength = 160
 
+        // MARK: Speed comparison (Core ML compute units)
+
+    private static let benchmarkText = "Sabah erkenden kalkıp pencereyi açtığımda şehrin üzerinde ince bir sis vardı. Denizden gelen soğuk rüzgâr perdeleri hafifçe kıpırdatıyordu. Kahvemi alıp balkona çıktım ve sokakta yürüyen insanları izledim. Bir süre sonra komşumuz Ayşe Hanım elinde dolu poşetlerle göründü; bana el sallayıp gülümsedi. Pazar yerinde 25 farklı tezgâh vardı ve her birinin önünde küçük bir kalabalık toplanmıştı."
+
+    /// Renders the same ≈400-character Turkish text with every Core ML compute choice, twice each (the first run includes loading and
+    /// on-device compilation), and reports wall time, audio length and the stage breakdown. Nothing is played or saved.
+    func runAccelerationBenchmark() {
+        guard !isGenerating, !benchmarking, accelerationAvailable, voicePacks.isInstalled else { return }
+        benchmarking = true; isGenerating = true; benchmarkLines = ["Ölçüm başladı. Uygulamayı açık tut; birkaç dakika sürebilir."]
+        let previousChoice = acceleration
+        let voice = alternativeVoiceID
+        benchmarkTask = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.acceleration = previousChoice
+                self.ema.activeVoice = nil
+                self.benchmarking = false; self.isGenerating = false; self.benchmarkTask = nil
+            }
+            self.ema.activeVoice = voice
+            guard let request = try? SpeechRequest(text: Self.benchmarkText) else { return }
+            self.benchmarkLines = ["Cihaz ölçümü · ses \(voice) · \(Self.benchmarkText.count) karakter"]
+            for option in [Acceleration.automatic, .cpu, .gpu, .neuralEngine] {
+                if Task.isCancelled { self.benchmarkLines.append("Durduruldu."); return }
+                self.acceleration = option
+                var walls: [Double] = [], audioSeconds = 0.0
+                var breakdown = ""
+                for run in 1...2 {
+                    let started = Date()
+                    do {
+                        let speech = try await self.ema.render(request)
+                        walls.append(Date().timeIntervalSince(started))
+                        audioSeconds = Double(speech.sampleCount) / Double(speech.sampleRate)
+                        if run == 2 { breakdown = self.ema.lastNativeTiming?.summary ?? "" }
+                    } catch is CancellationError { self.benchmarkLines.append("Durduruldu."); return }
+                    catch { self.benchmarkLines.append("\(option.title): HATA \(self.diagnostics.clean(error.localizedDescription))"); break }
+                }
+                if walls.count == 2 {
+                    self.benchmarkLines.append(String(format: "%@: 1. çalışma %.1f sn (yükleme dahil), 2. çalışma %.1f sn · %.1f sn ses · %.1f× gerçek zamanlı", option.title, walls[0], walls[1], audioSeconds, audioSeconds / max(0.001, walls[1])))
+                    self.benchmarkLines.append("   " + breakdown)
+                }
+            }
+            self.benchmarkLines.append("Bitti. Bu satırları kopyalayıp gönderebilirsin; metin içeriği yer almıyor.")
+        }
+    }
+
     func reportPlaybackFailure(_ error: Error) { errorMessage = "Kayıt hazır ama oynatılamadı: \(error.localizedDescription)" }
 
     private struct LongTextFailure: LocalizedError {
@@ -213,6 +295,7 @@ final class SpeechViewModel: ObservableObject {
     }
 
     func stop() {
+        if benchmarking { benchmarkTask?.cancel() }
         longJob?.pause()
         progressText = nil
         if let id = requestID, isGenerating {

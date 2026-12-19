@@ -128,6 +128,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         let library = RecordingStore(directory: libraryDirectory)
         let engine = EMASpeechEngine()
         engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
+        engine.nativeEnabled = false // this test covers the WebKit/ONNX path; EnpeCoreMLTests covers Core ML
         let window = mount(engine)
         defer { engine.stop(); window.isHidden = true; try? FileManager.default.removeItem(at: base) }
 

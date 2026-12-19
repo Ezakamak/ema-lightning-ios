@@ -22,6 +22,7 @@ struct AlternativeVoicesView: View {
             }
             stateSection
             if store.isInstalled { voiceSection }
+            if store.isInstalled && model.accelerationAvailable { accelerationSection }
             Section("Lisans ve bildirimler") {
                 NavigationLink("Bildirim ve yapay zekâ açıklaması") {
                     LicenseTextView(title: "Bildirim", name: "enpe-ai-tts-NOTICE", ext: "md", directory: "EMA/licenses")
@@ -43,6 +44,23 @@ struct AlternativeVoicesView: View {
         .confirmationDialog("İndirilen sesler silinsin mi?", isPresented: $askDelete, titleVisibility: .visible) {
             Button("Sesleri sil", role: .destructive) { store.delete() }
         } message: { Text("\(size) yer açılır. Daha sonra yeniden indirebilirsin. Kayıtların etkilenmez.") }
+    }
+
+        @ViewBuilder private var accelerationSection: some View {
+        Section {
+            Picker("Hızlandırma", selection: $model.acceleration) {
+                ForEach(Acceleration.allCases) { Text($0.title).tag($0) }
+            }.disabled(model.isGenerating).accessibilityIdentifier("accelerationPicker")
+            Button { model.runAccelerationBenchmark() } label: {
+                Label(model.benchmarking ? "Ölçülüyor…" : "Hız ölçümü yap", systemImage: "speedometer")
+            }.disabled(model.isGenerating || model.benchmarking).accessibilityIdentifier("accelerationBenchmark")
+            if !model.benchmarkLines.isEmpty {
+                Text(model.benchmarkLines.joined(separator: "\n")).font(.footnote.monospaced()).textSelection(.enabled)
+                    .accessibilityIdentifier("accelerationResults")
+            }
+        } header: { Text("Hızlandırma (Core ML)") } footer: {
+            Text("Enpe sesleri Apple’ın Core ML altyapısıyla CPU, GPU ve Neural Engine üzerinde çalışabilir. Otomatik seçenek Apple’ın en uygun birimi seçmesine izin verir. Ölçüm aynı kısa metni her seçenekle iki kez üretir.")
+        }
     }
 
     @ViewBuilder private var stateSection: some View {

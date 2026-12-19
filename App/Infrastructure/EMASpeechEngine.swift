@@ -71,6 +71,9 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         var javascript: CheckedContinuation<Any, Error>?
         var playback: CheckedContinuation<Void, Error>?
         var overallTimer: Task<Void, Never>?
+        /// Set for the native Core ML path: no server, page or Worker exist for this operation.
+        var native: EnpeCoreMLEngine?
+        var cancelNative: (() -> Void)?
         var timers: [EMAStage: Task<Void, Never>] = [:]
         init(diagnosticID: UUID, voice: String? = nil, voiceDirectory: URL? = nil) {
             self.diagnosticID = diagnosticID; self.voice = voice; self.voiceDirectory = voiceDirectory
@@ -83,6 +86,19 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
     var activeVoice: String?
     /// Maps an optional voice id to its installed, complete model folder (nil when it is not installed).
     var voiceDirectory: (@MainActor (String) -> URL?)?
+    /// Core ML acceleration of the optional Enpe voices. Used only when the converted packages are present (preview builds bundle them),
+    /// the system is iOS 18 or later and `nativeEnabled` is on; every other case keeps the WebKit/ONNX path.
+    var nativeEnabled = true
+    var nativeChoice: EnpeCoreMLEngine.ComputeChoice = .all
+    private var nativeEngine: EnpeCoreMLEngine?
+    static var nativeAccelerationAvailable: Bool { EnpeCoreMLEngine.isSupportedSystem && EnpeCoreMLEngine.installedModelsDirectory() != nil }
+    private func nativeRenderer(pack: URL) -> EnpeCoreMLEngine? {
+        guard nativeEnabled, EnpeCoreMLEngine.isSupportedSystem, let models = EnpeCoreMLEngine.installedModelsDirectory() else { return nil }
+        if let engine = nativeEngine, engine.modelsDirectory == models, engine.packDirectory == pack { return engine }
+        let engine = EnpeCoreMLEngine(modelsDirectory: models, packDirectory: pack, choice: nativeChoice)
+        nativeEngine = engine
+        return engine
+    }
     /// Human label of the voice a new operation would use (library entries, diagnostics).
     var engineLabel: String { activeVoice == nil ? "EMA Lightning (ONNX)" : "Enpe AI (ONNX) · \(activeVoice ?? "")" }
     /// Replaced (never mutated) after an aborted operation: see `recycleWebView()`. Hosts read it through the engine.
@@ -178,6 +194,9 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         for value in pronunciations.privateValues { diagnostics.protect(value) }
         let speechLexicon = pronunciations.rulesForSpeech(request.text).map { ["word": $0.word, "pronunciation": $0.pronunciation] }
         let selection = try resolveVoice()
+        if let selection, let native = nativeRenderer(pack: selection.directory) {
+            return try await performNative(native, request: request, traceID: traceID, selection: selection, lexicon: speechLexicon, shouldPlay: shouldPlay, onRendered: onRendered)
+        }
         let op = Operation(diagnosticID: traceID, voice: selection?.voice, voiceDirectory: selection?.directory)
         active = op
         let operationID = op.id
@@ -227,6 +246,59 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
             Task { @MainActor [weak self] in self?.abort(operationID, error: CancellationError()) }
         }
     }
+
+        // MARK: Native Core ML path (optional Enpe voices)
+
+    private func performNative(_ native: EnpeCoreMLEngine, request: SpeechRequest, traceID: UUID, selection: (voice: String, directory: URL),
+                               lexicon: [[String: String]], shouldPlay: Bool, onRendered: ((RenderedSpeech) async throws -> Void)?) async throws -> RenderedSpeech {
+        let op = Operation(diagnosticID: traceID, voice: selection.voice, voiceDirectory: selection.directory)
+        op.native = native
+        active = op
+        let operationID = op.id
+        return try await withTaskCancellationHandler {
+            defer { teardown(op) }
+            op.overallTimer = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(self?.timing.overall ?? 180)) } catch { return }
+                self?.abort(operationID, error: Failure(message: "180 saniyelik genel işlem süresi aşıldı (Core ML)."))
+            }
+            do {
+                let speech = try await renderNative(native, text: request.text, voice: selection.voice, lexicon: lexicon, op: op)
+                try ensureActive(op)
+                try await onRendered?(speech)
+                try ensureActive(op)
+                if shouldPlay { try await play(speech, op: op) }
+                return speech
+            } catch {
+                if active?.id == operationID { abort(operationID, error: error) }
+                throw error
+            }
+        } onCancel: { [weak self] in
+            Task { @MainActor [weak self] in self?.abort(operationID, error: CancellationError()) }
+        }
+    }
+
+    /// Runs one Core ML render for `op` and validates the result exactly as the WebKit path does (48 kHz mono PCM16).
+    private func renderNative(_ native: EnpeCoreMLEngine, text: String, voice: String, lexicon: [[String: String]], op: Operation) async throws -> RenderedSpeech {
+        _ = diagnostics.update(.engine, .running, id: op.diagnosticID, detail: "Core ML (\(nativeChoice.title))")
+        _ = diagnostics.update(.synthesis, .running, id: op.diagnosticID, detail: "Core ML")
+        let choice = nativeChoice
+        let task = Task { try await native.render(text: text, voice: voice, pronunciations: lexicon, choice: choice) }
+        op.cancelNative = { task.cancel() }
+        let output = try await task.value
+        try ensureActive(op)
+        guard output.sampleCount > 4800, output.sampleCount <= 48000 * 180, output.wav.count == 44 + output.sampleCount * 2,
+              String(data: output.wav.prefix(4), encoding: .ascii) == "RIFF", output.sampleRate == 48000, output.rms.isFinite, output.rms > 1e-5 else {
+            throw Failure(message: "Swift aktarım doğrulaması başarısız: geçerli, 48 kHz mono PCM16 WAV alınamadı.")
+        }
+        diagnostics.protect(output.normalizedText)
+        diagnostics.note("Core ML: \(output.timing.summary)", id: op.diagnosticID)
+        _ = diagnostics.update(.synthesis, .success, id: op.diagnosticID, detail: "\(output.sampleCount) sonlu ses örneği doğrulandı (Core ML)")
+        _ = diagnostics.update(.engine, .success, id: op.diagnosticID)
+        lastNativeTiming = output.timing
+        return RenderedSpeech(wav: output.wav, sampleCount: output.sampleCount, sampleRate: output.sampleRate, rms: output.rms, normalizedText: output.normalizedText)
+    }
+    /// Stage timings of the most recent Core ML render (shown in Settings for the speed comparison; contains no text).
+    private(set) var lastNativeTiming: EnpeCoreMLEngine.Timing?
 
     /// Loopback server → attached WebKit host → engine page with a ready bridge. Shared by single requests and render sessions.
     private func bootServerAndPage(_ op: Operation) async throws {
@@ -291,6 +363,12 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         let selection = try resolveVoice()
         let traceID = diagnostics.begin(engine: displayName, input: "")
         let op = Operation(diagnosticID: traceID, voice: selection?.voice, voiceDirectory: selection?.directory)
+        if let selection, let native = nativeRenderer(pack: selection.directory) {
+            op.native = native   // no server, page or Worker: the session is just the exclusive claim on the engine
+            active = op
+            _ = diagnostics.update(.engine, .running, id: traceID, detail: "Core ML oturumu")
+            return RenderSession(engine: self, op: op)
+        }
         active = op
         let operationID = op.id
         return try await withTaskCancellationHandler {
@@ -329,6 +407,10 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         diagnostics.protect(request.text)
         for value in pronunciations.privateValues { diagnostics.protect(value) }
         let speechLexicon = pronunciations.rulesForSpeech(request.text).map { ["word": $0.word, "pronunciation": $0.pronunciation] }
+        if let native = op.native, let voice = op.voice {
+            do { return try await renderNative(native, text: request.text, voice: voice, lexicon: speechLexicon, op: op) }
+            catch { if active?.id == operationID { abort(operationID, error: error) }; throw error }
+        }
         // The per-request watchdog restarts for every part: a long book must not trip the single-request time limit.
         op.overallTimer?.cancel()
         op.overallTimer = Task { [weak self] in
@@ -463,6 +545,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         teardown(op, recycle: true)
     }
     fileprivate func teardown(_ op: Operation, recycle: Bool = false) {
+        op.cancelNative?(); op.cancelNative = nil
         op.overallTimer?.cancel()
         for timer in op.timers.values { timer.cancel() }
         op.timers.removeAll()
@@ -470,6 +553,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         guard active?.id == op.id else { return }
         active = nil
         player?.delegate = nil; player?.stop(); player = nil
+        if op.native != nil { return }   // nothing was started in the web view
         if recycle { recycleWebView(); return }
         webView.stopLoading()
         webView.evaluateJavaScript("window.cancelSynthesis?.('\(op.id.uuidString)')")
