@@ -29,6 +29,14 @@ struct AudiobookView: View {
     @AccessibilityFocusState private var reviewFocused: Bool
     @AccessibilityFocusState private var startFocused: Bool
 
+    /// DEBUG audit probe only ("--probe-no-review-bar"): the review screen without its bottom bar. Always false in release builds.
+    private static var probeWithoutReviewBar: Bool {
+        #if DEBUG
+        ProcessInfo.processInfo.arguments.contains("--probe-no-review-bar")
+        #else
+        false
+        #endif
+    }
     private static let types: [UTType] = [.plainText, .pdf, UTType(filenameExtension: "epub")].compactMap { $0 }
 
     init(model: SpeechViewModel, playback: RecordingPlayback, initialDocument: ImportedDocument? = nil) {
@@ -50,7 +58,7 @@ struct AudiobookView: View {
                     }
                     .listStyle(.insetGrouped).scrollContentBackground(.hidden).background(StudioStyle.background)
                     .scrollDismissesKeyboard(.interactively)
-                    .safeAreaInset(edge: .bottom, spacing: 0) { reviewBar(document) }
+                    .safeAreaInset(edge: .bottom, spacing: 0) { if !Self.probeWithoutReviewBar { reviewBar(document) } }
                 } else {
                     List {
                         startSection
