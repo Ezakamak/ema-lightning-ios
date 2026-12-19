@@ -169,7 +169,9 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Sesli kitap"].waitForExistence(timeout: 5))
         // The list renders lazily and CI runners are slow: wait for the controls instead of sampling once (same assertions).
         XCTAssertTrue(app.buttons["TXT, EPUB veya PDF seç"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["Metni içe aktar"].waitForExistence(timeout: 10))
+        var scrolls = 0
+        while !app.buttons["Metni içe aktar"].waitForExistence(timeout: 3) && scrolls < 6 { scrollList(app); scrolls += 1 }   // lazy list, large iPad sheet
+        XCTAssertTrue(app.buttons["Metni içe aktar"].exists, "paste button not reachable by scrolling\n\(app.debugDescription.prefix(4000))")
         try app.performAccessibilityAudit(for: .sufficientElementDescription)
         let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "Audiobook"; attachment.lifetime = .keepAlways; add(attachment)
     }
@@ -229,6 +231,12 @@ final class AccessibilityUITests: XCTestCase {
 
     /// A short, slow drag (about a quarter of the window) instead of `swipeUp()`: at AccessibilityXXXL a swipe scrolls past whole rows,
     /// and a lazily laid out row that is scrolled out of the window leaves the accessibility tree (CI: probes and the dictionary row vanished).
+    /// Scrolls the frontmost list (not the window: on an iPad form sheet a window-level drag can start outside the sheet).
+    private func scrollList(_ app: XCUIApplication, up: Bool = true) {
+        let sheetList = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.tables.firstMatch
+        if sheetList.exists { if up { sheetList.swipeUp() } else { sheetList.swipeDown() } } else { nudge(app, up: up) }
+    }
+
     private func nudge(_ app: XCUIApplication, up: Bool = true) {
         let window = app.windows.firstMatch
         let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.66 : 0.38))
@@ -341,10 +349,10 @@ final class AccessibilityUITests: XCTestCase {
                     element = app.descendants(matching: .any).matching(predicate).firstMatch
                     _ = element.waitForExistence(timeout: 3)
                 }   // CI (iPad, first launch): the sheet's texts appeared late once
-                while !element.exists && attempts < 30 { nudge(app); attempts += 1 }   // the review list has more rows at AccessibilityXXXL
+                while !element.exists && attempts < 8 { scrollList(app); attempts += 1 }   // the review list has more rows at AccessibilityXXXL
                 if element.exists { heights[name] = element.frame.height }
                 else if heights.isEmpty && name == "chapterTitle" { print("DYNTYPE-HIERARCHY \(String(app.debugDescription.prefix(7000)))") }
-                else { print("DYNTYPE-MISSING \(name) texts=\(app.staticTexts.allElementsBoundByIndex.suffix(40).map { String($0.label.prefix(50)) })") }
+                else { print("DYNTYPE-HIERARCHY-\(name) \(String(app.debugDescription.suffix(6000)))"); print("DYNTYPE-MISSING \(name) texts=\(app.staticTexts.allElementsBoundByIndex.suffix(40).map { String($0.label.prefix(50)) })") }
             }
             let close = app.buttons["Kapat"].firstMatch
             if close.exists { heights["Kapat(button)"] = close.frame.height }
