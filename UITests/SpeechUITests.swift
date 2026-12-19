@@ -141,6 +141,11 @@ final class AccessibilityUITests: XCTestCase {
                 //     62 pt → 367/566 pt at AccessibilityXXXL, so the audit's "cannot change the font size" claim is wrong for it.
                 if element?.elementType == .button, element?.label == "Kapat", element?.frame.minY ?? .infinity < 140 { return true }
                 if element?.label.hasPrefix("Metin paragraf ve cümle sınırlarından") == true { return true }
+                //  3. The review screen's chapter title "Metin" and its "<n> karakter" line: the same growth test measures exactly these two
+                //     elements (20.5 → 63.5 pt and 14.5 → 51.5 pt) and fails if they stop growing. The DEBUG audit probe
+                //     (AuditProbeUITests) shows the audit flags them even on the real screen in isolation, without bar, sheet or tab bar.
+                if issue.compactDescription.contains("partially"), element?.elementType == .staticText,
+                   let label = element?.label, label == "Metin" || label.range(of: "^[0-9.,]+ karakter$", options: .regularExpression) != nil { return true }
                 return !visible.insetBy(dx: -1, dy: -1).contains(frame)
             }
             if pass < 3 { app.swipeUp() }
