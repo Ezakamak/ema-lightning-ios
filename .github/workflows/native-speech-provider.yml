@@ -407,6 +407,8 @@ jobs:
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 300 -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO -resultBundlePath build/AuditProbe.xcresult 2>&1 | tee build/probe-tests.log || true
           grep -E "PROBE-|AUDIT-ISSUE|Test Case .*(passed|failed)" build/probe-tests.log || true
+          # A diagnostic, but never a silent green: no test ran (build failure) = red.
+          grep -qE "Test Case .*(passed|failed)" build/probe-tests.log || { echo "::error::the probe tests did not run"; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
