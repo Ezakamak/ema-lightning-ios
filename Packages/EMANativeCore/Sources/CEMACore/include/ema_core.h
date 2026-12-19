@@ -49,6 +49,35 @@ int32_t ema_ort_decode(ema_ort_runtime *runtime, ema_ort_run *run, const float *
                        char *error, size_t error_len);
 void ema_ort_tensor_release(ema_ort_tensor *tensor);
 
+// ---------------- Yazgı-TTS-1 (optional downloaded voice) ----------------
+/// Four graphs of the "yazgi-tts-1-onnx-split-v1" package: prefix_embed, talker (key/value cache), tail (code
+/// predictor with external Gumbel noise) and codec_decoder. Same config rules as ema_ort_create (CPU only).
+typedef struct ema_yazgi_runtime ema_yazgi_runtime;
+/// The talker's key/value cache for one chunk of text. Not thread-safe; one per generation.
+typedef struct ema_yazgi_cache ema_yazgi_cache;
+
+int32_t ema_yazgi_create(const char *prefix_model, const char *talker_model, const char *tail_model, const char *codec_model,
+                         const ema_ort_config *config, ema_yazgi_runtime **out, char *error, size_t error_len);
+void ema_yazgi_destroy(ema_yazgi_runtime *runtime);
+/// Works with runs from ema_ort_run_create of any runtime (only the run options are used).
+ema_ort_run *ema_yazgi_run_create(ema_yazgi_runtime *runtime);
+/// voice_tokens[4*512], text_ids[length] -> x_out[(length+6)*512] (voice, text, separator, start token).
+int32_t ema_yazgi_prefix(ema_yazgi_runtime *runtime, ema_ort_run *run, const float *voice_tokens, const int64_t *text_ids,
+                         int64_t length, float *x_out, char *error, size_t error_len);
+ema_yazgi_cache *ema_yazgi_cache_create(ema_yazgi_runtime *runtime);
+int64_t ema_yazgi_cache_length(const ema_yazgi_cache *cache);
+void ema_yazgi_cache_release(ema_yazgi_cache *cache);
+/// x[steps*512] appended after the cache -> h_out[512] (last position); the cache grows by `steps`.
+int32_t ema_yazgi_talker(ema_yazgi_runtime *runtime, ema_ort_run *run, ema_yazgi_cache *cache, const float *x, int64_t steps,
+                         float *h_out, char *error, size_t error_len);
+/// h[512], Gumbel noise [2049] and [15*2048] (zeros + inverse temperatures 1 = greedy) -> frame_out[16], eos, next_x_out[512].
+int32_t ema_yazgi_tail(ema_yazgi_runtime *runtime, ema_ort_run *run, const float *h, const float *noise_first, const float *noise_rest,
+                       float inv_temperature, float inv_pred_temperature, int64_t *frame_out, int32_t *eos_out, float *next_x_out,
+                       char *error, size_t error_len);
+/// codes laid out [16][frames] (code level major) -> 24 kHz audio, frames*1920 samples; copies min(S, capacity), reports S.
+int32_t ema_yazgi_decode(ema_yazgi_runtime *runtime, ema_ort_run *run, const int64_t *codes, int64_t frames,
+                         float *audio_out, int64_t capacity, int64_t *samples, char *error, size_t error_len);
+
 // ---------------- Render-safe PCM stream ----------------
 /// A small pool of per-request single-producer/single-consumer float rings. Each request owns a
 /// slot, so late output of a cancelled request can only ever land in a slot the renderer no

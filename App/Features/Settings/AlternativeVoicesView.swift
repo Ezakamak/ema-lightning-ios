@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import SwiftUI
 
-/// Optional alternative voices: consent, download, choose and delete, one group per voice pack (Enpe AI, Antalia-2 Mini).
+/// Optional alternative voices: consent, download, choose and delete, one group per voice pack (Enpe AI, Antalia-2 Mini, Yazgı-TTS-1).
 /// EMA Lightning stays the default, bundled engine.
 ///
 /// Layout rule for this screen: nothing is truncated, scaled down or capped. Text wraps at word boundaries, a label and its
@@ -70,7 +70,7 @@ struct AlternativeVoicesView: View {
             }.disabled(model.isGenerating || model.benchmarking).accessibilityIdentifier("clearCompiledCache")
             Button("Ölçümü sıfırla") { model.resetEnpeMeasurements() }.accessibilityIdentifier("resetEnpeMeasurements")
         } header: { Text("Hızlandırma (Core ML) · Enpe AI") } footer: {
-            Text("Enpe sesleri Apple’ın Core ML altyapısıyla CPU, GPU ve Neural Engine üzerinde çalışabilir. Otomatik seçenek Apple’ın en uygun birimi seçmesine izin verir. Ölçüm aynı kısa metni her seçenekle iki kez üretir. Antalia-2 Mini için Core ML yolu yoktur.")
+            Text("Enpe sesleri Apple’ın Core ML altyapısıyla CPU, GPU ve Neural Engine üzerinde çalışabilir. Otomatik seçenek Apple’ın en uygun birimi seçmesine izin verir. Ölçüm aynı kısa metni her seçenekle iki kez üretir. Antalia-2 Mini ve Yazgı için Core ML yolu yoktur; Yazgı her zaman yerel ONNX Runtime ile CPU’da çalışır.")
         }
     }
 }

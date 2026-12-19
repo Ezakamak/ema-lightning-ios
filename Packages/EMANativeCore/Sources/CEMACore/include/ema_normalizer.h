@@ -32,7 +32,10 @@ int32_t ema_normalizer_prepare(void);
 /// An empty result yields a NULL pointer and length 0 (nothing to free).
 /// Thread-safe. Never unwinds across the ABI boundary.
 int32_t ema_normalize(const uint8_t *input, size_t input_len, uint8_t **output, size_t *output_len);
-/// Releases a buffer returned by ema_normalize. NULL is ignored.
+/// Same contract as ema_normalize, for the optional Yazgı-TTS-1 voice: normalizer-tr 0.7.0 with the
+/// "preserve" policy (symbols are never read aloud), exactly as the model's own text front end.
+int32_t ema_normalize_yazgi(const uint8_t *input, size_t input_len, uint8_t **output, size_t *output_len);
+/// Releases a buffer returned by ema_normalize or ema_normalize_yazgi. NULL is ignored.
 void ema_normalizer_free(uint8_t *output, size_t output_len);
 
 #ifdef __cplusplus

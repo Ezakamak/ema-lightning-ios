@@ -129,7 +129,7 @@ private struct LicensesView: View {
                 Link("LAME projesi", destination: URL(string: "https://lame.sourceforge.io")!)
             }
             Section("İsteğe bağlı sesler (indirilirse)") {
-                Text("Enpe AI TTS (Turbo6): Apache-2.0; Vocos vokoderi: MIT; Türkçe normalleştirme listeleri: Apache-2.0. Eğitim verisi atıfları (CC BY 4.0) model kartındadır. Antalia-2 Mini (PatientDesk AI): Apache-2.0; metin ön yüzü verisi kısmen CMU Telaffuz Sözlüğü’nden türetilmiştir. Lisans metinleri Alternatif sesler ekranında.").font(.footnote)
+                Text("Enpe AI TTS (Turbo6): Apache-2.0; Vocos vokoderi: MIT; Türkçe normalleştirme listeleri: Apache-2.0. Eğitim verisi atıfları (CC BY 4.0) model kartındadır. Antalia-2 Mini (PatientDesk AI): Apache-2.0; metin ön yüzü verisi kısmen CMU Telaffuz Sözlüğü’nden türetilmiştir. Yazgı-TTS-1 (Erkam Kavak): Apache-2.0, ONNX/INT8 biçimine dönüştürülmüş; eğitim verisi atıfları (CC BY 4.0, CC BY 3.0) model kartındadır. Lisans metinleri Alternatif sesler ekranında.").font(.footnote)
             }
             Section("Diğer bileşenler") {
                 Text("EMA modeli ve Türkçe normalizer: Apache-2.0. ONNX Runtime: MIT. Tam lisanslar, bildirimler ve kaynak sürümleri uygulama paketinde ve GitHub’daki bağımlılık dökümünde korunur.").font(.footnote)

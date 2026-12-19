@@ -38,7 +38,7 @@ struct VoicePack: Sendable, Identifiable, Equatable {
     let consentLines: [String]
     /// Which inference pipeline reads the files. Decides the loopback directory, the Worker and whether Core ML applies.
     var kind: Kind = .enpe
-    enum Kind: String, Sendable { case enpe, antalia }
+    enum Kind: String, Sendable { case enpe, antalia, yazgi }
     /// Name used in front of a voice title ("Enpe AI · Erkek 3"); also the label of the engine in recordings.
     var engineName: String = "Enpe AI"
     /// One-line licence summary shown in Settings and in the consent screen.
@@ -48,11 +48,16 @@ struct VoicePack: Sendable, Identifiable, Equatable {
     var totalBytes: Int64 { files.reduce(0) { $0 + $1.bytes } }
     var allowedFileNames: Set<String> { Set(files.map(\.name)) }
     /// Directory name served by the loopback server for this pack's model files.
-    var serverDirectory: String { kind == .antalia ? "models-antalia" : "models-enpe" }
+    var serverDirectory: String {
+        switch kind { case .enpe: "models-enpe"; case .antalia: "models-antalia"; case .yazgi: "models-yazgi" }
+    }
     /// The bundled Worker (below the EMA folder) that renders `voice` from this pack.
     func workerFile(voice: String) -> String { "alt/\(kind == .antalia ? "antalia" : "enpe")-worker.js?voice=\(voice)" }
     /// The optional native Core ML path exists only for the Enpe models.
     var supportsCoreML: Bool { kind == .enpe }
+    /// Yazgı runs only on the native ONNX Runtime engine (EMANativeCore): its four graphs need ≈600 MB in WebAssembly,
+    /// too much for the WebKit content process (docs/research/yazgi-report.md), so it has no Worker and no WebKit fallback.
+    var isNativeOnly: Bool { kind == .yazgi }
     func displayName(of voice: AlternativeVoice) -> String { "\(engineName) · \(voice.title)" }
 
     /// Enpeai/enpe-ai-tts, INT8 6-step "Turbo6" (Apache-2.0; Vocos vocoder MIT). Hashes: HF LFS metadata, re-checked by download.
@@ -107,8 +112,39 @@ extension VoicePack {
         ],
         kind: .antalia, engineName: "Antalia-2 Mini", licenseSummary: "Apache-2.0 · CMU sözlük bildirimi", licenseFilePrefix: "antalia-mini")
 
+    /// Yazgı-TTS-1 (Erkam Kavak, Apache-2.0) from erkamk/yazgi-tts-1 at a pinned revision, converted to four ONNX graphs and
+    /// quantised to INT8 by `scripts/research/yazgi/build_all.sh` (reproducible: same SHA-256 on every run). The owner publishes
+    /// only PyTorch weights, so the converted pack is served from the app's own host; sizes and hashes are pinned here and
+    /// checked by `scripts/voicepack/check_pack_catalog.py` against `scripts/voicepack/yazgi-pack.json`.
+    static let yazgiTTS1 = VoicePack(
+        id: "yazgi-tts-1-int8",
+        title: "Yazgı-TTS-1 sesleri",
+        summary: "8 Türkçe ses (4 kadın, 4 erkek), 24 kHz. Daha doğal ama daha ağır; ilk indirmeden sonra çevrimdışı çalışır.",
+        remoteFolder: URL(string: "https://models.ekatech.net/yazgi-tts-1/87c89ad84556fb3f1c171f7f88a37ddc0f806b04/int8")!,
+        files: [
+            VoicePackFile(name: "manifest.json", bytes: 1_859, sha256: "52d0e1db4af05f90e0c5d8812671a5f0e0aee3ff122d1c051d2ac510670db752"),
+            VoicePackFile(name: "voices.f32", bytes: 65_536, sha256: "1570ca9d0aa4ee31e0fedc881ac50be2603359c89d58faff55413940a1a95a0b"),
+            VoicePackFile(name: "prefix_embed.onnx", bytes: 103_441, sha256: "37d15e9c7e04cf6e2ea26aee932bb381d4cb07c97eff31287673a9f6072710f4"),
+            VoicePackFile(name: "tail.onnx", bytes: 14_739_028, sha256: "b93e0291cd84be4023b6211e2fa3d3b29afb45925ae7fdff79a8256392382b4c"),
+            VoicePackFile(name: "talker.onnx", bytes: 41_206_496, sha256: "8874ee84bcd9b3ba4576bcb57a22312e93e469c0815b78ba875e2fd34286c9fc"),
+            VoicePackFile(name: "codec_decoder.onnx", bytes: 41_057_173, sha256: "1a3a15653ab67e2507c6366550876eb3e91201a23bffd97f82a2b3b6a1ba207c"),
+        ],
+        voices: [
+            AlternativeVoice(id: "yazgi-female-01", title: "Kadın 1", isFemale: true), AlternativeVoice(id: "yazgi-female-02", title: "Kadın 2", isFemale: true),
+            AlternativeVoice(id: "yazgi-female-03", title: "Kadın 3", isFemale: true), AlternativeVoice(id: "yazgi-female-04", title: "Kadın 4", isFemale: true),
+            AlternativeVoice(id: "yazgi-male-01", title: "Erkek 1", isFemale: false), AlternativeVoice(id: "yazgi-male-02", title: "Erkek 2", isFemale: false),
+            AlternativeVoice(id: "yazgi-male-03", title: "Erkek 3", isFemale: false), AlternativeVoice(id: "yazgi-male-04", title: "Erkek 4", isFemale: false),
+        ],
+        consentLines: [
+            "Model: Yazgı-TTS-1 (Erkam Kavak, Apache-2.0). Eğitim verisi atıfları (CC BY 4.0 / CC BY 3.0) Model kartı bölümündedir. Özgün ağırlıklar ONNX biçimine dönüştürülüp INT8 olarak nicemlenmiştir; değişiklikler Bildirim bölümünde yazılıdır.",
+            "İndirme models.ekatech.net (Cloudflare) adresine bağlanır; dosyalar SHA-256 ile doğrulanır, yazdığın metin hiçbir yere gönderilmez. Sesler indirildikten sonra çevrimdışı çalışır.",
+            "Bu model diğer seslerden daha ağırdır: üretim sırasında birkaç yüz MB bellek kullanır ve eski cihazlarda gerçek zamandan yavaş olabilir.",
+            "Bu sesler yapay zekâ ile üretilmiş sentetik konuşmadır. Başkasını taklit etmek, aldatmak veya dolandırıcılık için kullanmak yasaktır; paylaştığın kayıtlarda sesin yapay olduğunu belirt.",
+        ],
+        kind: .yazgi, engineName: "Yazgı", licenseSummary: "Apache-2.0 · eğitim verisi atıfları (CC BY)", licenseFilePrefix: "yazgi-tts-1")
+
     /// Every optional pack the app can offer, in the order Settings lists them.
-    static let all: [VoicePack] = [.enpeTurbo6, .antalia2Mini]
+    static let all: [VoicePack] = [.enpeTurbo6, .antalia2Mini, .yazgiTTS1]
     static func pack(forVoice voice: String) -> VoicePack? { all.first { $0.voices.contains { $0.id == voice } } }
     /// "Enpe AI · Erkek 3", "Antalia-2 Mini · Erkek"; falls back to the raw id for an unknown voice.
     static func displayName(forVoice voice: String) -> String {

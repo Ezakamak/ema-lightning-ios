@@ -9,12 +9,18 @@ public enum NativeNormalizer {
     public static var isAvailable: Bool { ema_normalizer_prepare() == 0 }
 
     /// Matches normalizer.wasm: input the normalizer rejects is returned unchanged.
-    public static func normalize(_ text: String) -> String {
+    public static func normalize(_ text: String) -> String { run(text, ema_normalize) }
+
+    /// Yazgı-TTS-1 front end: normalizer-tr 0.7.0, "preserve" policy (`frontend.normalize` of the model).
+    /// Rejected input is returned unchanged, like `normalize`.
+    public static func normalizeYazgi(_ text: String) -> String { run(text, ema_normalize_yazgi) }
+
+    private static func run(_ text: String, _ call: (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?, UnsafeMutablePointer<Int>?) -> Int32) -> String {
         let bytes = Array(text.utf8)
         guard bytes.count <= ema_normalizer_max_input_bytes() else { return text }
         var out: UnsafeMutablePointer<UInt8>?
         var length = 0
-        let status = bytes.withUnsafeBufferPointer { ema_normalize($0.baseAddress, bytes.count, &out, &length) }
+        let status = bytes.withUnsafeBufferPointer { call($0.baseAddress, bytes.count, &out, &length) }
         defer { ema_normalizer_free(out, length) }
         guard status == 0 else { return text }
         guard let out, length > 0 else { return "" }

@@ -112,14 +112,17 @@ jobs:
           node tests/test-normalizer-parity.mjs Native/EMANormalizerFFI/target/release/examples/parity build/normalizer-parity.json
       - name: ONNX Runtime (pinned, checksum verified)
         run: scripts/fetch-onnxruntime-linux.sh "$PWD/build/ort-linux"
+      - name: Yazgı-TTS-1 pack (pinned, size + SHA-256 verified)
+        run: scripts/voicepack/fetch-yazgi-pack.sh "$PWD/build/yazgi-pack"
       - name: System libraries for Swift on Linux
         run: sudo apt-get update && sudo apt-get install -y libxml2 libcurl4
       - name: Swift toolchain
         uses: SwiftyLab/setup-swift@latest
         with: { swift-version: '6.1' }
-      - name: Swift tests (parity vs recorded Studio reference, stream, SSML, snapshot)
+      - name: Swift tests (parity vs recorded Studio reference, stream, SSML, snapshot, Yazgı front end + ONNX driver)
         env:
           EMA_REPO_ROOT: ${{ github.workspace }}
+          YAZGI_PACK_DIR: ${{ github.workspace }}/build/yazgi-pack
           LD_LIBRARY_PATH: ${{ github.workspace }}/build/ort-linux
         run: |
           cd Packages/EMANativeCore

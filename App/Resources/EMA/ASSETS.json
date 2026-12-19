@@ -366,6 +366,21 @@
       "sha256": "143764b952fdb1a7c69ce653bfba74a7744d6a8a573bfb73e235fba356c83de3"
     },
     {
+      "path": "licenses/yazgi-tts-1-LICENSE",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "path": "licenses/yazgi-tts-1-NOTICE.md",
+      "bytes": 1695,
+      "sha256": "7d17d7962e2eea533b90bda6e08fa43c939a1b11d6757dbdfdae107c68f3ea19"
+    },
+    {
+      "path": "licenses/yazgi-tts-1-model-card.md",
+      "bytes": 246232,
+      "sha256": "c6272f74536a4466461e3fa203b92154240471f4104ad46f5fc66f4f121c9004"
+    },
+    {
       "path": "models/decoder.onnx",
       "bytes": 12031945,
       "sha256": "396c06a8e5711fd40bfd2c3f4f33851feb2ad07a86485833844e0ae8ff637b17"
