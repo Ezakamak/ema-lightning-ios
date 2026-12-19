@@ -526,4 +526,9 @@ final class AuditProbeUITests: XCTestCase {
     func testPlainListPassesDynamicTypeAudit() throws { try audit("list") }
     func testPlainScrollViewPassesDynamicTypeAudit() throws { try audit("vstack") }
     func testSheetWithToolbarPassesDynamicTypeAudit() throws { try audit("sheet") }
+    func testListWithHiddenScrollBackgroundPassesDynamicTypeAudit() throws { try audit("list-hidden") }
+    func testListWithAppStylingPassesDynamicTypeAudit() throws { try audit("list-bg") }
+    func testListWithBottomInsetBarPassesDynamicTypeAudit() throws { try audit("list-inset") }
+    func testListWithIfElseAdaptiveRowPassesDynamicTypeAudit() throws { try audit("list-adaptive-if") }
+    func testListWithAnyLayoutAdaptiveRowPassesDynamicTypeAudit() throws { try audit("list-adaptive-layout") }
 }

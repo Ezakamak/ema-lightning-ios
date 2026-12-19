@@ -34,8 +34,34 @@ private struct DynamicTypeAuditProbe: View {
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Kapat") { } } }
                 }
             }
+        case "list-hidden":   // only the background modifier the app's lists use
+            List { Section { texts } footer: { Text("Alt bilgi metni") } }.scrollContentBackground(.hidden)
+        case "list-bg":       // the app's full list styling
+            List { Section { texts } footer: { Text("Alt bilgi metni") } }
+                .listStyle(.insetGrouped).scrollContentBackground(.hidden).background(StudioStyle.background)
+        case "list-inset":    // plain list + a bottom bar like the audiobook review screen
+            List { Section { texts } footer: { Text("Alt bilgi metni") } }
+                .safeAreaInset(edge: .bottom, spacing: 0) { Button("Sesli kitabı oluştur") { }.buttonStyle(.borderedProminent).padding() }
+        case "list-adaptive-if":      // a row that switches HStack/VStack with if/else at accessibility sizes (identity changes)
+            List { Section { IfAdaptiveRow() ; texts } footer: { Text("Alt bilgi metni") } }
+        case "list-adaptive-layout":  // the same row with AnyLayout (identity kept)
+            List { Section { LayoutAdaptiveRow() ; texts } footer: { Text("Alt bilgi metni") } }
         default:
             List { Section { texts } footer: { Text("Alt bilgi metni") } }
+        }
+    }
+    private struct IfAdaptiveRow: View {
+        @Environment(\.dynamicTypeSize) private var size
+        var body: some View {
+            if size.isAccessibilitySize { VStack(alignment: .leading) { Text("Uyarlanan başlık").font(.headline); Text("Uyarlanan alt metin").font(.caption) } }
+            else { HStack { Text("Uyarlanan başlık").font(.headline); Text("Uyarlanan alt metin").font(.caption) } }
+        }
+    }
+    private struct LayoutAdaptiveRow: View {
+        @Environment(\.dynamicTypeSize) private var size
+        var body: some View {
+            let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+            layout { Text("Uyarlanan başlık").font(.headline); Text("Uyarlanan alt metin").font(.caption) }
         }
     }
     @ViewBuilder private var texts: some View {
