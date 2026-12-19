@@ -536,4 +536,7 @@ final class AuditProbeUITests: XCTestCase {
     func testTabBarWithLabelsRemovedAtAccessibilitySizesPassesDynamicTypeAudit() throws { try audit("tabbar") }
     func testRealReviewScreenAsRootPassesDynamicTypeAudit() throws { try audit("review-real") }
     func testRealReviewScreenAsSheetPassesDynamicTypeAudit() throws { try audit("review-real-sheet") }
+    func testLongListPassesDynamicTypeAudit() throws { try audit("list-long") }
+    func testLongScrollViewPassesDynamicTypeAudit() throws { try audit("vstack-long") }
+    func testFormWithCombinedHeaderPassesDynamicTypeAudit() throws { try audit("form-combine") }
 }
