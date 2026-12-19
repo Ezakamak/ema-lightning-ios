@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import SwiftUI
 
-/// Optional alternative voices: consent, download, choose and delete, one group per voice pack (Enpe AI, Antalia-2 Mini, Yazgı-TTS-1).
+/// Optional alternative voices. Compact overview: the bundled EMA voice and one row per pack (state, size, the voice in
+/// use); each row opens the pack's own page (consent, download, voices, delete, licences, Core ML for Enpe).
 /// EMA Lightning stays the default, bundled engine.
 ///
 /// Layout rule for this screen: nothing is truncated, scaled down or capped. Text wraps at word boundaries, a label and its
@@ -22,18 +23,98 @@ struct AlternativeVoicesView: View {
     var body: some View {
         List {
             Section {
-                Text("EMA Lightning varsayılan ve gömülü motor olarak kalır; aşağıdaki sesler isteğe bağlıdır, yalnızca sen istersen indirilir ve istediğin zaman silinebilir.")
-                    .fixedSize(horizontal: false, vertical: true)
+                Button { model.choice = .ema } label: {
+                    PackSummaryRow(title: "EMA Lightning", detail: "Gömülü · varsayılan · her zaman çevrimdışı", selected: model.choice == .ema)
+                }
+                .foregroundStyle(.primary).disabled(model.isGenerating)
+                .accessibilityIdentifier("voice-ema")
+                ForEach(VoicePack.all) { pack in
+                    NavigationLink {
+                        VoicePackPage(pack: pack, store: VoicePackCatalog.shared.store(for: pack), model: model, enpeStore: store)
+                    } label: {
+                        PackOverviewRow(pack: pack, store: VoicePackCatalog.shared.store(for: pack), model: model)
+                    }
+                    .accessibilityIdentifier("voicePackLink-\(pack.id)")
+                }
+            } header: { Text("Ses motoru") } footer: {
+                Text("Diğer sesler isteğe bağlıdır: yalnızca sen istersen indirilir, çevrimdışı çalışır ve istediğin zaman silinebilir.")
             }
-            ForEach(VoicePack.all) { pack in
-                VoicePackSections(pack: pack, store: VoicePackCatalog.shared.store(for: pack), model: model)
-            }
-            if store.isInstalled && model.accelerationAvailable { accelerationSection }
         }
         .navigationTitle("Alternatif sesler").navigationBarTitleDisplayMode(.inline)
     }
+}
 
-    @ViewBuilder private var accelerationSection: some View {
+/// One pack's own page: everything that used to be inline on the overview, plus Core ML settings for Enpe.
+@MainActor
+private struct VoicePackPage: View {
+    let pack: VoicePack
+    @ObservedObject var store: VoicePackStore
+    @ObservedObject var model: SpeechViewModel
+    @ObservedObject var enpeStore: VoicePackStore
+
+    var body: some View {
+        List {
+            VoicePackSections(pack: pack, store: store, model: model)
+            if pack.supportsCoreML && enpeStore.isInstalled && model.accelerationAvailable { AccelerationSection(model: model) }
+        }
+        .navigationTitle(pack.engineName).navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// Overview row of a pack: name, then one wrapping line with its state ("İndirilmedi · 97,2 MB · 8 ses", "Yüklü · Kadın 1 seçili").
+@MainActor
+private struct PackOverviewRow: View {
+    let pack: VoicePack
+    @ObservedObject var store: VoicePackStore
+    @ObservedObject var model: SpeechViewModel
+
+    private var selectedVoice: AlternativeVoice? {
+        guard model.choice == .alternative else { return nil }
+        return pack.voices.first { $0.id == model.alternativeVoiceID }
+    }
+    private var detail: String {
+        let size = ByteCountFormatter.string(fromByteCount: pack.totalBytes, countStyle: .file)
+        let voices = pack.voices.count == 1 ? "1 ses" : "\(pack.voices.count) ses"
+        switch store.state {
+        case .notInstalled: return "İndirilmedi · \(size) · \(voices)"
+        case .downloading(let fraction, _): return "İndiriliyor · %\(Int(fraction * 100))"
+        case .failed: return "İndirme başarısız · yeniden dene"
+        case .installed: return selectedVoice.map { "Yüklü · \($0.title) seçili" } ?? "Yüklü · \(voices)"
+        }
+    }
+    var body: some View {
+        PackSummaryRow(title: pack.engineName, detail: detail, selected: selectedVoice != nil)
+            .onAppear { store.refresh() }
+    }
+}
+
+/// Title above a secondary line, with a trailing check when this engine is in use. Wraps, never truncates.
+private struct PackSummaryRow: View {
+    let title: String
+    let detail: String
+    let selected: Bool
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            Image(systemName: "checkmark").foregroundStyle(.tint).opacity(selected ? 1 : 0).accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityValue(selected ? "Kullanılıyor" : "")
+    }
+}
+
+/// Core ML settings of the Enpe voices (shown on the Enpe page only).
+@MainActor
+private struct AccelerationSection: View {
+    @ObservedObject var model: SpeechViewModel
+    var body: some View {
         Section {
             Picker("Hızlandırma", selection: $model.acceleration) {
                 ForEach(Acceleration.allCases) { Text($0.title).tag($0) }
@@ -100,10 +181,10 @@ private struct VoicePackSections: View {
                     }
                 AdaptiveRow(title: "İndirme boyutu", value: size)
                 AdaptiveRow(title: "Lisans", value: pack.licenseSummary)
-            } header: { Text(pack.title) }
+            } header: { Text("Hakkında") }
             stateSection
             if store.isInstalled { voiceSection }
-            Section("Lisans ve bildirimler · \(pack.engineName)") {
+            Section("Lisans ve bildirimler") {
                 NavigationLink("Bildirim ve yapay zekâ açıklaması") {
                     LicenseTextView(title: "Bildirim", name: "\(pack.licenseFilePrefix)-NOTICE", ext: "md", directory: "EMA/licenses")
                 }
@@ -169,7 +250,7 @@ private struct VoicePackSections: View {
             if model.choice == .alternative && pack.voices.contains(where: { $0.id == model.alternativeVoiceID }) {
                 Button("EMA Lightning’e dön") { model.choice = .ema }.disabled(model.isGenerating)
             }
-        } header: { Text("Ses seç · \(pack.engineName)") } footer: {
+        } header: { Text("Ses seç") } footer: {
             Text("Seçtiğin ses Oluştur ekranında ve yeni sesli kitaplarda kullanılır.")
         }
     }
