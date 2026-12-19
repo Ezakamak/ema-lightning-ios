@@ -311,4 +311,35 @@ final class WAVStitcherTests: XCTestCase {
         manifest.voice = "kadin_1"
         XCTAssertEqual(try AudiobookManifest.decode(try manifest.encoded()).voice, "kadin_1")
     }
+
+    func testLeadingSegmentIsShortAndNothingIsLostOrReordered() {
+        let sentence = "Bu bir deneme cümlesidir ve oldukça uzun bir metnin parçasıdır."
+        let text = Array(repeating: sentence, count: 30).joined(separator: " ") + "\n\nİkinci paragraf burada başlar."
+        let plain = TextSegmenter.segments(from: text)
+        let lead = TextSegmenter.segments(from: text, leading: 150)
+        XCTAssertLessThanOrEqual(lead[0].text.count, 150)
+        XCTAssertFalse(lead[0].endsParagraph)
+        XCTAssertEqual(lead.count, plain.count + 1)
+        XCTAssertEqual(lead.map(\.text).joined(separator: " "), plain.map(\.text).joined(separator: " "))
+        XCTAssertEqual(lead.map(\.endsParagraph).suffix(plain.count - 1), plain.map(\.endsParagraph).suffix(plain.count - 1))
+        // Short text and a first segment already below the limit stay as they are.
+        XCTAssertEqual(TextSegmenter.segments(from: "Kısa bir cümle.", leading: 150), TextSegmenter.segments(from: "Kısa bir cümle."))
+    }
+
+    func testLongSingleSentenceIsCutForTheLeadingSegment() {
+        let text = Array(repeating: "kelime", count: 80).joined(separator: " ")
+        let lead = TextSegmenter.segments(from: text, leading: 100)
+        XCTAssertLessThanOrEqual(lead[0].text.count, 100)
+        XCTAssertEqual(lead.map(\.text).joined(separator: " "), text)
+    }
+
+    func testManifestShortensOnlyTheFirstPartOfTheFirstChapter() {
+        let body = Array(repeating: "Bu bir deneme cümlesidir ve oldukça uzun bir metnin parçasıdır.", count: 20).joined(separator: " ")
+        let plain = AudiobookManifest(title: "T", chapters: [("A", body), ("B", body)])
+        let lead = AudiobookManifest(title: "T", chapters: [("A", body), ("B", body)], leadingSegmentLength: 150)
+        XCTAssertLessThanOrEqual(lead.segments[0].text.count, 150)
+        XCTAssertEqual(lead.segments.count, plain.segments.count + 1)
+        XCTAssertEqual(lead.chapters[1].segmentCount, plain.chapters[1].segmentCount)
+        XCTAssertEqual(lead.chapters[0].segmentCount, plain.chapters[0].segmentCount + 1)
+    }
 }

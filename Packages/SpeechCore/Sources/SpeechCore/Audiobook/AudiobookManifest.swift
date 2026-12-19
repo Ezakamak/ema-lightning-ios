@@ -25,12 +25,14 @@ public struct AudiobookManifest: Codable, Equatable, Sendable {
     public var voice: String?
 
     public init(id: UUID = UUID(), title: String, createdAt: Date = Date(), chapters source: [(title: String, text: String)],
-                maximumSegmentLength: Int = TextSegmenter.defaultMaximum) {
+                maximumSegmentLength: Int = TextSegmenter.defaultMaximum, leadingSegmentLength: Int? = nil) {
         self.id = id; self.title = title; self.createdAt = createdAt; self.maximumSegmentLength = maximumSegmentLength
         var chapters: [Chapter] = []
         var segments: [Segment] = []
         for (index, item) in source.enumerated() {
-            let parts = TextSegmenter.segments(from: item.text, maximum: maximumSegmentLength)
+            // Only the very first part of the book is shortened: it decides how long playback takes to start.
+            let parts = (chapters.isEmpty ? leadingSegmentLength : nil).map { TextSegmenter.segments(from: item.text, maximum: maximumSegmentLength, leading: $0) }
+                ?? TextSegmenter.segments(from: item.text, maximum: maximumSegmentLength)
             guard !parts.isEmpty else { continue }
             chapters.append(Chapter(title: item.title, firstSegment: segments.count, segmentCount: parts.count))
             segments.append(contentsOf: parts.map { Segment(text: $0.text, endsParagraph: $0.endsParagraph, chapter: chapters.count - 1, seconds: nil) })

@@ -43,6 +43,26 @@ public enum TextSegmenter {
         return result
     }
 
+    /// Like `segments(from:maximum:)`, but the first segment is cut short (whole sentences, at most `leading` characters)
+    /// so that the first audio is ready quickly; the rest of the original first segment follows as its own segment.
+    /// Nothing is dropped or reordered. A `leading` below 20 or not smaller than the first segment changes nothing.
+    public static func segments(from text: String, maximum: Int = defaultMaximum, leading: Int) -> [TextSegment] {
+        var result = segments(from: text, maximum: maximum)
+        guard leading >= 20, let first = result.first, first.text.count > leading else { return result }
+        let units = splitSentences(first.text).flatMap { fit($0, maximum: leading) }
+        var head = "", taken = 0
+        for unit in units {
+            if head.isEmpty { head = unit }
+            else if head.count + 1 + unit.count <= leading { head += " " + unit }
+            else { break }
+            taken += 1
+        }
+        let rest = units.dropFirst(taken).joined(separator: " ")
+        guard !head.isEmpty, !rest.isEmpty else { return result }
+        result.replaceSubrange(0...0, with: [TextSegment(text: head, endsParagraph: false), TextSegment(text: rest, endsParagraph: first.endsParagraph)])
+        return result
+    }
+
     /// Paragraphs are separated by blank lines; single line breaks inside a paragraph become spaces.
     static func paragraphs(of text: String) -> [String] {
         let unified = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")

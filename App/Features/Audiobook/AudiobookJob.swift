@@ -96,6 +96,8 @@ final class AudiobookJob: ObservableObject {
     let directory: URL
     private let engine: EMASpeechEngine
     private var task: Task<Void, Never>?
+    /// Called on the main actor after a part file and the manifest are safely on disk (used for playback while rendering continues).
+    var onPartReady: ((Int) -> Void)?
 
     static var rootDirectory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("EMA/Audiobooks", isDirectory: true)
@@ -172,6 +174,7 @@ final class AudiobookJob: ObservableObject {
                 try speech.wav.write(to: partURL(index), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 manifest.markDone(index, seconds: Double(speech.sampleCount) / Double(speech.sampleRate))
                 try save()
+                onPartReady?(index)
             }
             state = .completed; status = "Tüm parçalar hazır."
         } catch is CancellationError {
