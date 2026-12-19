@@ -40,7 +40,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p build/coreml
-          python scripts/coreml/enpe_coreml.py --out build/coreml --frames 128 256 512 2>&1 | grep -v "ops/s\|passes/s\|Failed to load" | tee build/coreml/log.txt
+          python scripts/coreml/enpe_coreml.py --out build/coreml 2>&1 | grep -v "ops/s\|passes/s\|Failed to load" | tee build/coreml/log.txt
           uname -m; sysctl -n machdep.cpu.brand_string || true
       - name: Collect the three merged packages and the report
         if: always()
