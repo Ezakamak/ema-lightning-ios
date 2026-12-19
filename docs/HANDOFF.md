@@ -33,8 +33,8 @@ iPhone simulator, **passing** (simulator, not a device): `testRealSynthesisJobCo
 
 
 ## Still PENDING / BEKLEYEN (needs a physical device or a human)
-- Enpe AI voices on a phone: Turkish naturalness/pronunciation and whether the female/male labels match (labels are the model card's), WebContent peak memory on older devices (3 GB RAM class), latency, heat, battery, a 1-hour book; privacy-policy wording for the optional download (owner).
-- Physical iPhone and iPad: VoiceOver on the new screens, real Dynamic Type/iPad layout, Audio Unit/system speech (`SYSTEM-SPEECH-DEVICE-TESTING.tr.md`, 22 steps).
+- Enpe AI voices on a phone (**owner measured on iPhone 15 Pro: 2,713 characters ≈ 2 min until done; with one blocking render nothing was audible meanwhile — addressed by streamed playback, see Streaming section**): Turkish naturalness/pronunciation and whether the female/male labels match (labels are the model card's), WebContent peak memory on older devices (3 GB RAM class), latency, heat, battery, a 1-hour book; privacy-policy wording for the optional download (owner).
+- **Owner-verified on a real iPhone (1.4.0, 2026-12-19): EMA as system voice and VoiceOver work.** Still pending: real Dynamic Type/iPad layout, the remaining steps of `SYSTEM-SPEECH-DEVICE-TESTING.tr.md` if the owner wants them recorded individually.
 - Listening to stitched audiobook seams; a 1-hour book; memory, latency, battery; pause/resume after a long job on a device; the new long-text box with a real multi-minute text on a phone.
 - Real EPUB/PDF from the Files app (fixtures are public-domain files and **generated** PDFs).
 - Opening the per-chapter M4A/MP3 files **and the single chaptered M4A** in real players (Apple Books).

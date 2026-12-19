@@ -25,6 +25,33 @@ jobs:
       - name: Existing Studio engine regression (JS pipeline, text preparation, scale)
         run: node --test tests/test-text-preparation.mjs tests/test-pronunciation-scale.mjs
 
+  enpe-coreml:
+    name: Enpe Core ML conversion, parity and compute-unit benchmark (research)
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Python packages
+        run: python -m pip install --quiet "torch==2.7.0" coremltools onnx onnx2torch onnxruntime onnxsim numpy
+      - name: Convert (INT8 dequantised to float16), compare with the INT8 ONNX, time CPU / GPU / Neural Engine, read the compute plan
+        run: |
+          set -o pipefail
+          mkdir -p build/coreml
+          python scripts/coreml/enpe_coreml.py --out build/coreml --frames 128 256 512 2>&1 | grep -v "ops/s\|passes/s\|Failed to load" | tee build/coreml/log.txt
+          uname -m; sysctl -n machdep.cpu.brand_string || true
+      - name: Package models and report
+        if: always()
+        run: cd build/coreml && zip -qr coreml-enpe.zip models coreml-report.json log.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: enpe-coreml
+          path: build/coreml/coreml-enpe.zip
+          retention-days: 7
+
   native-linux:
     name: Native core on Linux (real ONNX models)
     runs-on: ubuntu-24.04
@@ -155,11 +182,11 @@ jobs:
           python3 scripts/boot-sync-simulator.py 2>&1 | tee build/simulator-boot.log
           device=$(cat build/simulator-id)
           xcodebuild test -project EMALightning.xcodeproj -scheme EMALightning -destination "platform=iOS Simulator,id=$device" \
-            -only-testing:EMAIntegrationTests/AudiobookIntegrationTests -only-testing:EMAIntegrationTests/DocumentImportFixtureTests -only-testing:EMAIntegrationTests/RenderCostMeasurementTests -only-testing:EMAIntegrationTests/LongTextQuickModeTests -only-testing:EMAIntegrationTests/VoicePackStoreTests -only-testing:EMAIntegrationTests/OptionalVoiceEndToEndTests -only-testing:EMAIntegrationTests/SpeechProviderTests -only-testing:EMAIntegrationTests/SystemSpeechPathTests -only-testing:SpeechUITests/AccessibilityUITests \
+            -only-testing:EMAIntegrationTests/AudiobookIntegrationTests -only-testing:EMAIntegrationTests/DocumentImportFixtureTests -only-testing:EMAIntegrationTests/RenderCostMeasurementTests -only-testing:EMAIntegrationTests/LongTextQuickModeTests -only-testing:EMAIntegrationTests/VoicePackStoreTests -only-testing:EMAIntegrationTests/StreamingPlaybackTests -only-testing:EMAIntegrationTests/OptionalVoiceEndToEndTests -only-testing:EMAIntegrationTests/SpeechProviderTests -only-testing:EMAIntegrationTests/SystemSpeechPathTests -only-testing:SpeechUITests/AccessibilityUITests \
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO -resultBundlePath build/NativeSimulator.xcresult 2>&1 | tee build/simulator-tests.log
           grep -E "Test Case .*(passed|failed|skipped)" build/simulator-tests.log || true
-          grep -E "IMPORT-FIXTURE|PDFKIT-RAW|RENDER-COST|ENPE-" build/simulator-tests.log || true
+          grep -E "IMPORT-FIXTURE|PDFKIT-RAW|RENDER-COST|ENPE-|STREAM-" build/simulator-tests.log || true
       - name: Collect provider and system speech logs
         if: always()
         run: |
