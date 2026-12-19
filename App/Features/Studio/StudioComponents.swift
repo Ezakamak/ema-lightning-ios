@@ -58,13 +58,12 @@ struct RecordingRow: View {
 }
 @MainActor
 struct StudioEmptyState: View {
-    @ScaledMetric(relativeTo: .largeTitle) private var glyphSize: CGFloat = 38
     let title: String
     let message: String
     let symbol: String
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: symbol).font(.system(size: glyphSize, weight: .light)).foregroundStyle(StudioStyle.accent)
+            Image(systemName: symbol).font(.largeTitle.weight(.light)).imageScale(.medium)   // a text-style font, not .system(size:): Apple's Dynamic Type audit treats any fixed-size font as "unsupported", even one sized by @ScaledMetric.foregroundStyle(StudioStyle.accent)
                 .frame(minWidth: 84, minHeight: 84).background(StudioStyle.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 28)).accessibilityHidden(true)
             Text(title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
             Text(message).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 300)

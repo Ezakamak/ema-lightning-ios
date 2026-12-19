@@ -117,8 +117,8 @@ struct AudiobookView: View {
         Group {
             Section {
                 VStack(spacing: 14) {
-                    Image(systemName: "books.vertical").font(.system(size: 34, weight: .light)).foregroundStyle(StudioStyle.accent)
-                        .frame(width: heroSize, height: heroSize).background(StudioStyle.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 24)).accessibilityHidden(true)
+                    Image(systemName: "books.vertical").font(.largeTitle.weight(.light))   // text-style font (34 pt at the default size): scales with Dynamic Type and is recognised as such by the audit.foregroundStyle(StudioStyle.accent)
+                        .frame(minWidth: heroSize, minHeight: heroSize).background(StudioStyle.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: 24)).accessibilityHidden(true)
                     Text("Kitabını sese dönüştür").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     Text("TXT, EPUB veya metin katmanlı PDF seç. Her şey cihazında, çevrimdışı işlenir.")
                         .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
