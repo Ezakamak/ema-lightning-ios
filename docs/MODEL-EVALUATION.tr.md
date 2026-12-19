@@ -120,6 +120,34 @@ Supertonic-3 entegrasyonu sahibin isteğiyle **duraklatıldı** (ölçümler yuk
 
 **Sonuç:** Enpe AI Turbo6, isteğe bağlı indirilebilir paket olarak eklendi (9 ses; Ayarlar ▸ Alternatif sesler; EMA varsayılan ve gömülü kalır). Gömülü EMA dosyalarına, konuşma sağlayıcı uzantısına (sistem sesi) ve ardışık düzenine dokunulmadı.
 
+## Enpe AI hızlandırma: akışlı çalma + native Core ML (2026-12-19)
+
+**Sorun (sahip ölçümü, iPhone 15 Pro, 1.4.0):** 2.713 karakterlik metinde Enpe, ilk sesi vermeden ≈2 dakika bekletiyor (WKWebView + onnxruntime-web/WASM, tüm metin bitmeden çalma yok).
+
+**Yapılanlar**
+1. **Akışlı çalma** (`StreamingPlayback`): uzun metnin ilk parçası en fazla 160 karakterlik tam cümlelerden oluşur; her parça diske yazılır yazılmaz AVAudioEngine kuyruğuna girer. Bütün metin bitince birleşik kayıt yalnızca kaydedilir, tekrar çalınmaz.
+2. **Native Core ML yolu** (`EnpeCoreMLEngine`, yalnızca iOS 18+): WebView/WASM yerine Core ML; metin kuralları aynı JS kodunun JavaScriptCore'da çalıştırılmasıyla korunur, DSP (Euler adımı, ISTFT, 24→48 kHz) saf Swift (`SpeechCore/Enpe/EnpeDSP.swift`, JS'e karşı altın testli). Ayarlar ▸ Alternatif sesler ▸ Hızlandırma: Otomatik / Yalnız CPU / CPU+GPU / CPU+Neural Engine / ONNX (eski yol). EMA varsayılan ve gömülü motor olarak kalır.
+3. **Desteklenmeyen operatörler:** INT8 ONNX'te `DynamicQuantizeLinear` + `MatMulInteger` var; Core ML'de karşılığı yok ve Neural Engine çalıştırmaz. Çözüm: ağırlıklar float32'ye çevrilir (`scripts/coreml/enpe_dequant.py`; mel farkı INT8'e göre ≈%1,4–2). Geri kalan operatörlerin hepsi standart MIL operatörlerine çevrildi (linear, conv, layer_norm, softmax, matmul, silu, gelu, sin/cos); `Clip(min='')` x−relu(x−c) olarak yeniden yazıldı. Çıkarım sonrası desteklenmeyen operatör kalmadı.
+4. **Ses kalitesini koruma:** sabit şekilli (bucket: token 64/128/192, kare 256/512/1024/1536) modellerde dolgu **maskesiz kaliteyi bozar** (ölçüldü: mel hatası %6–7, kodlayıcı %14–24); bu yüzden her Conv'a `pad_mask`, her Softmax'a `pad_bias` eklenir. Maskeli+dolgulu çıktı tam uzunluklu grafikle ≈1e-6 farkla aynı (CI'da her bucket için doğrulanıyor). float16 ML Program, iOS 18 çok fonksiyonlu paket (ağırlıklar bir kez): encoder 12,5 + decoder 43,8 + vocos 27,3 ≈ 84 MB.
+
+**Cihaz ölçümü (sahip, iPhone 15 Pro, ses erkek_3, 392 karakter, 29,4 sn ses, 2. çalışma = sıcak)** — uygulamanın "Hız ölçümü yap" aracı:
+
+| Seçenek | 1. çalışma (yükleme dahil) | 2. çalışma | Gerçek zamanlıya göre |
+|---|---|---|---|
+| Otomatik | 11,0 sn | 0,7 sn | 40,6× |
+| CPU + Neural Engine | 10,8 sn | 0,8 sn | 38,9× |
+| Yalnız CPU | 2,2 sn | 1,0 sn | 28,9× |
+| CPU + GPU | 13,0 sn | 1,4 sn | 21,6× |
+
+Çözücü 0,33 sn (otomatik/NE) – 0,53 (CPU) – 0,76 (GPU) / 30 çağrı; DSP 0,46 sn artık en büyük kalem. Otomatik ≈ Neural Engine süreleri; Neural Engine'in gerçekten kullanıldığı cihazda `MLComputePlan` ile **doğrulanmadı** (çıkarım). GPU en yavaş. 2.713 karakter için ≈5 sn sentez **çıkarımdır, ölçülmemiştir**. Sahip: yeni yolda ilk ses hemen başladı, ses "gayet iyi" (öznel, yapılandırılmış dinleme değil).
+
+**CI sınırı:** macos-26 runner'ı sanal makine; GPU/ANE yok ve Core ML modeli yüklerken/çalıştırırken segfault veriyor (cihazda sorun yok). CI'da Core ML sayısal paritesi ve süre ölçülemiyor; bu yüzden cihaz ölçümü esastır. Compute plan, runner'da yalnızca CPU gösterir ve bir şey kanıtlamaz.
+
+**Hâlâ BEKLEYEN (cihaz/insan)**
+- Uygulama kapatılıp açıldıktan sonra ilk çalışma süresi (11 sn derleme her açılışta tekrarlanıyor mu?); tekrarlıyorsa varsayılan Yalnız CPU yapılmalı.
+- Core ML ↔ ONNX **kulakla** karşılaştırma (INT8→fp32→fp16 farkı), 15 dk sürekli üretimde ısı/pil/bellek, Neural Engine kullanımı (Instruments / MLComputePlan).
+- Dağıtım: Core ML paketleri (≈84 MB) herkese açık bir yerde barındırılmıyor; önizleme build'i (`ios-testflight.yml` `bundle_coreml=true`) pakete gömer. Mağaza build'inde kapalı kalır. Barındırma (HF/R2/release) sahibin onayını gerektirir.
+
 ## Cihazda bekleyen (BEKLEYEN)
 1. iPhone'da ORT ile tepe bellek, ilk ses süresi, RTF, ısı (15 dk sürekli üretim), Instruments Energy Log.
 2. Türkçe telaffuz ve F/M seslerinin **insan dinlemesi**; 8/4/2 adım kalite farkı.
