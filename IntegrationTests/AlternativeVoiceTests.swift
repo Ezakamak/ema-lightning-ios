@@ -114,8 +114,11 @@ final class VoicePackStoreTests: XCTestCase {
         XCTAssertEqual(Set(voiceIDs).count, voiceIDs.count, "voice ids are unique across packs")
         for pack in packs {
             let url = pack.remoteFolder.absoluteString
-            XCTAssertTrue(url.hasPrefix("https://huggingface.co/"), url)
-            XCTAssertNotNil(url.range(of: "/resolve/[0-9a-f]{40}", options: .regularExpression), "pinned to a commit, never a moving branch: \(url)")
+            // Exact hosts only: Hugging Face (resolve/<commit>) or the project's own R2 bucket (antalia-mini/<commit>, byte-identical mirror).
+            let onHuggingFace = url.hasPrefix("https://huggingface.co/")
+            let onR2 = url.hasPrefix("https://pub-8f3b646ef8aa4e6091a48c2800e923cd.r2.dev/")
+            XCTAssertTrue(onHuggingFace || onR2, url)
+            XCTAssertNotNil(url.range(of: "/(resolve|antalia-mini)/[0-9a-f]{40}", options: .regularExpression), "pinned to a full 40-character commit, never a moving branch: \(url)")
             XCTAssertFalse(pack.files.isEmpty)
             XCTAssertEqual(Set(pack.files.map(\.name)).count, pack.files.count)
             for file in pack.files {
@@ -126,7 +129,7 @@ final class VoicePackStoreTests: XCTestCase {
             // The rights holder's consent text: model + licence, no text leaves the device, AI-generated speech notice.
             let consent = pack.consentLines.joined(separator: " ")
             XCTAssertTrue(consent.contains("Apache-2.0"), pack.id)
-            XCTAssertTrue(consent.contains("huggingface.co"), pack.id)
+            XCTAssertTrue(consent.contains(pack.remoteFolder.absoluteString.hasPrefix("https://huggingface.co/") ? "huggingface.co" : "r2.dev"), pack.id)   // the consent names the real download host
             XCTAssertTrue(consent.contains("yapay zekâ"), pack.id)
             XCTAssertTrue(consent.contains("hiçbir yere gönderilmez"), pack.id)
             XCTAssertEqual(pack.voices.isEmpty, false)
