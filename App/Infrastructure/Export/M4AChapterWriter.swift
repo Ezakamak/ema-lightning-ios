@@ -63,6 +63,12 @@ enum M4AChapterWriter {
             }
         } onCancel: { writer.cancelWriting(); reader.cancelReading() }
         if Task.isCancelled { writer.cancelWriting(); try? FileManager.default.removeItem(at: destination); throw CancellationError() }
+        // A reader that stopped on an error also returns "no more samples": without this check a damaged WAV would give a silently shortened book.
+        guard reader.status == .completed else {
+            writer.cancelWriting()
+            try? FileManager.default.removeItem(at: destination)
+            throw MediaExportError.failed(reader.error?.localizedDescription ?? "WAV okunurken hata oluştu; dosya kısa kalmış olabilir.")
+        }
         await writer.finishWriting()
         guard writer.status == .completed else {
             try? FileManager.default.removeItem(at: destination)

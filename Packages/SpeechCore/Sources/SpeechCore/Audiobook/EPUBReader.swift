@@ -8,6 +8,15 @@ public struct ImportedChapter: Equatable, Codable, Sendable, Identifiable {
     public init(id: Int, title: String, text: String) { self.id = id; self.title = title; self.text = text }
 }
 
+public enum ImportLimits {
+    /// Plain text: real books are a few MB; a larger file is almost certainly not a single book (and would not fit in memory as text).
+    public static let maximumTextBytes = 16 * 1024 * 1024
+    /// EPUB and PDF are compressed containers; the text they hold is limited by `maximumCharacters`.
+    public static let maximumContainerBytes = 100 * 1024 * 1024
+    /// About 90 hours of speech; protects memory (text, manifest) and storage, never reached by ordinary books.
+    public static let maximumCharacters = 5_000_000
+}
+
 public struct ImportedDocument: Equatable, Codable, Sendable {
     public var title: String
     public var chapters: [ImportedChapter]
@@ -17,13 +26,16 @@ public struct ImportedDocument: Equatable, Codable, Sendable {
 }
 
 public enum DocumentImportError: Error, LocalizedError, Equatable {
-    case empty, tooLarge(Int), unsupported(String), noText
+    case empty, tooLarge(Int), unsupported(String), noText, tooLong(Int), corruptPDF, lockedPDF
     public var errorDescription: String? {
         switch self {
         case .empty: return "Dosya boş."
         case .tooLarge(let mb): return "Dosya çok büyük (\(mb) MB üstü desteklenmiyor)."
         case .unsupported(let t): return "Desteklenmeyen dosya türü: \(t). TXT, EPUB veya PDF seçin."
-        case .noText: return "Belgede okunabilir metin bulunamadı. Taranmış (görüntü) PDF'ler için OCR henüz desteklenmiyor."
+        case .noText: return "Belgede okunabilir metin bulunamadı. PDF taranmış (görüntü) bir belge olabilir: uygulama görüntüden metin tanımaz (OCR yok). Metin katmanlı bir PDF, EPUB veya TXT seçin."
+        case .tooLong(let limit): return "Belge çok uzun (\(limit.formatted()) karakter üstü desteklenmiyor). Kitabı bölümlere ayırıp ayrı ayrı içe aktarın."
+        case .corruptPDF: return "PDF açılamadı; dosya bozuk veya eksik indirilmiş olabilir."
+        case .lockedPDF: return "PDF parola korumalı. Parola aşılmaz; korumasız bir kopya seçin."
         }
     }
 }

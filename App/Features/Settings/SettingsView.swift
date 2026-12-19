@@ -9,10 +9,12 @@ struct SettingsView: View {
     @ObservedObject var playback: RecordingPlayback
     @ObservedObject var exporter: ExportCoordinator
     @ObservedObject private var packs: VoicePackStore
+    @ObservedObject private var catalog = VoicePackCatalog.shared
     init(settings: AppSettings, model: SpeechViewModel, library: RecordingStore, playback: RecordingPlayback, exporter: ExportCoordinator) {
         self.settings = settings; self.model = model; self.library = library; self.playback = playback; self.exporter = exporter
         _packs = ObservedObject(wrappedValue: model.voicePacks)
     }
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var confirmDeleteAll = false
     @State private var error: String?
     /// Kreosus creator page, taken from the ekatech-corporate repository (docs/kreosus-entegrasyon.md). Plain page link, no tracking parameters.
@@ -21,14 +23,14 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 Section {
-                    HStack(spacing: 16) {
-                        BrandLogo(size: 64)
+                    AdaptiveStack(horizontalAlignment: .leading, spacing: 16, verticalSpacing: 10) {
+                        BrandLogo(size: typeSize.isAccessibilitySize ? 44 : 64)
                         VStack(alignment: .leading, spacing: 5) {
                             Text("EMA Lightning").font(.headline)
                             Text("Türkçe ses stüdyon.").font(.subheadline).foregroundStyle(.secondary)
                             Text("\(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") (\(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? ""))")
                                 .font(.caption).foregroundStyle(.tertiary)
-                        }
+                        }.frame(maxWidth: .infinity, alignment: .leading)
                     }.padding(.vertical, 8).accessibilityElement(children: .combine)
                 }
                 Section {
@@ -37,7 +39,7 @@ struct SettingsView: View {
                     }
                     Picker("Ses motoru", selection: $model.choice) {
                         Text("EMA Lightning").tag(EngineChoice.ema)
-                        if packs.isInstalled { Text("Enpe AI sesleri").tag(EngineChoice.alternative) }
+                        if catalog.anyInstalled || packs.isInstalled { Text("Alternatif sesler").tag(EngineChoice.alternative) }
                         Text("Apple önizlemesi").tag(EngineChoice.system)
                     }.disabled(model.isGenerating)
                 } header: { Text("Kişiselleştir") } footer: { Text("EMA sesi çevrimdışı çalışır ve otomatik kaydedilir. Apple sesi yalnızca alternatif önizlemedir.") }
@@ -127,7 +129,7 @@ private struct LicensesView: View {
                 Link("LAME projesi", destination: URL(string: "https://lame.sourceforge.io")!)
             }
             Section("İsteğe bağlı sesler (indirilirse)") {
-                Text("Enpe AI TTS (Turbo6): Apache-2.0; Vocos vokoderi: MIT; Türkçe normalleştirme listeleri: Apache-2.0. Eğitim verisi atıfları (CC BY 4.0) model kartındadır. Lisans metinleri Alternatif sesler ekranında.").font(.footnote)
+                Text("Enpe AI TTS (Turbo6): Apache-2.0; Vocos vokoderi: MIT; Türkçe normalleştirme listeleri: Apache-2.0. Eğitim verisi atıfları (CC BY 4.0) model kartındadır. Antalia-2 Mini (PatientDesk AI): Apache-2.0; metin ön yüzü verisi kısmen CMU Telaffuz Sözlüğü’nden türetilmiştir. Lisans metinleri Alternatif sesler ekranında.").font(.footnote)
             }
             Section("Diğer bileşenler") {
                 Text("EMA modeli ve Türkçe normalizer: Apache-2.0. ONNX Runtime: MIT. Tam lisanslar, bildirimler ve kaynak sürümleri uygulama paketinde ve GitHub’daki bağımlılık dökümünde korunur.").font(.footnote)

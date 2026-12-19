@@ -136,4 +136,104 @@ final class DocumentImportFixtureTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(manifest.segments.count, 4)
         XCTAssertTrue(manifest.segments.allSatisfy { $0.text.count <= 600 })
     }
+
+    // MARK: Limits, damaged files and job bookkeeping (no speech engine needed)
+
+    private func temporaryFile(_ name: String, _ data: Data) throws -> URL {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("import-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent(name)
+        try data.write(to: url)
+        return url
+    }
+    private func assertImport(_ name: String, _ data: Data, fails expected: DocumentImportError, file: StaticString = #filePath, line: UInt = #line) async {
+        do {
+            let url = try temporaryFile(name, data)
+            _ = try await DocumentImporter.load(url: url)
+            XCTFail("\(name) must be refused", file: file, line: line)
+        } catch { XCTAssertEqual(error as? DocumentImportError, expected, "\(name): \(error)", file: file, line: line) }
+    }
+
+    func testOversizedTextFileIsRefusedBeforeItIsRead() async {
+        await assertImport("dev.txt", Data(count: ImportLimits.maximumTextBytes + 1024), fails: .tooLarge(ImportLimits.maximumTextBytes / 1_048_576))
+    }
+
+    func testTextBeyondTheCharacterCeilingIsRefusedWithAClearMessage() async {
+        let line = String(repeating: "Merhaba dünya, bu bir deneme cümlesidir. ", count: 1)
+        let text = String(repeating: line, count: (ImportLimits.maximumCharacters / line.count) + 100)
+        XCTAssertLessThan(text.utf8.count, ImportLimits.maximumTextBytes)
+        await assertImport("uzun.txt", Data(text.utf8), fails: .tooLong(ImportLimits.maximumCharacters))
+    }
+
+    func testDamagedPDFAndEPUBGiveClearTurkishErrors() async throws {
+        await assertImport("bozuk.pdf", Data("%PDF-1.4 bu bir pdf degil".utf8), fails: .corruptPDF)
+        do {
+            _ = try await DocumentImporter.load(url: try temporaryFile("bozuk.epub", Data("PK-degil".utf8)))
+            XCTFail("a damaged EPUB must be refused")
+        } catch {
+            XCTAssertFalse(error.localizedDescription.isEmpty)
+            XCTAssertTrue(error is ZipError, "\(error)")
+        }
+        XCTAssertEqual(DocumentImportError.corruptPDF.errorDescription?.contains("PDF"), true)
+    }
+
+    func testTruncatedUTF8TextStillDecodesAsTurkishText() async throws {
+        let full = Data("Çocuğun şiirleri güzel. Öğrenmek güzeldir. Şükrü ".utf8) + Data([0xC3]) // cut inside "Ç"/"ö"-style two-byte letter
+        let document = try await DocumentImporter.load(url: try temporaryFile("kesik.txt", full))
+        XCTAssertTrue(document.chapters[0].text.contains("Çocuğun şiirleri"))
+        XCTAssertTrue(document.warnings.contains("Kodlama: UTF-8"))
+    }
+
+    /// A job over a directory: progress comes from the append-only log, a damaged part file is rendered again,
+    /// a torn log line is ignored, and the manifest on disk never contains progress.
+    @MainActor
+    func testJobRestoresProgressFromLogAndRejectsDamagedPartFiles() throws {
+        let engine = EMASpeechEngine()
+        let manifest = AudiobookManifest(title: "Deneme \(UUID().uuidString.prefix(6))", chapters: [("Bir", String(repeating: "Bu bir deneme cümlesidir. ", count: 60))], maximumSegmentLength: 200)
+        XCTAssertGreaterThanOrEqual(manifest.segments.count, 4)
+        let first = AudiobookJob(manifest: manifest, engine: engine)
+        defer { first.discard() }
+        func writePart(_ index: Int, frames: Int, declared: Int? = nil) throws {
+            var data = WAVFile.header(dataLength: UInt32((declared ?? frames) * 2), sampleRate: 48_000, channels: 1)
+            data.append(Data(count: frames * 2))
+            try data.write(to: first.partURL(index))
+        }
+        try writePart(0, frames: 4_800); try writePart(1, frames: 4_800); try writePart(2, frames: 1_000, declared: 4_800) // part 2 is cut short
+        var log = AudiobookProgressLog.line(index: 0, seconds: 0.1) + AudiobookProgressLog.line(index: 1, seconds: 0.1) + AudiobookProgressLog.line(index: 2, seconds: 0.1)
+        log += Data("3 0.1".utf8) // torn write
+        try log.write(to: first.directory.appendingPathComponent("progress.log"))
+
+        let resumed = AudiobookJob(manifest: manifest, engine: engine)
+        XCTAssertEqual(resumed.manifest.completedCount, 2, "parts 0 and 1 are intact; the cut part 2 and the torn line 3 are not done")
+        XCTAssertEqual(resumed.manifest.nextPending, 2)
+        XCTAssertNotEqual(resumed.state, .completed)
+        let onDisk = try AudiobookManifest.decode(Data(contentsOf: first.directory.appendingPathComponent("manifest.json")))
+        XCTAssertEqual(onDisk.completedCount, 0, "progress is kept in the log, the manifest holds the text only")
+        XCTAssertEqual(onDisk.segments.map(\.text), manifest.segments.map(\.text))
+
+        // Finish every part: a fresh job object reports the book complete; deleting one part makes the first gap pending again.
+        for i in 0..<manifest.segments.count { try writePart(i, frames: 4_800) }
+        var all = Data()
+        for i in 0..<manifest.segments.count { all += AudiobookProgressLog.line(index: i, seconds: 0.1) }
+        try all.write(to: first.directory.appendingPathComponent("progress.log"))
+        XCTAssertEqual(AudiobookJob(manifest: manifest, engine: engine).state, .completed)
+        try FileManager.default.removeItem(at: first.partURL(1))
+        XCTAssertEqual(AudiobookJob(manifest: manifest, engine: engine).manifest.nextPending, 1)
+    }
+
+    /// A damaged manifest folder is removed by the listing; a readable one is kept.
+    @MainActor
+    func testStoredListingDropsFoldersWithoutAReadableManifest() throws {
+        let engine = EMASpeechEngine()
+        let broken = AudiobookJob.rootDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: broken, withIntermediateDirectories: true)
+        try Data("{ not json".utf8).write(to: broken.appendingPathComponent("manifest.json"))
+        let manifest = AudiobookManifest(title: "Saklı", chapters: [("Bir", "Kısa bir metin.")])
+        let kept = AudiobookJob(manifest: manifest, engine: engine)
+        defer { kept.discard() }
+        let ids = AudiobookJob.stored(engine: engine).map(\.manifest.id)
+        XCTAssertTrue(ids.contains(manifest.id))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: broken.path), "an unreadable job folder only occupies storage and must be removed")
+    }
 }

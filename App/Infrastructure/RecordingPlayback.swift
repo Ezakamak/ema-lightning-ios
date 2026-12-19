@@ -11,11 +11,17 @@ final class RecordingPlayback: NSObject, ObservableObject, AVAudioPlayerDelegate
     private var player: AVAudioPlayer?
     private var clock: Timer?
     private var interruption: NSObjectProtocol?
+    private var routeChange: NSObjectProtocol?
 
     override init() {
         super.init()
         interruption = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.pause() }
+        }
+        // Unplugging headphones or losing the Bluetooth device must pause, not continue on the loudspeaker.
+        routeChange = NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] note in
+            let raw = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            if raw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:)) == .oldDeviceUnavailable { Task { @MainActor in self?.pause() } }
         }
     }
     func play(_ recording: SpeechRecording, url: URL) throws {
@@ -53,7 +59,11 @@ final class RecordingPlayback: NSObject, ObservableObject, AVAudioPlayerDelegate
         position = duration; isPlaying = false; clock?.invalidate(); clock = nil
     }
     func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) { stop() }
-    deinit { clock?.invalidate(); if let interruption { NotificationCenter.default.removeObserver(interruption) } }
+    deinit {
+        clock?.invalidate()
+        if let interruption { NotificationCenter.default.removeObserver(interruption) }
+        if let routeChange { NotificationCenter.default.removeObserver(routeChange) }
+    }
     private enum PlaybackError: LocalizedError {
         case failed
         var errorDescription: String? { "Ses kaydı oynatılamadı." }

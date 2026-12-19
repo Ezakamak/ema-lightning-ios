@@ -2,6 +2,7 @@
 import Foundation
 import CoreML
 import JavaScriptCore
+import os
 import SpeechCore
 
 /// Native renderer for the optional Enpe AI voices: the three networks run in Core ML (CPU, GPU and Neural Engine as chosen by
@@ -23,8 +24,12 @@ actor EnpeCoreMLEngine {
             case .cpuAndNeuralEngine: return "CPU + Neural Engine"
             }
         }
-        var units: MLComputeUnits {
-            switch self {
+        var units: MLComputeUnits { Self.mlUnits(policy) }
+        /// The same choice in the pure-Swift policy type (identical raw values), so the policy is unit-tested on Linux.
+        var policy: EnpeComputeUnits { EnpeComputeUnits(rawValue: rawValue) ?? .cpuOnly }
+        init(policy: EnpeComputeUnits) { self = ComputeChoice(rawValue: policy.rawValue) ?? .cpuOnly }
+        static func mlUnits(_ policy: EnpeComputeUnits) -> MLComputeUnits {
+            switch policy {
             case .all: return .all
             case .cpuOnly: return .cpuOnly
             case .cpuAndGPU: return .cpuAndGPU
@@ -34,7 +39,10 @@ actor EnpeCoreMLEngine {
     }
 
     struct Failure: LocalizedError {
+        /// Why a native render failed; `EMASpeechEngine` falls back to the ONNX/WebKit path for every kind except cancellation.
+        enum Kind: String, Sendable { case runtime, modelFiles, memory, timeout }
         let message: String
+        var kind: Kind = .runtime
         var errorDescription: String? { message }
     }
 
@@ -49,12 +57,14 @@ actor EnpeCoreMLEngine {
     struct Timing: Sendable {
         var load = 0.0, text = 0.0, encoder = 0.0, decoder = 0.0, vocoder = 0.0, dsp = 0.0
         var sentences = 0, frames = 0, decoderCalls = 0
+        /// Compute units actually used for the last sentence (after thermal / power / background lowering), e.g. "cpuAndNeuralEngine".
+        var units = ""
         mutating func lap(_ keyPath: WritableKeyPath<Timing, Double>, _ clock: inout Date) {
             let now = Date(); self[keyPath: keyPath] += now.timeIntervalSince(clock); clock = now
         }
         var total: Double { load + text + encoder + decoder + vocoder + dsp }
         var summary: String {
-            String(format: "yükleme %.2f · metin %.2f · kodlayıcı %.2f · çözücü %.2f (%d çağrı) · ses kodlayıcı %.2f · DSP %.2f sn · %d cümle, %d kare",
+            (units.isEmpty ? "" : "[\(units)] ") + String(format: "yükleme %.2f · metin %.2f · kodlayıcı %.2f · çözücü %.2f (%d çağrı) · ses kodlayıcı %.2f · DSP %.2f sn · %d cümle, %d kare",
                    load, text, encoder, decoder, decoderCalls, vocoder, dsp, sentences, frames)
         }
     }
@@ -83,24 +93,74 @@ actor EnpeCoreMLEngine {
     private var tokenIDs: [String: Int] = [:]
     private var script: JSContext?
     private var models: [String: MLModel] = [:]
+    /// Device state source (thermal, low-power mode, background, memory warnings). Replaceable in tests.
+    private let runtime: EnpeRuntimeMonitor
+    private let trust: PackTrust
+    private var loadedUnits: EnpeComputeUnits?
+    private var busy = false
+    private var verifiedFingerprint: String?
+    /// Why the units of the last render differ from the requested choice (Turkish, shown in diagnostics); nil when they do not.
+    private(set) var lastLoweringReason: String?
+    private var warningsAtStart = 0
 
-    init(modelsDirectory: URL, packDirectory: URL, choice: ComputeChoice = .all) {
-        self.modelsDirectory = modelsDirectory; self.packDirectory = packDirectory; self.choice = choice
+    init(modelsDirectory: URL, packDirectory: URL, choice: ComputeChoice = .all, trust: PackTrust = .override, runtime: EnpeRuntimeMonitor = .shared) {
+        self.modelsDirectory = modelsDirectory; self.packDirectory = packDirectory; self.choice = choice; self.trust = trust; self.runtime = runtime
     }
 
     // MARK: Availability
 
+    /// How much a model folder is trusted: bundled files are covered by the app signature; installed files need a manifest with sizes and
+    /// SHA-256; the CI override folder may come without a manifest (it is then only checked structurally).
+    enum PackTrust: Sendable { case bundled, installed, override }
+
     /// Folder that holds `encoder.mlpackage`, `decoder.mlpackage`, `vocos.mlpackage`: bundled with preview builds, or installed later.
+    /// A folder whose files are missing, truncated or (for installed packs) without a valid manifest is never returned, so the app keeps the ONNX path.
     static func installedModelsDirectory(bundle: Bundle = .main, applicationSupport: URL? = nil) -> URL? {
-        var candidates: [URL] = []
-        if let bundled = bundle.url(forResource: "EnpeCoreML", withExtension: nil) { candidates.append(bundled) }
+        installedModels(bundle: bundle, applicationSupport: applicationSupport)?.directory
+    }
+    static func installedModels(bundle: Bundle = .main, applicationSupport: URL? = nil) -> (directory: URL, trust: PackTrust)? {
+        var candidates: [(URL, PackTrust)] = []
+        if let override = ProcessInfo.processInfo.environment["EMA_COREML_PACK_DIR"] { candidates.append((URL(fileURLWithPath: override, isDirectory: true), .override)) }
+        if let bundled = bundle.url(forResource: "EnpeCoreML", withExtension: nil) { candidates.append((bundled, .bundled)) }
         let support = applicationSupport ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        candidates.append(support.appendingPathComponent("EMA/Voices/enpe-coreml", isDirectory: true))
-        if let override = ProcessInfo.processInfo.environment["EMA_COREML_PACK_DIR"] { candidates.insert(URL(fileURLWithPath: override, isDirectory: true), at: 0) }
-        return candidates.first { hasAllPackages(in: $0) }
+        candidates.append((support.appendingPathComponent("EMA/Voices/enpe-coreml", isDirectory: true), .installed))
+        for (directory, trust) in candidates where hasAllPackages(in: directory) && structuralProblems(in: directory, trust: trust).isEmpty { return (directory, trust) }
+        return nil
     }
     static func hasAllPackages(in directory: URL) -> Bool {
         packageNames.allSatisfy { FileManager.default.fileExists(atPath: directory.appendingPathComponent("\($0).mlpackage").path) }
+    }
+    /// Byte sizes of every file below `directory`, keyed by relative path.
+    nonisolated static func fileSizes(in directory: URL) -> [String: Int] {
+        let root = directory.resolvingSymlinksInPath().path
+        guard let walker = FileManager.default.enumerator(at: directory.resolvingSymlinksInPath(), includingPropertiesForKeys: [.fileSizeKey, .isRegularFileKey]) else { return [:] }
+        var sizes: [String: Int] = [:]
+        while let url = walker.nextObject() as? URL {
+            guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey]), values.isRegularFile == true else { continue }
+            sizes[String(url.resolvingSymlinksInPath().path.dropFirst(root.count + 1))] = values.fileSize ?? 0
+        }
+        return sizes
+    }
+    static func loadManifest(in directory: URL) -> EnpePackManifest? {
+        (try? Data(contentsOf: directory.appendingPathComponent(EnpePackManifest.fileName))).flatMap { try? JSONDecoder().decode(EnpePackManifest.self, from: $0) }
+    }
+    /// Cheap integrity check (sizes only), safe to run on every start. Hashes are checked once, see `verifyHashesIfNeeded`.
+    nonisolated static func structuralProblems(in directory: URL, trust: PackTrust) -> [EnpePackManifest.Problem] {
+        let sizes = fileSizes(in: directory)
+        if let manifest = loadManifest(in: directory) {
+            var problems = manifest.checkSizes(present: sizes)
+            // the manifest must describe every package, or a missing package would go unnoticed
+            for name in packageNames where !manifest.files.contains(where: { $0.path.hasPrefix("\(name).mlpackage/") }) { problems.append(.notAPack("\(name).mlpackage")) }
+            return problems
+        }
+        if trust == .installed { return [.missing(EnpePackManifest.fileName)] }
+        // bundled / override without manifest: every package must at least contain its model description and weights
+        return packageNames.flatMap { name -> [EnpePackManifest.Problem] in
+            let prefix = "\(name).mlpackage/"
+            let own = sizes.filter { $0.key.hasPrefix(prefix) }
+            if own[prefix + "Manifest.json"] == nil { return [.notAPack(name + ".mlpackage")] }
+            return own.values.contains { $0 > 0 } ? [] : [.notAPack(name + ".mlpackage")]
+        }
     }
     /// Core ML multi-function packages need iOS 18; older systems keep the ONNX/WebKit path.
     nonisolated static var isSupportedSystem: Bool { if #available(iOS 18.0, macOS 15.0, *) { return true } else { return false } }
@@ -108,7 +168,54 @@ actor EnpeCoreMLEngine {
     func setComputeChoice(_ newValue: ComputeChoice) {
         guard newValue != choice else { return }
         choice = newValue
-        models.removeAll()
+    }
+
+    /// Bytes the compiled-model cache occupies (shown in Settings next to the delete button).
+    nonisolated static func compiledCacheBytes() -> Int {
+        fileSizes(in: compiledCacheDirectory(create: false)).values.reduce(0, +)
+    }
+    /// Deletes every compiled model (they are rebuilt from the packages on next use). Never touches the packages themselves.
+    nonisolated static func deleteCompiledCache() {
+        try? FileManager.default.removeItem(at: compiledCacheDirectory(create: false))
+    }
+    func releaseLoadedModels() { models.removeAll(); loadedUnits = nil }
+    /// Called on a memory warning: drops the loaded networks (they are loaded again, from the compiled cache, when needed).
+    func handleMemoryWarning() { releaseLoadedModels() }
+
+    nonisolated private static func compiledCacheDirectory(create: Bool) -> URL {
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("EMA/Voices/enpe-coreml-compiled", isDirectory: true)
+        if create {
+            try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
+            var excluded = URLResourceValues(); excluded.isExcludedFromBackup = true
+            var mutable = support; try? mutable.setResourceValues(excluded)
+        }
+        return support
+    }
+
+    /// Identity of the model files: the manifest fingerprint when there is one, otherwise a fingerprint of file names and sizes.
+    private func packFingerprint() -> String { Self.fingerprint(of: modelsDirectory) }
+    nonisolated static func fingerprint(of directory: URL) -> String {
+        if let manifest = loadManifest(in: directory) { return manifest.fingerprint }
+        let weak = fileSizes(in: directory).filter { !$0.key.hasPrefix(".") }.map { EnpePackManifest.Entry(path: $0.key, size: $0.value, sha256: "-") }
+        return EnpePackManifest(files: weak).fingerprint
+    }
+
+    /// Hashes every file once per manifest (installed packs, and the CI folder when it has a manifest), then leaves a marker so later starts only compare sizes.
+    private func verifyHashesIfNeeded() async throws {
+        let problems = Self.structuralProblems(in: modelsDirectory, trust: trust)
+        if let first = problems.first { throw Failure(message: first.message, kind: .modelFiles) }
+        guard trust != .bundled, let manifest = Self.loadManifest(in: modelsDirectory) else { return }
+        let fingerprint = manifest.fingerprint
+        if verifiedFingerprint == fingerprint { return }
+        let marker = Self.compiledCacheDirectory(create: true).appendingPathComponent("verified-\(fingerprint.prefix(16))")
+        if FileManager.default.fileExists(atPath: marker.path) { verifiedFingerprint = fingerprint; return }
+        let root = modelsDirectory
+        let result: [EnpePackManifest.Problem] = try await Task.detached(priority: .utility) {
+            try manifest.checkHashes { try EnpeSHA256.hex(ofFile: root.appendingPathComponent($0)) }
+        }.value
+        if let first = result.first { throw Failure(message: first.message, kind: .modelFiles) }
+        FileManager.default.createFile(atPath: marker.path, contents: Data())
+        verifiedFingerprint = fingerprint
     }
 
     // MARK: Loading
@@ -157,47 +264,89 @@ actor EnpeCoreMLEngine {
         return sentences
     }
 
-    private func compiledModel(_ kind: String, bucket: Int) async throws -> MLModel {
-        let key = "\(kind)/\(bucket)/\(choice.rawValue)"
+    /// Compute units for the next sentence: the requested choice, lowered when the device is hot, in low-power mode or in the background.
+    private func currentUnits() -> EnpeComputeUnits {
+        let decision = EnpeComputePolicy.effective(requested: choice.policy, conditions: runtime.conditions())
+        lastLoweringReason = decision.reason
+        if let loaded = loadedUnits, loaded != decision.units { models.removeAll() }   // never keep two sets of networks in memory
+        loadedUnits = decision.units
+        return decision.units
+    }
+
+    private func compiledModel(_ kind: String, bucket: Int, units: EnpeComputeUnits) async throws -> MLModel {
+        let key = "\(kind)/\(bucket)/\(units.rawValue)"
         if let model = models[key] { return model }
-        let package = modelsDirectory.appendingPathComponent("\(kind).mlpackage")
-        let compiled = try await compiledURL(for: package, kind: kind)
+        guard #available(iOS 18.0, macOS 15.0, *) else { throw Failure(message: "Core ML hızlandırması iOS 18 gerektirir.") }
         let configuration = MLModelConfiguration()
-        configuration.computeUnits = choice.units
-        if #available(iOS 18.0, macOS 15.0, *) { configuration.functionName = "b\(bucket)" } else {
-            throw Failure(message: "Core ML hızlandırması iOS 18 gerektirir.")
+        configuration.computeUnits = ComputeChoice.mlUnits(units)
+        configuration.functionName = "b\(bucket)"
+        let package = modelsDirectory.appendingPathComponent("\(kind).mlpackage")
+        var compiled = try await compiledURL(for: package, kind: kind)
+        let model: MLModel
+        do { model = try MLModel(contentsOf: compiled, configuration: configuration) }
+        catch {
+            // A cached compiled model that no longer loads (damaged, or left by another system build) is dropped and rebuilt once.
+            try? FileManager.default.removeItem(at: compiled)
+            compiled = try await compiledURL(for: package, kind: kind)
+            do { model = try MLModel(contentsOf: compiled, configuration: configuration) }
+            catch { throw Failure(message: "Core ML modeli yüklenemedi (\(kind)): \(error.localizedDescription)", kind: .modelFiles) }
         }
-        let model = try MLModel(contentsOf: compiled, configuration: configuration)
         models[key] = model
         return model
     }
 
-    /// Compiles a package once per version into Application Support (Core ML would otherwise recompile after every launch).
-    private func compiledURL(for package: URL, kind: String) async throws -> URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("EMA/Voices/enpe-coreml-compiled", isDirectory: true)
-        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-        var excluded = URLResourceValues(); excluded.isExcludedFromBackup = true
-        var mutable = support; try? mutable.setResourceValues(excluded)
-        let values = try package.resourceValues(forKeys: [.contentModificationDateKey])
-        let stamp = Int(values.contentModificationDate?.timeIntervalSince1970 ?? 0)
-        let target = support.appendingPathComponent("\(kind)-\(stamp).mlmodelc", isDirectory: true)
-        if FileManager.default.fileExists(atPath: target.path) { return target }
+    /// Location of the compiled form of `kind.mlpackage`; compiles it first when no entry exists for the current files and OS build.
+    /// `MLModel.compileModel` writes into a temporary folder that the system may delete, and Core ML would otherwise compile again after every
+    /// launch, so the result is moved into Application Support under a name made from the file fingerprint and the OS build.
+    func compiledURL(for package: URL, kind: String) async throws -> URL {
+        try await verifyHashesIfNeeded()
+        let cache = Self.compiledCacheDirectory(create: true)
+        let key = EnpeModelCacheKey(osBuild: EnpeSystem.osBuild, modelFingerprint: packFingerprint())
+        let target = cache.appendingPathComponent(key.directoryName(kind: kind), isDirectory: true)
+        if FileManager.default.fileExists(atPath: target.appendingPathComponent("coremldata.bin").path) { return target }
+        try? FileManager.default.removeItem(at: target)   // an entry without its core file is an interrupted move
         let temporary = try await MLModel.compileModel(at: package)
-        for old in (try? FileManager.default.contentsOfDirectory(at: support, includingPropertiesForKeys: nil)) ?? [] where old.lastPathComponent.hasPrefix("\(kind)-") {
-            try? FileManager.default.removeItem(at: old)
+        let staging = cache.appendingPathComponent(".tmp-\(kind)-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.moveItem(at: temporary, to: staging)
+        try FileManager.default.moveItem(at: staging, to: target)   // same volume: atomic rename
+        for stale in key.staleEntries(kind: kind, existing: (try? FileManager.default.contentsOfDirectory(atPath: cache.path)) ?? []) {
+            try? FileManager.default.removeItem(at: cache.appendingPathComponent(stale))
         }
-        try FileManager.default.moveItem(at: temporary, to: target)
         return target
+    }
+
+    // MARK: Warm-up
+
+    /// Loads (and, on the first ever use, compiles) the smallest networks and runs one tiny render, so the first real request does not pay for
+    /// it. Low priority: skipped when the device is warm, in low-power mode, in the background or already rendering. The result is discarded.
+    @discardableResult
+    func prewarm(voice: String, choice requested: ComputeChoice) async -> Timing? {
+        guard !busy else { return nil }
+        let conditions = runtime.conditions()
+        guard conditions.thermal < .fair, !conditions.lowPowerMode, !conditions.inBackground else { return nil }
+        return try? await render(text: "Merhaba.", voice: voice, pronunciations: [], choice: requested, seed: 1).timing
     }
 
     // MARK: Rendering
 
     /// Renders `text` with one of the nine voices. `onSentence` receives (done, total) after every finished sentence.
+    /// One render at a time: a second call waits (up to a minute) for the first to unwind, e.g. after Stop or when a background warm-up is
+    /// still loading models; it never interleaves with it.
     func render(text: String, voice: String, pronunciations: [[String: String]], choice requested: ComputeChoice? = nil, seed: UInt32 = 42,
                 onSentence: (@Sendable (Int, Int) -> Void)? = nil) async throws -> Output {
+        var waited = 0.0
+        while busy {
+            guard waited < 60 else { throw Failure(message: "Core ML motoru başka bir işle meşgul.") }
+            try await Task.sleep(for: .milliseconds(50)); waited += 0.05
+        }
+        busy = true
+        defer { busy = false }
         if let requested { setComputeChoice(requested) }
+        try Self.checkAvailableMemory()
+        warningsAtStart = runtime.memoryWarningCount
         var timing = Timing()
         var clock = Date()
+        try await verifyHashesIfNeeded()
         let config = try loadConfig()
         guard let speaker = config.voice_map[voice] else { throw Failure(message: "Bilinmeyen Enpe sesi.") }
         let sentences = try prepare(text, pronunciations: pronunciations)
@@ -208,7 +357,11 @@ actor EnpeCoreMLEngine {
         let schedule = EnpeDSP.swaySchedule(steps: config.recommended_steps, sway: config.sway_s)
         for (index, sentence) in sentences.enumerated() {
             try Task.checkCancellation()
-            chunks.append(contentsOf: try await renderSentence(sentence, speaker: speaker, config: config, schedule: schedule, rng: &rng, timing: &timing, depth: 0))
+            try await waitWhileCritical()
+            try handleMemoryPressure()
+            let units = currentUnits()
+            timing.units = units.rawValue
+            chunks.append(contentsOf: try await renderSentence(sentence, speaker: speaker, config: config, schedule: schedule, units: units, rng: &rng, timing: &timing, depth: 0))
             timing.sentences += 1
             onSentence?(index + 1, sentences.count)
         }
@@ -220,7 +373,7 @@ actor EnpeCoreMLEngine {
             guard sample.isFinite else { throw Failure(message: "Model sonlu olmayan ses döndürdü.") }
             energy += Double(sample * sample); peak = max(peak, abs(sample))
         }
-        guard audio.count <= EnpeDSP.outputRate * 180 else { throw Failure(message: "Ses 180 saniyelik bellek sınırını aşıyor.") }
+        guard audio.count <= EnpeDSP.outputRate * 180 else { throw Failure(message: "Ses 180 saniyelik bellek sınırını aşıyor.", kind: .memory) }
         guard audio.count >= EnpeDSP.outputRate / 10, peak > 1e-5 else { throw Failure(message: "Model boş veya sessiz ses döndürdü.") }
         let wav = EnpeDSP.wav(audio)
         timing.lap(\.dsp, &clock)
@@ -228,16 +381,40 @@ actor EnpeCoreMLEngine {
                       normalizedText: sentences.joined(separator: " "), timing: timing)
     }
 
+    /// Refuses to start (so the caller falls back) when the system reports very little memory left for the app. 0 means "unknown" (simulator).
+    private static let minimumAvailableBytes = 160 * 1_048_576
+    private static func checkAvailableMemory() throws {
+        #if os(iOS) && !targetEnvironment(simulator)
+        let available = os_proc_available_memory()
+        if available > 0, available < minimumAvailableBytes {
+            throw Failure(message: "Core ML için yeterli bellek yok (\(available / 1_048_576) MB kaldı).", kind: .memory)
+        }
+        #endif
+    }
+    /// First memory warning during a render: drop the loaded networks and continue (they reload from the compiled cache). A second one: give up.
+    private func handleMemoryPressure() throws {
+        let warnings = runtime.memoryWarningCount - warningsAtStart
+        if warnings >= 2 { throw Failure(message: "Bellek uyarısı: Core ML işlemi bırakıldı.", kind: .memory) }
+        if warnings == 1, loadedUnits != nil { releaseLoadedModels() }
+    }
+    /// At a critical thermal state rendering pauses (up to a minute) so the device can cool; it then continues on the CPU only.
+    private func waitWhileCritical() async throws {
+        var waited = 0.0
+        while runtime.conditions().thermal == .critical, waited < 60 {
+            try await Task.sleep(for: .seconds(2)); waited += 2
+        }
+    }
+
     /// One normalised sentence. A sentence that exceeds the largest converted size (very long, or numbers that expanded into many words)
     /// is cut near its middle at a comma or space and both halves are rendered, so a request never fails because of its length.
-    private func renderSentence(_ sentence: String, speaker: Int, config: Config, schedule: [Float], rng: inout EnpeDSP.Mulberry32,
+    private func renderSentence(_ sentence: String, speaker: Int, config: Config, schedule: [Float], units: EnpeComputeUnits, rng: inout EnpeDSP.Mulberry32,
                                 timing: inout Timing, depth: Int) async throws -> [[Float]] {
         var ids: [Int] = []
         for scalar in sentence.unicodeScalars { if let id = tokenIDs[String(scalar)] { ids.append(id) } }
         if ids.isEmpty { return [] }
         var clock = Date()
         if let tokenBucket = Self.tokenBuckets.first(where: { $0 >= ids.count }) {
-            let encoderModel = try await compiledModel("encoder", bucket: tokenBucket)
+            let encoderModel = try await compiledModel("encoder", bucket: tokenBucket, units: units)
             timing.lap(\.load, &clock)
             let encoded = try Self.runEncoder(encoderModel, ids: ids, bucket: tokenBucket, speaker: speaker)
             timing.lap(\.encoder, &clock)
@@ -245,8 +422,8 @@ actor EnpeCoreMLEngine {
             let (muY, frames) = EnpeDSP.expand(tokenMeans: encoded.muX, durations: durations)
             guard frames <= 4000 else { throw Failure(message: "Süre tahmini olağandışı uzun.") }
             if let frameBucket = Self.frameBuckets.first(where: { $0 >= frames }) {
-                let decoderModel = try await compiledModel("decoder", bucket: frameBucket)
-                let vocoderModel = try await compiledModel("vocos", bucket: frameBucket)
+                let decoderModel = try await compiledModel("decoder", bucket: frameBucket, units: units)
+                let vocoderModel = try await compiledModel("vocos", bucket: frameBucket, units: units)
                 timing.lap(\.load, &clock)
                 var x = EnpeDSP.gaussian(count: EnpeDSP.mels * frames, scale: 0.667, rng: &rng)
                 let padded = try PaddedInputs(frames: frames, bucket: frameBucket, mu: muY, speaker: encoded.spk)
@@ -269,8 +446,8 @@ actor EnpeCoreMLEngine {
         guard depth < 4, let (head, tail) = Self.splitNearMiddle(sentence) else {
             throw Failure(message: "Cümle dönüştürülemeyecek kadar uzun.")
         }
-        var out = try await renderSentence(head, speaker: speaker, config: config, schedule: schedule, rng: &rng, timing: &timing, depth: depth + 1)
-        out.append(contentsOf: try await renderSentence(tail, speaker: speaker, config: config, schedule: schedule, rng: &rng, timing: &timing, depth: depth + 1))
+        var out = try await renderSentence(head, speaker: speaker, config: config, schedule: schedule, units: units, rng: &rng, timing: &timing, depth: depth + 1)
+        out.append(contentsOf: try await renderSentence(tail, speaker: speaker, config: config, schedule: schedule, units: units, rng: &rng, timing: &timing, depth: depth + 1))
         return out
     }
 

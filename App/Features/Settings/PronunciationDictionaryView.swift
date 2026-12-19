@@ -86,9 +86,9 @@ struct PronunciationDictionaryView: View {
     }
     private func row(_ rule: PronunciationRule, enabled: Bool, badge: String?) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            HStack {
-                Text(rule.word).font(.subheadline.weight(.semibold))
-                Spacer()
+            AdaptiveStack(horizontalAlignment: .leading, verticalAlignment: .firstTextBaseline, spacing: 8, verticalSpacing: 3) {
+                Text(rule.word).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if !enabled { Text("Kapalı").font(.caption).foregroundStyle(.secondary) }
                 else if let badge { Text(badge).font(.caption).foregroundStyle(.secondary) }
             }
@@ -161,7 +161,7 @@ private struct PronunciationSyncSection: View {
             if let date = sync.lastSuccess { LabeledContent("Son başarılı kontrol") { Text(date, style: .date) } }
             Text(sync.message).font(.footnote).foregroundStyle(.secondary)
             Button { Task { await sync.check(force: true) } } label: {
-                HStack { Text("Güncellemeleri kontrol et"); if sync.checking { ProgressView() } }
+                AdaptiveStack(horizontalAlignment: .leading, spacing: 8, verticalSpacing: 6) { Text("Güncellemeleri kontrol et").fixedSize(horizontal: false, vertical: true); if sync.checking { ProgressView() } }
             }.disabled(sync.checking)
             Text("Ses üretimi cihazınızda yapılır. Metinleriniz, sesleriniz ve kişisel sözlüğünüz gönderilmez. İnternet olmadan kayıtlı kurallar kullanılır.")
                 .font(.footnote).foregroundStyle(.secondary)

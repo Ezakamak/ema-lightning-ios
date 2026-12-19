@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import Foundation
+import Combine
 import CryptoKit
 
 /// One selectable voice of an optional voice pack.
@@ -10,9 +11,16 @@ struct AlternativeVoice: Identifiable, Hashable, Sendable {
 }
 
 struct VoicePackFile: Sendable, Equatable {
+    /// Local file name (flat inside the pack folder; this is also the name the loopback server serves).
     let name: String
     let bytes: Int64
     let sha256: String
+    /// Path below the pack's `remoteFolder` when it differs from `name` (the Antalia files sit in `models/` and `assets/`).
+    let remotePath: String?
+    init(name: String, bytes: Int64, sha256: String, remotePath: String? = nil) {
+        self.name = name; self.bytes = bytes; self.sha256 = sha256; self.remotePath = remotePath
+    }
+    var remoteName: String { remotePath ?? name }
 }
 
 /// An optional, user-downloaded voice pack: pinned Hugging Face revision, exact file sizes and SHA-256 hashes.
@@ -26,10 +34,24 @@ struct VoicePack: Sendable, Identifiable, Equatable {
     let voices: [AlternativeVoice]
     /// Shown (and must be accepted) before the first download.
     let consentLines: [String]
+    /// Which inference pipeline reads the files. Decides the loopback directory, the Worker and whether Core ML applies.
+    var kind: Kind = .enpe
+    enum Kind: String, Sendable { case enpe, antalia }
+    /// Name used in front of a voice title ("Enpe AI · Erkek 3"); also the label of the engine in recordings.
+    var engineName: String = "Enpe AI"
+    /// One-line licence summary shown in Settings and in the consent screen.
+    var licenseSummary: String = "Apache-2.0 · Vocos MIT"
+    /// Bundled licence texts (App/Resources/EMA/licenses/<prefix>-NOTICE.md, -LICENSE, -model-card.md).
+    var licenseFilePrefix: String = "enpe-ai-tts"
     var totalBytes: Int64 { files.reduce(0) { $0 + $1.bytes } }
     var allowedFileNames: Set<String> { Set(files.map(\.name)) }
     /// Directory name served by the loopback server for this pack's model files.
-    var serverDirectory: String { "models-enpe" }
+    var serverDirectory: String { kind == .antalia ? "models-antalia" : "models-enpe" }
+    /// The bundled Worker (below the EMA folder) that renders `voice` from this pack.
+    func workerFile(voice: String) -> String { "alt/\(kind == .antalia ? "antalia" : "enpe")-worker.js?voice=\(voice)" }
+    /// The optional native Core ML path exists only for the Enpe models.
+    var supportsCoreML: Bool { kind == .enpe }
+    func displayName(of voice: AlternativeVoice) -> String { "\(engineName) · \(voice.title)" }
 
     /// Enpeai/enpe-ai-tts, INT8 6-step "Turbo6" (Apache-2.0; Vocos vocoder MIT). Hashes: HF LFS metadata, re-checked by download.
     static let enpeTurbo6 = VoicePack(
@@ -55,6 +77,80 @@ struct VoicePack: Sendable, Identifiable, Equatable {
             "İndirme huggingface.co adresine bağlanır; yazdığın metin hiçbir yere gönderilmez. Sesler indirildikten sonra çevrimdışı çalışır.",
             "Bu sesler yapay zekâ ile üretilmiş sentetik konuşmadır. Başkasını taklit etmek, aldatmak veya dolandırıcılık için kullanmak yasaktır.",
         ])
+}
+
+extension VoicePack {
+    /// PatientDesk AI "Antalia-2 Mini" 1.0.1, fp32 ONNX graphs from the Hugging Face Space cloud0day3/antalia-mini at a pinned commit
+    /// (Apache-2.0; weights unmodified). The sizes and hashes are the Space's LFS metadata and were re-checked by downloading;
+    /// `scripts/voicepack/check_pack_catalog.py` compares them with `scripts/voicepack/antalia-pack.json`.
+    static let antalia2Mini = VoicePack(
+        id: "antalia-mini",
+        title: "Antalia-2 Mini sesi",
+        summary: "Tek (sentetik) erkek Türkçe ses, 48 kHz. İlk indirmeden sonra çevrimdışı çalışır.",
+        remoteFolder: URL(string: "https://huggingface.co/spaces/cloud0day3/antalia-mini/resolve/b85000d2c360a531b403e6142829de6f0f858c71")!,
+        files: [
+            VoicePackFile(name: "manifest.json", bytes: 2_477, sha256: "3e5a3829d64f020f55fda80535f944695640952d97389e5abf480e873954cc88", remotePath: "models/manifest.json"),
+            VoicePackFile(name: "text.onnx", bytes: 4_048_328, sha256: "6b74570a31734f9aebb121dce04a44f09c2aa0fbe0d299147c4506b4546b2ce8", remotePath: "models/text.onnx"),
+            VoicePackFile(name: "cond.onnx", bytes: 613_058, sha256: "55aa32749a8a6f8180f06694e9b36a10b2c632d8ecd250e04be6823bfc2b15ec", remotePath: "models/cond.onnx"),
+            VoicePackFile(name: "flow.onnx", bytes: 10_288_080, sha256: "0ec1fca11bad905e8fba85c2855ae08042a0787e244d7cbc525059349ffc16a5", remotePath: "models/flow.onnx"),
+            VoicePackFile(name: "vocoder.onnx", bytes: 15_758_929, sha256: "4deec2f68e03e59b949a27c5bc4e775879625e836980cfe00d81408520dd3cfa", remotePath: "models/vocoder.onnx"),
+            VoicePackFile(name: "frontend-data.json.gz", bytes: 560_861, sha256: "9f25ae01718643d5572deb11b586fb5ee2d443176990f8a39e2c073617a01453", remotePath: "assets/frontend-data.json.gz"),
+        ],
+        voices: [AlternativeVoice(id: "antalia_erkek", title: "Erkek", isFemale: false)],
+        consentLines: [
+            "Model: Antalia-2 Mini 1.0.1 (PatientDesk AI, Apache-2.0). Metin ön yüzü verisi kısmen CMU Telaffuz Sözlüğü’nden türetilmiştir (BSD tarzı bildirim). Dosyalar değiştirilmeden indirilir ve SHA-256 ile doğrulanır.",
+            "İndirme huggingface.co adresine bağlanır; yazdığın metin hiçbir yere gönderilmez. Ses indirildikten sonra çevrimdışı çalışır.",
+            "Bu ses yapay zekâ ile üretilmiş sentetik bir erkek sesidir; gerçek bir kişinin sesi değildir. Başkasını taklit etmek, aldatmak veya dolandırıcılık için kullanmak yasaktır; paylaştığın kayıtlarda sesin yapay olduğunu belirt.",
+        ],
+        kind: .antalia, engineName: "Antalia-2 Mini", licenseSummary: "Apache-2.0 · CMU sözlük bildirimi", licenseFilePrefix: "antalia-mini")
+
+    /// Every optional pack the app can offer, in the order Settings lists them.
+    static let all: [VoicePack] = [.enpeTurbo6, .antalia2Mini]
+    static func pack(forVoice voice: String) -> VoicePack? { all.first { $0.voices.contains { $0.id == voice } } }
+    /// "Enpe AI · Erkek 3", "Antalia-2 Mini · Erkek"; falls back to the raw id for an unknown voice.
+    static func displayName(forVoice voice: String) -> String {
+        guard let pack = pack(forVoice: voice), let item = pack.voices.first(where: { $0.id == voice }) else { return voice }
+        return pack.displayName(of: item)
+    }
+}
+
+/// One `VoicePackStore` per pack. Settings, the speech view model and the engine all ask the same catalog, so a voice of any pack
+/// is found, selected and served without knowing which pack it belongs to.
+@MainActor
+final class VoicePackCatalog: ObservableObject {
+    static let shared = VoicePackCatalog()
+    private(set) var stores: [String: VoicePackStore] = [:]
+    private var forwarding: [String: AnyCancellable] = [:]
+    private let root: URL
+    init(root: URL = VoicePackStore.defaultRoot) { self.root = root }
+
+    func store(for pack: VoicePack) -> VoicePackStore {
+        if let existing = stores[pack.id] { return existing }
+        let created = VoicePackStore(pack: pack, rootDirectory: root)
+        adopt(created)
+        return created
+    }
+    /// Makes an already created store (for example the one injected into the speech view model) the catalog's store for its pack.
+    /// Any store's state change also publishes a change of the catalog, so a view that observes only the catalog stays current.
+    func adopt(_ store: VoicePackStore) {
+        guard stores[store.pack.id] !== store else { return }
+        stores[store.pack.id] = store
+        forwarding[store.pack.id] = store.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+    }
+    /// Emits (pack id, NEW state) whenever any pack's state changes, including every download progress step. The new value is
+    /// delivered with the event because `@Published` fires before the stored property changes.
+    var stateChanges: AnyPublisher<(packID: String, state: VoicePackStore.State), Never> {
+        Publishers.MergeMany(VoicePack.all.map { pack in store(for: pack).$state.map { (packID: pack.id, state: $0) } }).eraseToAnyPublisher()
+    }
+    func store(forVoice voice: String) -> VoicePackStore? { VoicePack.pack(forVoice: voice).map(store(for:)) }
+    /// The folder the engine may serve for `voice`, only while that pack is complete.
+    func installedDirectory(forVoice voice: String) -> URL? { store(forVoice: voice)?.installedDirectory }
+    func isInstalled(voice: String) -> Bool { store(forVoice: voice)?.isInstalled ?? false }
+    var anyInstalled: Bool { VoicePack.all.contains { store(for: $0).isInstalled } }
+    /// First installed voice id, used as the default when the remembered one is gone.
+    var firstInstalledVoice: String? {
+        VoicePack.all.first { store(for: $0).isInstalled }?.voices.first?.id
+    }
 }
 
 enum VoicePackError: LocalizedError, Equatable {
@@ -170,7 +266,7 @@ final class VoicePackStore: ObservableObject {
                 }
             }
             state = .downloading(fraction: Double(base) / Double(total), file: file.name)
-            var request = URLRequest(url: baseURL.appendingPathComponent(file.name))
+            var request = URLRequest(url: baseURL.appendingPathComponent(file.remoteName))
             request.timeoutInterval = 60
             let (temporary, response) = try await session.download(for: request, delegate: progress)
             defer { try? fm.removeItem(at: temporary) }

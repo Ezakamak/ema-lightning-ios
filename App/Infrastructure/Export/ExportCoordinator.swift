@@ -4,6 +4,7 @@ import Combine
 import SwiftUI
 import UIKit
 import AVFoundation
+import SpeechCore
 
 enum ExportFormat: String, CaseIterable, Identifiable {
     case wav = "WAV", m4a = "M4A", mp3 = "MP3", mp4 = "MP4"
@@ -44,8 +45,9 @@ final class ExportCoordinator: ObservableObject {
             let root = FileManager.default.temporaryDirectory.appendingPathComponent("EMA-Exports", isDirectory: true)
             let directory = root.appendingPathComponent(id.uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-            let title = recording.title.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? String($0) : "-" }.joined()
-            let url = directory.appendingPathComponent("EMA-\(String(title.prefix(48))).\(format.rawValue.lowercased())")
+            // Turkish letters stay; separators and reserved characters never reach the file system (see ExportFileName).
+            let title = ExportFileName.sanitize(recording.title, fallback: "Kayıt")
+            let url = directory.appendingPathComponent("EMA - \(title).\(format.rawValue.lowercased())")
             do {
                 try Task.checkCancellation()
                 if format == .wav {
@@ -54,7 +56,9 @@ final class ExportCoordinator: ObservableObject {
                     try await M4AExporter.export(source: source, destination: url)
                 } else if format == .mp3 {
                     guard let library else { throw MediaExportError.failed("Paketlenmiş MP3 kodlayıcı bulunamadı.") }
-                    try MP3Encoder.encode(source: source, destination: url, library: library)
+                    try MP3Encoder.encode(source: source, destination: url, library: library) { value in
+                        Task { @MainActor [weak self] in guard self?.operationID == id else { return }; self?.progress = value }
+                    }
                 } else {
                     try await CaptionVideoExporter.export(recording: recording, audioURL: source, destination: url, logoURL: logo) { value in
                         Task { @MainActor [weak self] in

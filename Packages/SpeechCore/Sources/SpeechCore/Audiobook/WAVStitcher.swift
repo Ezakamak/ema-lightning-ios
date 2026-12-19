@@ -2,13 +2,14 @@
 import Foundation
 
 public enum WAVError: Error, LocalizedError, Equatable {
-    case notWAV, unsupported(String), formatMismatch, tooLarge, noParts
+    case notWAV, unsupported(String), formatMismatch, tooLarge, noParts, truncated
     public var errorDescription: String? {
         switch self {
         case .notWAV: return "Parça geçerli bir WAV dosyası değil."
         case .unsupported(let d): return "Desteklenmeyen WAV biçimi: \(d)"
         case .formatMismatch: return "Parçaların örnekleme hızı veya kanal sayısı farklı."
         case .tooLarge: return "Birleşik WAV 4 GB sınırını aşıyor. Bölümleri ayrı dosyalar olarak dışa aktarın."
+        case .truncated: return "Ses parçası yarım kalmış (dosya beklenenden kısa)."
         case .noParts: return "Birleştirilecek ses parçası yok."
         }
     }
@@ -26,7 +27,7 @@ public struct WAVInfo: Equatable, Sendable {
 
 public enum WAVFile {
     /// Parses RIFF chunks from the file head without loading the audio.
-    public static func info(at url: URL) throws -> WAVInfo {
+    public static func info(at url: URL, strict: Bool = false) throws -> WAVInfo {
         let handle = try FileHandle(forReadingFrom: url)
         defer { try? handle.close() }
         guard let head = try handle.read(upToCount: 12), head.count == 12,
@@ -44,14 +45,24 @@ public enum WAVFile {
             } else if id == "data" {
                 guard let (tag, channels, rate, bits) = format else { throw WAVError.notWAV }
                 guard tag == 1 || tag == 0xFFFE, bits == 16 else { throw WAVError.unsupported("yalnızca 16 bit PCM") }
+                // Zero channels or a zero rate would divide by zero in every duration/frame calculation.
+                guard (1...8).contains(channels), rate >= 8_000, rate <= 384_000 else { throw WAVError.unsupported("kanal sayısı veya örnekleme hızı geçersiz") }
                 let fileSize = try handle.seekToEnd()
                 let available = fileSize > offset + 8 ? fileSize - offset - 8 : 0
+                // A finished part must hold every byte its header promises; a shorter file is an interrupted write.
+                if strict, size != 0, size != 0xFFFF_FFFF, size > available { throw WAVError.truncated }
+                if strict, available == 0 { throw WAVError.truncated }
                 // A streaming writer may have left 0 or 0xFFFFFFFF as the size: use what the file really holds.
                 let length = (size == 0 || size == 0xFFFF_FFFF || size > available) ? available : size
                 return WAVInfo(sampleRate: rate, channels: channels, bitsPerSample: bits, dataOffset: offset + 8, dataLength: length - length % UInt64(max(1, channels * 2)))
             }
             offset += 8 + size + (size % 2)
         }
+    }
+    /// True when the file is a complete, playable part: valid header and all promised sample bytes present.
+    public static func isIntact(at url: URL) -> Bool {
+        guard let info = try? info(at: url, strict: true) else { return false }
+        return info.dataLength >= UInt64(info.bytesPerFrame)
     }
     static func le16(_ d: Data, _ o: Int) -> Int { Int(d[d.startIndex + o]) | Int(d[d.startIndex + o + 1]) << 8 }
     static func le32(_ d: Data, _ o: Int) -> Int { le16(d, o) | le16(d, o + 2) << 16 }
