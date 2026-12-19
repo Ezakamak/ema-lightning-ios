@@ -47,7 +47,7 @@ public enum MP4ChapterTrack {
             case .invalidDuration: return "Toplam süre geçersiz veya son bölümün başlangıcından kısa."
             case .invalidLanguage: return "Dil kodu üç küçük harften oluşmalı (ör. tur)."
             case .alreadyHasChapterTrack: return "Ses izi zaten bir bölüm izine bağlı."
-            case .tooLarge: return "Dosya bölüm izi eklemek için çok büyük (32 bit ofset sınırı)."
+            case .tooLarge: return "Dosya tek M4A olarak bölüm işareti eklemek için çok büyük (4 GB 32 bit sınırı). Bölümleri ayrı dosyalar olarak paylaşın."
             }
         }
     }

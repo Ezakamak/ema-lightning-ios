@@ -12,18 +12,21 @@ enum EngineChoice: String, CaseIterable, Identifiable {
 }
 
 /// How the optional Enpe voices are computed. Only offered when the converted Core ML packages are present.
+/// "Otomatik" is not Apple's `.all`: it is the winner of this device's own first-use measurement, and "Yalnız CPU" until one exists.
 enum Acceleration: String, CaseIterable, Identifiable {
     case automatic, cpu, gpu, neuralEngine, onnx
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .automatic: return "Otomatik (önerilen)"
+        case .automatic: return "Otomatik (bu cihazda ölçülür; önerilen)"
         case .cpu: return "Yalnız CPU"
         case .gpu: return "CPU + GPU"
         case .neuralEngine: return "CPU + Neural Engine"
         case .onnx: return "ONNX / WebKit (eski yol, yavaş)"
         }
     }
+    /// What the explicit choice means for Core ML. For `.automatic` this is Apple's own `.all` (used only by the speed comparison);
+    /// normal requests resolve "Otomatik" through `SpeechViewModel.resolvedAutomatic`.
     var compute: EnpeCoreMLEngine.ComputeChoice {
         switch self {
         case .automatic, .onnx: return .all
@@ -38,11 +41,21 @@ enum Acceleration: String, CaseIterable, Identifiable {
 final class SpeechViewModel: ObservableObject {
     static let exampleText = "Merhaba! Bugün güzel bir fikri sese dönüştürmek için harika bir gün."
     @Published var text = ""
-    @Published var choice: EngineChoice = .ema { didSet { stop(); defaults.set(choice == .alternative ? "alternative" : "ema", forKey: Self.choiceKey) } }
+    @Published var choice: EngineChoice = .ema { didSet {
+        stop(); defaults.set(choice == .alternative ? "alternative" : "ema", forKey: Self.choiceKey)
+        if choice == .alternative, oldValue != .alternative {   // the user just picked an Enpe voice: prepare quietly
+            warmUpIfWanted()
+            if !warmupEnabled { calibrateIfNeeded() }
+        }
+    } }
     @Published var alternativeVoiceID: String { didSet { defaults.set(alternativeVoiceID, forKey: Self.voiceKey) } }
     private static let choiceKey = "speech.engineChoice.v1", voiceKey = "speech.alternativeVoice.v1", accelerationKey = "speech.acceleration.v1"
     @Published var acceleration: Acceleration = .automatic {
-        didSet { applyAcceleration(); defaults.set(acceleration.rawValue, forKey: Self.accelerationKey) }
+        didSet {
+            applyAcceleration(); defaults.set(acceleration.rawValue, forKey: Self.accelerationKey)
+            ema.resetNativeSuspension()
+            if acceleration != oldValue { loadChecked = false; warmUpIfWanted() }
+        }
     }
     /// True when the converted Core ML packages are on the device (preview builds) and the system can use them.
     var accelerationAvailable: Bool { EMASpeechEngine.nativeAccelerationAvailable }
@@ -51,7 +64,42 @@ final class SpeechViewModel: ObservableObject {
     private var benchmarkTask: Task<Void, Never>?
     private func applyAcceleration() {
         ema.nativeEnabled = acceleration != .onnx
-        ema.nativeChoice = acceleration.compute
+        ema.nativeChoice = acceleration == .automatic ? EnpeCoreMLEngine.ComputeChoice(policy: resolvedAutomatic) : acceleration.compute
+        objectWillChange.send()
+    }
+
+    // MARK: Core ML production state (measurement, warm-up, diagnostics)
+
+    private let enpePrefs: EnpePreferences
+    private var warmupTask: Task<Void, Never>?
+    private var calibrationTask: Task<Void, Never>?
+    private var loadChecked = false
+    @Published private(set) var calibrating = false
+    @Published private(set) var computePlanLines: [String] = []
+    @Published private(set) var computePlanRunning = false
+    /// Background warm-up of the networks when an Enpe voice is chosen (never at app launch). Settings toggle.
+    @Published var warmupEnabled: Bool { didSet { enpePrefs.prewarmEnabled = warmupEnabled } }
+    /// One-time background measurement that decides what "Otomatik" means on this device. Settings toggle.
+    @Published var autoCalibrationEnabled: Bool { didSet { enpePrefs.autoCalibrationEnabled = autoCalibrationEnabled } }
+
+    /// What "Otomatik" resolves to now: the winner of this device's measurement for the current OS build and model files, otherwise CPU only.
+    var resolvedAutomatic: EnpeComputeUnits {
+        guard let directory = EnpeCoreMLEngine.installedModels()?.directory else { return EnpeComputePolicy.safeDefault }
+        return EnpeComputePolicy.resolveAutomatic(record: enpePrefs.record, osBuild: EnpeSystem.osBuild,
+                                                  modelFingerprint: EnpeCoreMLEngine.fingerprint(of: directory), demoted: enpePrefs.demotedUnits)
+    }
+    /// One line for Settings, for example "Otomatik şu an: CPU + Neural Engine (bu cihazdaki ölçüme göre)".
+    var automaticDescription: String {
+        let units = EnpeCoreMLEngine.ComputeChoice(policy: resolvedAutomatic).title
+        if calibrating { return "Otomatik: ölçüm arka planda sürüyor; şimdilik \(units)." }
+        return enpePrefs.record == nil ? "Otomatik şu an: \(units) (henüz ölçüm yok; güvenli varsayılan)" : "Otomatik şu an: \(units) (bu cihazdaki ölçüme göre)"
+    }
+    /// Why the last request did not use the chosen units (hot device, low-power mode, background, ONNX fallback); nil when nothing was lowered.
+    var accelerationNote: String? { ema.nativeSuspendedReason ?? ema.lastFallbackNote }
+    var compiledCacheBytes: Int { EnpeCoreMLEngine.compiledCacheBytes() }
+    /// True when Core ML will carry the next Enpe request: voice chosen, packages present and not left to ONNX.
+    private var nativePathActive: Bool {
+        choice == .alternative && acceleration != .onnx && accelerationAvailable && voicePacks.isInstalled && VoicePack.pack(forVoice: alternativeVoiceID)?.supportsCoreML == true && ema.nativeSuspendedReason == nil
     }
     private let defaults: UserDefaults
     let voicePacks: VoicePackStore
@@ -79,6 +127,11 @@ final class SpeechViewModel: ObservableObject {
     init(fault: EMATestFault = .none, timing: EMATiming = EMATiming(),
          defaults: UserDefaults = .standard, library: RecordingStore? = nil, voicePacks: VoicePackStore? = nil,
          action: ((SpeechRequest, UUID) async throws -> Void)? = nil) {
+        let prefs = EnpePreferences(defaults: defaults)
+        enpePrefs = prefs
+        warmupEnabled = prefs.prewarmEnabled
+        autoCalibrationEnabled = prefs.autoCalibrationEnabled
+        EnpeRuntimeMonitor.shared.start()
         let diagnostics = EMADiagnostics()
         self.diagnostics = diagnostics
         self.library = library ?? RecordingStore()
@@ -89,14 +142,17 @@ final class SpeechViewModel: ObservableObject {
         self.defaults = defaults
         let packs = voicePacks ?? VoicePackStore()
         self.voicePacks = packs
-        alternativeVoiceID = defaults.string(forKey: Self.voiceKey).flatMap { id in packs.pack.voices.contains { $0.id == id } ? id : nil } ?? packs.pack.voices[0].id
-        ema.voiceDirectory = { [weak packs] _ in packs?.installedDirectory }
+        VoicePackCatalog.shared.adopt(packs)
+        alternativeVoiceID = defaults.string(forKey: Self.voiceKey).flatMap { id in VoicePack.pack(forVoice: id) != nil ? id : nil } ?? packs.pack.voices[0].id
+        ema.voiceDirectory = { VoicePackCatalog.shared.installedDirectory(forVoice: $0) }
         acceleration = defaults.string(forKey: Self.accelerationKey).flatMap(Acceleration.init(rawValue:)) ?? .automatic
         applyAcceleration()
-        if defaults.string(forKey: Self.choiceKey) == "alternative", packs.isInstalled { choice = .alternative }
+        ema.onNativeTiming = { [weak self] timing in self?.noteLoadTiming(timing) }
+        if defaults.string(forKey: Self.choiceKey) == "alternative", VoicePackCatalog.shared.isInstalled(voice: alternativeVoiceID) { choice = .alternative }
         // Deleting the pack (or a failed refresh) must never leave the app pointing at a voice that is gone.
-        packObservation = packs.$state.sink { [weak self] state in
-            guard let self, state != .installed, self.choice == .alternative else { return }
+        packObservation = VoicePackCatalog.shared.stateChanges.sink { [weak self] change in
+            guard let self, self.choice == .alternative, change.state != .installed,
+                  change.packID == VoicePack.pack(forVoice: self.alternativeVoiceID)?.id else { return }
             self.choice = .ema
         }
         let exampleShownKey = "speech.hasShownInitialExample.v1"
@@ -125,6 +181,7 @@ final class SpeechViewModel: ObservableObject {
         }
         errorMessage = nil
         finishedRecording = nil; savedRecordingAfterStream = nil
+        cancelBackgroundWork()
         streaming.stop()
         isGenerating = true
         let selected = choice
@@ -133,9 +190,11 @@ final class SpeechViewModel: ObservableObject {
         task = Task { [weak self] in
             await Task.yield() // Give SwiftUI a rendering opportunity before engine initialization.
             guard let self, self.requestID == id, !Task.isCancelled else { return }
-            defer { if self.requestID == id { self.isGenerating = false; self.task = nil; self.progressText = nil } }
+            defer { if self.requestID == id { self.isGenerating = false; self.task = nil; self.progressText = nil; self.calibrateSoonWhenIdle() } }
             do {
-                guard case .single(let request) = plan else {
+                // With Core ML, anything longer than the short first part is streamed too: sound starts after ~one sentence, not after the whole request.
+                let streamIt = self.nativePathActive && selected == .alternative && fullText.trimmingCharacters(in: .whitespacesAndNewlines).count > EnpeChunkPlan.leadingLength && self.injectedAction == nil
+                guard case .single(let request) = plan, !streamIt else {
                     try await self.speakLong(fullText, id: id, selected: selected)
                     return
                 }
@@ -171,7 +230,11 @@ final class SpeechViewModel: ObservableObject {
         let trimmed = fullText.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = String(trimmed.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(52))
         // The first part is short on purpose: playback starts as soon as it is rendered.
-        var manifest = AudiobookManifest(title: title, chapters: [("Metin", trimmed)], leadingSegmentLength: Self.leadingSegmentLength)
+        // Core ML: first part ≤120 characters, then ≈360 (shared `EnpeChunkPlan`); otherwise the original 160 / 600.
+        let native = selected == .alternative && nativePathActive
+        var manifest = AudiobookManifest(title: title, chapters: [("Metin", trimmed)],
+                                         maximumSegmentLength: native ? EnpeChunkPlan.steadyLength : TextSegmenter.defaultMaximum,
+                                         leadingSegmentLength: native ? EnpeChunkPlan.leadingLength : Self.leadingSegmentLength)
         manifest.voice = selected == .alternative ? alternativeVoiceID : nil
         let total = manifest.segments.count
         progressText = "Parça 1 / \(total)"
@@ -197,6 +260,9 @@ final class SpeechViewModel: ObservableObject {
         _ = diagnostics.update(.engine, .running, id: id, detail: "\(total) parça")
         let job = AudiobookJob(manifest: manifest, engine: ema)
         streaming.begin()
+        // Keep the renderer from running far ahead of the listener (battery, heat); paused playback holds it back too.
+        ema.renderGate = native ? { [weak self] in try await self?.waitForPlaybackRoom() } : nil
+        defer { ema.renderGate = nil }
         job.onPartReady = { [weak self, weak job] index in
             guard let self, let job, self.requestID == id else { return }
             let segment = job.manifest.segments[index]
@@ -250,13 +316,14 @@ final class SpeechViewModel: ObservableObject {
     /// on-device compilation), and reports wall time, audio length and the stage breakdown. Nothing is played or saved.
     func runAccelerationBenchmark() {
         guard !isGenerating, !benchmarking, accelerationAvailable, voicePacks.isInstalled else { return }
+        cancelBackgroundWork()
         benchmarking = true; isGenerating = true; benchmarkLines = ["Ölçüm başladı. Uygulamayı açık tut; birkaç dakika sürebilir."]
-        let previousChoice = acceleration
         let voice = alternativeVoiceID
         benchmarkTask = Task { [weak self] in
             guard let self else { return }
+            var results: [EnpeBenchmarkResult] = []
             defer {
-                self.acceleration = previousChoice
+                self.applyAcceleration()
                 self.ema.activeVoice = nil
                 self.benchmarking = false; self.isGenerating = false; self.benchmarkTask = nil
             }
@@ -265,7 +332,8 @@ final class SpeechViewModel: ObservableObject {
             self.benchmarkLines = ["Cihaz ölçümü · ses \(voice) · \(Self.benchmarkText.count) karakter"]
             for option in [Acceleration.automatic, .cpu, .gpu, .neuralEngine] {
                 if Task.isCancelled { self.benchmarkLines.append("Durduruldu."); return }
-                self.acceleration = option
+                self.ema.nativeEnabled = true
+                self.ema.nativeChoice = option.compute
                 var walls: [Double] = [], audioSeconds = 0.0
                 var breakdown = ""
                 for run in 1...2 {
@@ -276,15 +344,173 @@ final class SpeechViewModel: ObservableObject {
                         audioSeconds = Double(speech.sampleCount) / Double(speech.sampleRate)
                         if run == 2 { breakdown = self.ema.lastNativeTiming?.summary ?? "" }
                     } catch is CancellationError { self.benchmarkLines.append("Durduruldu."); return }
-                    catch { self.benchmarkLines.append("\(option.title): HATA \(self.diagnostics.clean(error.localizedDescription))"); break }
+                    catch {
+                        let message = self.diagnostics.clean(error.localizedDescription)
+                        self.benchmarkLines.append("\(option.title): HATA \(message)")
+                        results.append(EnpeBenchmarkResult(units: option.compute.policy, failure: String(message.prefix(120)))); break
+                    }
                 }
                 if walls.count == 2 {
+                    let requested = option.compute.policy
+                    if let ran = self.ema.lastNativeTiming?.units, ran != requested.rawValue {
+                        results.append(EnpeBenchmarkResult(units: requested, failure: "birim düşürüldü: \(ran)"))   // hot device / low power: not a fair number
+                    } else {
+                        results.append(EnpeBenchmarkResult(units: requested, firstRunSeconds: walls[0], steadySeconds: walls[1], audioSeconds: audioSeconds))
+                    }
                     self.benchmarkLines.append(String(format: "%@: 1. çalışma %.1f sn (yükleme dahil), 2. çalışma %.1f sn · %.1f sn ses · %.1f× gerçek zamanlı", option.title, walls[0], walls[1], audioSeconds, audioSeconds / max(0.001, walls[1])))
                     self.benchmarkLines.append("   " + breakdown)
                 }
             }
+            if let directory = EnpeCoreMLEngine.installedModels()?.directory, results.contains(where: { $0.realtimeFactor != nil }) {
+                let record = EnpeBenchmarkRecord(osBuild: EnpeSystem.osBuild, modelFingerprint: EnpeCoreMLEngine.fingerprint(of: directory), recordedAt: Date(), results: results)
+                self.enpePrefs.record = record
+                self.loadChecked = false
+                self.benchmarkLines.append("Kaydedildi: Otomatik artık \(EnpeCoreMLEngine.ComputeChoice(policy: record.winner() ?? EnpeComputePolicy.safeDefault).title) kullanır.")
+            }
             self.benchmarkLines.append("Bitti. Bu satırları kopyalayıp gönderebilirsin; metin içeriği yer almıyor.")
         }
+    }
+
+    // MARK: Warm-up, first-use measurement, diagnostics (Core ML)
+
+    /// Loads the smallest networks and renders one tiny sentence in the background so the first real request does not wait for it.
+    /// Only after the user chose an Enpe voice (never at app launch), only when the setting is on, never while a request is running,
+    /// and the engine itself skips it when the device is warm, in low-power mode or in the background.
+    func warmUpIfWanted() {
+        guard warmupEnabled, choice == .alternative, acceleration != .onnx, accelerationAvailable, voicePacks.isInstalled,
+              !isGenerating, !benchmarking, warmupTask == nil, ema.nativeSuspendedReason == nil else { return }
+        let voice = alternativeVoiceID, requested = ema.nativeChoice
+        streaming.prepare()
+        warmupTask = Task(priority: .utility) { [weak self] in
+            guard let self else { return }
+            if let engine = self.ema.nativeEngineIfAvailable(voice: voice), let timing = await engine.prewarm(voice: voice, choice: requested) {
+                self.noteLoadTiming(timing)
+            }
+            self.warmupTask = nil
+            self.calibrateIfNeeded()
+        }
+    }
+
+    /// After a request has finished and the app has been idle for a few seconds, the one-time measurement may run (it only starts when
+    /// nothing else is going on, and any new request cancels it).
+    private var calibrationScheduler: Task<Void, Never>?
+    private func calibrateSoonWhenIdle() {
+        guard choice == .alternative, autoCalibrationEnabled, calibrationScheduler == nil else { return }
+        calibrationScheduler = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(6))
+            guard !Task.isCancelled, let self else { return }
+            self.calibrationScheduler = nil
+            self.calibrateIfNeeded()
+        }
+    }
+
+    private func cancelBackgroundWork() {
+        calibrationScheduler?.cancel(); calibrationScheduler = nil
+        warmupTask?.cancel(); warmupTask = nil
+        if calibrationTask != nil { calibrationTask?.cancel(); calibrationTask = nil; calibrating = false; ema.stop(); applyAcceleration() }
+    }
+
+    /// On a later app start a model load that is slow again means the system did not keep the compiled form: after two such starts the
+    /// choice is no longer picked by "Otomatik" (the explicit setting is never overridden).
+    private func noteLoadTiming(_ timing: EnpeCoreMLEngine.Timing) {
+        guard !loadChecked, let units = EnpeComputeUnits(rawValue: timing.units), timing.load > 0 else { return }
+        loadChecked = true
+        guard let directory = EnpeCoreMLEngine.installedModels()?.directory,
+              enpePrefs.record?.isValid(osBuild: EnpeSystem.osBuild, modelFingerprint: EnpeCoreMLEngine.fingerprint(of: directory)) == true else { return }
+        if timing.load > EnpeComputePolicy.slowLoadSeconds {
+            enpePrefs.addSlowLoadStrike(units)
+            if acceleration == .automatic { applyAcceleration() }
+        }
+    }
+
+    /// One-time, low-priority measurement of every compute choice with a short sentence (first run includes compilation, second is steady state).
+    /// The result is stored for this OS build and these model files; "Otomatik" then uses the winner. A request, low power, heat or the
+    /// background cancel it (nothing is stored then and it is tried again later). Numbers are the device's own; none are assumed.
+    func calibrateIfNeeded() {
+        guard autoCalibrationEnabled, acceleration == .automatic, choice == .alternative, accelerationAvailable, voicePacks.isInstalled,
+              !isGenerating, !benchmarking, calibrationTask == nil, !ema.isBusy, ema.nativeSuspendedReason == nil,
+              let directory = EnpeCoreMLEngine.installedModels()?.directory else { return }
+        let fingerprint = EnpeCoreMLEngine.fingerprint(of: directory)
+        if enpePrefs.record?.isValid(osBuild: EnpeSystem.osBuild, modelFingerprint: fingerprint) == true { return }
+        let conditions = EnpeRuntimeMonitor.shared.conditions()
+        guard conditions.thermal == .nominal, !conditions.lowPowerMode, !conditions.inBackground else { return }
+        let voice = alternativeVoiceID
+        calibrating = true
+        calibrationTask = Task(priority: .utility) { [weak self] in
+            guard let self else { return }
+            defer { self.calibrating = false; self.calibrationTask = nil; self.ema.activeVoice = nil; self.applyAcceleration() }
+            guard let request = try? SpeechRequest(text: "Merhaba, bugün hava çok güzel. Yarın yağmur yağabilir.") else { return }
+            var results: [EnpeBenchmarkResult] = []
+            for units in [EnpeComputeUnits.cpuOnly, .cpuAndNeuralEngine, .all, .cpuAndGPU] {
+                let now = EnpeRuntimeMonitor.shared.conditions()
+                if Task.isCancelled || now.thermal != .nominal || now.lowPowerMode || now.inBackground { return }
+                self.ema.activeVoice = voice
+                self.ema.nativeEnabled = true
+                self.ema.nativeChoice = EnpeCoreMLEngine.ComputeChoice(policy: units)
+                var walls: [Double] = [], audio = 0.0, failure: String?
+                for _ in 1...2 {
+                    let started = Date()
+                    do {
+                        let speech = try await self.ema.renderLowPriority(request)
+                        walls.append(Date().timeIntervalSince(started)); audio = Double(speech.sampleCount) / Double(speech.sampleRate)
+                    } catch is CancellationError { return }
+                    catch {
+                        if self.ema.isBusy { return }   // a normal request took the engine: not a failure of this choice
+                        failure = String(self.diagnostics.clean(error.localizedDescription).prefix(120)); break
+                    }
+                }
+                if walls.count == 2, let ran = self.ema.lastNativeTiming?.units, ran != units.rawValue { return }   // lowered by heat / power: not comparable, try again later
+                results.append(walls.count == 2 ? EnpeBenchmarkResult(units: units, firstRunSeconds: walls[0], steadySeconds: walls[1], audioSeconds: audio)
+                                                : EnpeBenchmarkResult(units: units, failure: failure ?? "tamamlanamadı"))
+            }
+            self.enpePrefs.record = EnpeBenchmarkRecord(osBuild: EnpeSystem.osBuild, modelFingerprint: fingerprint, recordedAt: Date(), results: results)
+        }
+    }
+
+    /// Holds the renderer while a lot of audio is already queued (see `EnpeLookaheadGate`). Gives up waiting when playback makes no
+    /// progress for 20 s (for example no audio output), so a stalled player can never stall the rendering.
+    private func waitForPlaybackRoom() async throws {
+        let gate = EnpeLookaheadGate()
+        var waiting = false
+        var lastProgress = streaming.playedSeconds, lastChange = Date()
+        while streaming.isActive {
+            try Task.checkCancellation()
+            waiting = gate.shouldWait(buffered: streaming.bufferedSeconds, waiting: waiting)
+            if !waiting { return }
+            if streaming.playedSeconds != lastProgress || streaming.isPaused { lastProgress = streaming.playedSeconds; lastChange = Date() }
+            if Date().timeIntervalSince(lastChange) > 20 { return }
+            try await Task.sleep(for: .milliseconds(400))
+        }
+    }
+
+    /// Reports, on this device, which compute unit Core ML plans for each operation of the three networks (`MLComputePlan`, iOS 17.4+/18).
+    /// Evidence for Neural Engine use; it is a plan, not a timing. Nothing is played or saved.
+    func runComputePlanDiagnostic() {
+        guard !computePlanRunning, accelerationAvailable, voicePacks.isInstalled, let engine = ema.nativeEngineIfAvailable(voice: alternativeVoiceID) else {
+            computePlanLines = ["Core ML paketleri bu cihazda yok; hesaplama planı gösterilemez."]; return
+        }
+        computePlanRunning = true; computePlanLines = ["Plan okunuyor…"]
+        Task { [weak self] in
+            let lines: [String]
+            do { lines = try await engine.computePlanReport(requested: .all) }
+            catch { lines = ["Hesaplama planı okunamadı: \(error.localizedDescription)"] }
+            self?.computePlanLines = lines; self?.computePlanRunning = false
+        }
+    }
+
+    /// Deletes the compiled-model cache (the packages stay). The next Enpe request compiles again.
+    func clearCompiledCache() {
+        guard !isGenerating, !benchmarking else { return }
+        cancelBackgroundWork()
+        let engine = ema.nativeEngineIfAvailable(voice: alternativeVoiceID)
+        EnpeCoreMLEngine.deleteCompiledCache()
+        Task { await engine?.releaseLoadedModels() }
+        objectWillChange.send()
+    }
+    /// Forgets the stored measurement and the slow-load counters; "Otomatik" falls back to CPU only until measured again.
+    func resetEnpeMeasurements() {
+        enpePrefs.resetMeasurements(); loadChecked = false
+        applyAcceleration()
     }
 
     func reportPlaybackFailure(_ error: Error) { errorMessage = "Kayıt hazır ama oynatılamadı: \(error.localizedDescription)" }
@@ -296,6 +522,7 @@ final class SpeechViewModel: ObservableObject {
 
     func stop() {
         if benchmarking { benchmarkTask?.cancel() }
+        cancelBackgroundWork()
         longJob?.pause()
         progressText = nil
         if let id = requestID, isGenerating {

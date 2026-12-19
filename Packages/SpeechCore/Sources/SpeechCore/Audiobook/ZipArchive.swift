@@ -41,6 +41,10 @@ public struct ZipArchive {
         let dirSize = u32(eocd + 12)
         let dirOffset = u32(eocd + 16)
         if count == 0xFFFF || dirSize == 0xFFFF_FFFF || dirOffset == 0xFFFF_FFFF { throw ZipError.zip64 }
+        // A ZIP64 locator right before the end record also marks a ZIP64 package, even when the classic fields look valid.
+        if eocd >= 20, u32(eocd - 20) == 0x0706_4b50 { throw ZipError.zip64 }
+        // The directory must lie inside the file and end before the end record; otherwise the package is truncated or damaged.
+        guard dirOffset <= eocd, dirSize <= eocd - dirOffset || count == 0 else { throw ZipError.corrupt }
         var p = dirOffset
         for _ in 0..<count {
             guard p + 46 <= data.count, u32(p) == 0x0201_4b50 else { throw ZipError.corrupt }
@@ -48,6 +52,7 @@ public struct ZipArchive {
             let csize = u32(p + 20), usize = u32(p + 24)
             let nameLen = u16(p + 28), extraLen = u16(p + 30), commentLen = u16(p + 32)
             let local = u32(p + 42)
+            if csize == 0xFFFF_FFFF || usize == 0xFFFF_FFFF || local == 0xFFFF_FFFF { throw ZipError.zip64 }
             guard p + 46 + nameLen <= data.count else { throw ZipError.corrupt }
             let nameData = data.subdata(in: (p + 46)..<(p + 46 + nameLen))
             let name = String(data: nameData, encoding: .utf8) ?? String(decoding: nameData, as: UTF8.self)
@@ -62,6 +67,9 @@ public struct ZipArchive {
         guard let e = entries[name] else { throw ZipError.missing(name) }
         if e.flags & 1 != 0 { throw ZipError.encrypted }
         if e.size > Self.maximumEntrySize { throw ZipError.tooLarge }
+        // A "deflate" entry cannot honestly expand by more than ~1032:1; a larger claim is a decompression bomb or damage.
+        if e.method == 8, e.size > 0, e.compressedSize == 0 || e.size / max(e.compressedSize, 1) > 1_100 { throw ZipError.corrupt }
+        if e.method == 0, e.size != e.compressedSize { throw ZipError.corrupt }
         guard e.localOffset + 30 <= data.count, u32(e.localOffset) == 0x0403_4b50 else { throw ZipError.corrupt }
         let start = e.localOffset + 30 + u16(e.localOffset + 26) + u16(e.localOffset + 28)
         guard start + e.compressedSize <= data.count else { throw ZipError.corrupt }

@@ -33,7 +33,19 @@ public enum TextDecoding {
             throw TextDecodingError.binary
         }
         if let s = String(data: data, encoding: .utf8) { return try finish(s, "UTF-8") }
+        // A UTF-8 file cut in the middle of a character (partial download, truncated copy) is still UTF-8: dropping the
+        // incomplete tail is better than reading the whole book as Windows-1254 mojibake ("Ã§" instead of "ç").
+        for cut in 1...3 where data.count > cut {
+            if let s = String(data: data.dropLast(cut), encoding: .utf8), looksLikeUTF8Tail(data.suffix(cut)) { return try finish(s, "UTF-8") }
+        }
         return try finish(windows1254(data), "Windows-1254")
+    }
+
+    /// True when the bytes are the start of a multi-byte UTF-8 sequence that ends too early.
+    private static func looksLikeUTF8Tail(_ tail: Data) -> Bool {
+        guard let first = tail.first, first >= 0xC2 else { return false }
+        let needed = first >= 0xF0 ? 4 : (first >= 0xE0 ? 3 : 2)
+        return tail.count < needed && tail.dropFirst().allSatisfy { $0 & 0xC0 == 0x80 }
     }
 
     private static let cp1254High: [UInt32] = [ // 0x80...0x9F; 0 = undefined

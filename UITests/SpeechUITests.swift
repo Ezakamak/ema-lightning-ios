@@ -131,7 +131,7 @@ final class AccessibilityUITests: XCTestCase {
             }
             try app.performAccessibilityAudit(for: [.sufficientElementDescription, .dynamicType]) { issue in
                 let element = issue.element
-                print("AUDIT-ISSUE pass=\(pass) type=\(issue.auditType.rawValue) \(issue.compactDescription) | element type=\(element?.elementType.rawValue ?? 0) label=\"\(element?.label ?? "")\" id=\"\(element?.identifier ?? "")\" frame=\(element?.frame ?? .zero) visible=\(visible)")
+                print("AUDIT-ISSUE pass=\(pass) type=\(issue.auditType.rawValue) \(issue.compactDescription) | detail=\"\(issue.detailedDescription)\" | element type=\(element?.elementType.rawValue ?? 0) label=\"\(element?.label ?? "")\" id=\"\(element?.identifier ?? "")\" frame=\(element?.frame ?? .zero) visible=\(visible)")
                 guard issue.auditType == .dynamicType, let frame = element?.frame else { return false }
                 return !visible.insetBy(dx: -1, dy: -1).contains(frame)
             }
@@ -445,3 +445,42 @@ final class AccessibilityUITests: XCTestCase {
     }
 }
 
+/// Dynamic Type layout checks measurable with XCUIElement frames (owner photo, iPhone 15 Pro, large accessibility size).
+final class DynamicTypeLayoutUITests: XCTestCase {
+    override func setUpWithError() throws { continueAfterFailure = false }
+    private func launch(_ size: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-clean", "-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR",
+                               "-UIPreferredContentSizeCategoryName", size]
+        app.launch()
+        return app
+    }
+    /// The last button must be reachable above the tab bar after scrolling: its frame must not intersect the bar's frame.
+    func testReadButtonIsNotBehindTabBarAtAccessibilityXXXL() {
+        let app = launch("UICTContentSizeCategoryAccessibilityXXXL")
+        let read = app.buttons["readButton"]
+        XCTAssertTrue(read.waitForExistence(timeout: 15))
+        let bar = app.otherElements["studioTabBar"]
+        XCTAssertTrue(bar.waitForExistence(timeout: 5), "tab bar container not found")
+        var attempts = 0
+        while !read.isHittable && attempts < 8 { app.swipeUp(); attempts += 1 }
+        XCTAssertTrue(read.isHittable)
+        XCTAssertFalse(read.frame.intersects(bar.frame), "Oku \(read.frame) overlaps tab bar \(bar.frame)")
+        XCTAssertLessThanOrEqual(read.frame.maxY, bar.frame.minY + 0.5)
+    }
+    /// The offline badge is one unbroken word laid out below the voice title (not squeezed beside it in a narrow column).
+    func testVoiceTitleAndOfflineBadgeAreNotSqueezedAtAccessibilityXXXL() {
+        let app = launch("UICTContentSizeCategoryAccessibilityXXXL")
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 15))
+        let title = app.staticTexts["EMA sesi"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), "voice title not found")
+        XCTAssertGreaterThan(title.frame.minX, -1)
+        XCTAssertLessThanOrEqual(title.frame.maxX, window.frame.maxX + 1, "voice title is wider than the window: \(title.frame)")
+        let badge = app.staticTexts["Çevrimdışı çalışır"]
+        if badge.exists {
+            XCTAssertGreaterThan(badge.frame.width, window.frame.width * 0.35, "offline badge squeezed: \(badge.frame)")
+            XCTAssertGreaterThanOrEqual(badge.frame.minY, title.frame.maxY - 1, "badge must sit below the title at accessibility sizes")
+        }
+    }
+}

@@ -1,52 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 import SwiftUI
 
-/// Optional alternative voices: download, choose and delete. EMA Lightning stays the default, bundled engine.
+/// Optional alternative voices: consent, download, choose and delete, one group per voice pack (Enpe AI, Antalia-2 Mini).
+/// EMA Lightning stays the default, bundled engine.
+///
+/// Layout rule for this screen: nothing is truncated, scaled down or capped. Text wraps at word boundaries, a label and its
+/// value (or a voice and its "selected" mark) sit side by side only while they fit, and stack vertically otherwise and at
+/// every accessibility text size.
 @MainActor
 struct AlternativeVoicesView: View {
     @ObservedObject var model: SpeechViewModel
+    /// The Enpe store the speech view model was created with; the other packs come from the shared catalog.
     @ObservedObject var store: VoicePackStore
-    @State private var askConsent = false
-    @State private var askDelete = false
 
-    private var size: String { ByteCountFormatter.string(fromByteCount: store.pack.totalBytes, countStyle: .file) }
+    init(model: SpeechViewModel, store: VoicePackStore) {
+        self.model = model
+        self.store = store
+        VoicePackCatalog.shared.adopt(store)
+    }
 
     var body: some View {
         List {
             Section {
-                Text(store.pack.summary)
-                LabeledContent("İndirme boyutu", value: size)
-                LabeledContent("Lisans", value: "Apache-2.0 · Vocos MIT")
-            } header: { Text(store.pack.title) } footer: {
-                Text("EMA Lightning varsayılan ve gömülü motor olarak kalır; bu sesler isteğe bağlıdır ve istediğin zaman silinebilir.")
+                Text("EMA Lightning varsayılan ve gömülü motor olarak kalır; aşağıdaki sesler isteğe bağlıdır, yalnızca sen istersen indirilir ve istediğin zaman silinebilir.")
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            stateSection
-            if store.isInstalled { voiceSection }
+            ForEach(VoicePack.all) { pack in
+                VoicePackSections(pack: pack, store: VoicePackCatalog.shared.store(for: pack), model: model)
+            }
             if store.isInstalled && model.accelerationAvailable { accelerationSection }
-            Section("Lisans ve bildirimler") {
-                NavigationLink("Bildirim ve yapay zekâ açıklaması") {
-                    LicenseTextView(title: "Bildirim", name: "enpe-ai-tts-NOTICE", ext: "md", directory: "EMA/licenses")
-                }
-                NavigationLink("Apache-2.0 lisans metni") {
-                    LicenseTextView(title: "Apache-2.0", name: "enpe-ai-tts-LICENSE", ext: "", directory: "EMA/licenses")
-                }
-                NavigationLink("Model kartı") {
-                    LicenseTextView(title: "Model kartı", name: "enpe-ai-tts-model-card", ext: "md", directory: "EMA/licenses")
-                }
-            }
         }
         .navigationTitle("Alternatif sesler").navigationBarTitleDisplayMode(.inline)
-        .onAppear { store.refresh() }
-        .confirmationDialog("Sesler indirilsin mi?", isPresented: $askConsent, titleVisibility: .visible) {
-            Button("Kabul ediyorum ve indir (\(size))") { store.download() }
-            Button("Vazgeç", role: .cancel) {}
-        } message: { Text(store.pack.consentLines.joined(separator: "\n\n")) }
-        .confirmationDialog("İndirilen sesler silinsin mi?", isPresented: $askDelete, titleVisibility: .visible) {
-            Button("Sesleri sil", role: .destructive) { store.delete() }
-        } message: { Text("\(size) yer açılır. Daha sonra yeniden indirebilirsin. Kayıtların etkilenmez.") }
     }
 
-        @ViewBuilder private var accelerationSection: some View {
+    @ViewBuilder private var accelerationSection: some View {
         Section {
             Picker("Hızlandırma", selection: $model.acceleration) {
                 ForEach(Acceleration.allCases) { Text($0.title).tag($0) }
@@ -56,10 +43,77 @@ struct AlternativeVoicesView: View {
             }.disabled(model.isGenerating || model.benchmarking).accessibilityIdentifier("accelerationBenchmark")
             if !model.benchmarkLines.isEmpty {
                 Text(model.benchmarkLines.joined(separator: "\n")).font(.footnote.monospaced()).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("accelerationResults")
             }
-        } header: { Text("Hızlandırma (Core ML)") } footer: {
-            Text("Enpe sesleri Apple’ın Core ML altyapısıyla CPU, GPU ve Neural Engine üzerinde çalışabilir. Otomatik seçenek Apple’ın en uygun birimi seçmesine izin verir. Ölçüm aynı kısa metni her seçenekle iki kez üretir.")
+            Text(model.automaticDescription).font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if let note = model.accelerationNote {
+                Text(note).font(.footnote).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("accelerationNote")
+            }
+            Toggle("Enpe sesi seçilince arka planda hazırla", isOn: $model.warmupEnabled)
+                .accessibilityIdentifier("warmupToggle")
+            Toggle("İlk kullanımda en hızlı birimi ölç (bir kez, arka planda)", isOn: $model.autoCalibrationEnabled)
+                .accessibilityIdentifier("calibrationToggle")
+            Button { model.runComputePlanDiagnostic() } label: {
+                Label(model.computePlanRunning ? "Plan okunuyor…" : "Neural Engine kullanım planı", systemImage: "cpu")
+            }.disabled(model.isGenerating || model.computePlanRunning).accessibilityIdentifier("computePlanButton")
+            if !model.computePlanLines.isEmpty {
+                Text(model.computePlanLines.joined(separator: "\n")).font(.footnote.monospaced()).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("computePlanResults")
+            }
+            Button(role: .destructive) { model.clearCompiledCache() } label: {
+                Label("Derlenmiş modelleri sil (\(ByteCountFormatter.string(fromByteCount: Int64(model.compiledCacheBytes), countStyle: .file)))", systemImage: "trash")
+            }.disabled(model.isGenerating || model.benchmarking).accessibilityIdentifier("clearCompiledCache")
+            Button("Ölçümü sıfırla") { model.resetEnpeMeasurements() }.accessibilityIdentifier("resetEnpeMeasurements")
+        } header: { Text("Hızlandırma (Core ML) · Enpe AI") } footer: {
+            Text("Enpe sesleri Apple’ın Core ML altyapısıyla CPU, GPU ve Neural Engine üzerinde çalışabilir. Otomatik seçenek Apple’ın en uygun birimi seçmesine izin verir. Ölçüm aynı kısa metni her seçenekle iki kez üretir. Antalia-2 Mini için Core ML yolu yoktur.")
+        }
+    }
+}
+
+/// All rows of one pack: description, state (download / progress / installed), voices and licence links.
+@MainActor
+private struct VoicePackSections: View {
+    let pack: VoicePack
+    @ObservedObject var store: VoicePackStore
+    @ObservedObject var model: SpeechViewModel
+    @State private var askConsent = false
+    @State private var askDelete = false
+
+    private var size: String { ByteCountFormatter.string(fromByteCount: pack.totalBytes, countStyle: .file) }
+
+    var body: some View {
+        Group {
+            Section {
+                Text(pack.summary).fixedSize(horizontal: false, vertical: true)
+                    // Presentation modifiers live on one single row (not on the Group), so each is installed exactly once.
+                    .onAppear { store.refresh() }
+                    .sheet(isPresented: $askConsent) {
+                        VoicePackConsentView(pack: pack, size: size) {
+                            askConsent = false
+                            store.download()
+                        } cancel: { askConsent = false }
+                    }
+                AdaptiveRow(title: "İndirme boyutu", value: size)
+                AdaptiveRow(title: "Lisans", value: pack.licenseSummary)
+            } header: { Text(pack.title) }
+            stateSection
+            if store.isInstalled { voiceSection }
+            Section("Lisans ve bildirimler · \(pack.engineName)") {
+                NavigationLink("Bildirim ve yapay zekâ açıklaması") {
+                    LicenseTextView(title: "Bildirim", name: "\(pack.licenseFilePrefix)-NOTICE", ext: "md", directory: "EMA/licenses")
+                }
+                NavigationLink("Apache-2.0 lisans metni") {
+                    LicenseTextView(title: "Apache-2.0", name: "\(pack.licenseFilePrefix)-LICENSE", ext: "", directory: "EMA/licenses")
+                }
+                NavigationLink("Model kartı") {
+                    LicenseTextView(title: "Model kartı", name: "\(pack.licenseFilePrefix)-model-card", ext: "md", directory: "EMA/licenses")
+                }
+            }
         }
     }
 
@@ -67,25 +121,35 @@ struct AlternativeVoicesView: View {
         switch store.state {
         case .notInstalled:
             Section {
-                Button { askConsent = true } label: { Label("Seslerin indirilmesi (\(size))", systemImage: "arrow.down.circle") }
-                    .accessibilityIdentifier("downloadVoicesButton")
+                Button { askConsent = true } label: { Label("Sesi indir (\(size))", systemImage: "arrow.down.circle") }
+                    .accessibilityIdentifier("downloadVoicesButton-\(pack.id)")
             } footer: { Text("Wi‑Fi önerilir. İndirme sırasında uygulamayı açık tut; yarım kalan indirme hiçbir şey bırakmaz.") }
         case .failed(let message):
             Section {
-                Text(message).foregroundStyle(.red).accessibilityIdentifier("voiceDownloadError")
+                Label(message, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("voiceDownloadError")
                 Button { askConsent = true } label: { Label("Yeniden dene", systemImage: "arrow.clockwise") }
             }
         case .downloading(let fraction, let file):
             Section {
-                ProgressView(value: fraction) { Text("İndiriliyor") } currentValueLabel: { Text("%\(Int(fraction * 100)) · \(file)") }
-                    .accessibilityValue("%\(Int(fraction * 100))")
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("İndiriliyor · %\(Int(fraction * 100))")
+                    ProgressView(value: fraction)
+                    Text(file).font(.footnote).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityValue("%\(Int(fraction * 100))")
                 Button("İndirmeyi iptal et", role: .destructive) { store.cancel() }
             }
         case .installed:
             Section {
-                Label("Sesler yüklü ve çevrimdışı çalışır", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label("Yüklü ve çevrimdışı çalışır", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button("Sesleri sil", role: .destructive) { askDelete = true }
-                    .disabled(model.isGenerating).accessibilityIdentifier("deleteVoicesButton")
+                    .disabled(model.isGenerating).accessibilityIdentifier("deleteVoicesButton-\(pack.id)")
+                    .confirmationDialog("İndirilen sesler silinsin mi?", isPresented: $askDelete, titleVisibility: .visible) {
+                        Button("Sesleri sil", role: .destructive) { store.delete() }
+                    } message: { Text("\(size) yer açılır. Daha sonra yeniden indirebilirsin. Kayıtların etkilenmez.") }
             }
         }
     }
@@ -93,30 +157,132 @@ struct AlternativeVoicesView: View {
     private var voiceSection: some View {
         Section {
             ForEach([true, false], id: \.self) { female in
-                ForEach(store.pack.voices.filter { $0.isFemale == female }) { voice in
+                ForEach(pack.voices.filter { $0.isFemale == female }) { voice in
                     let selected = model.choice == .alternative && model.alternativeVoiceID == voice.id
-                    Button {
+                    VoiceRow(title: voice.title, selected: selected, disabled: model.isGenerating) {
                         model.alternativeVoiceID = voice.id
                         model.choice = .alternative
-                    } label: {
-                        HStack {
-                            Text(voice.title)
-                            Spacer()
-                            if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
-                        }.contentShape(Rectangle())
                     }
-                    .foregroundStyle(.primary).disabled(model.isGenerating)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                    .accessibilityLabel(voice.title)
-                    .accessibilityValue(selected ? "Seçili" : "")
                     .accessibilityIdentifier("voice-\(voice.id)")
                 }
             }
-            if model.choice == .alternative {
+            if model.choice == .alternative && pack.voices.contains(where: { $0.id == model.alternativeVoiceID }) {
                 Button("EMA Lightning’e dön") { model.choice = .ema }.disabled(model.isGenerating)
             }
-        } header: { Text("Ses seç") } footer: {
+        } header: { Text("Ses seç · \(pack.engineName)") } footer: {
             Text("Seçtiğin ses Oluştur ekranında ve yeni sesli kitaplarda kullanılır.")
+        }
+    }
+}
+
+/// "Title … value" on one line while it fits, otherwise title above value. Never truncates.
+private struct AdaptiveRow: View {
+    let title: String
+    let value: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                stacked
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(title)
+                        Spacer(minLength: 12)
+                        Text(value).foregroundStyle(.secondary)
+                    }
+                    stacked
+                }
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+            Text(value).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A selectable voice. The "selected" mark sits beside the name, or on its own line at accessibility sizes.
+private struct VoiceRow: View {
+    let title: String
+    let selected: Bool
+    let disabled: Bool
+    let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        Button(action: action) {
+            Group {
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(title)
+                        if selected { Label("Seçili", systemImage: "checkmark").font(.footnote).foregroundStyle(.secondary) }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(title)
+                        Spacer(minLength: 12)
+                        if selected { Image(systemName: "checkmark").accessibilityHidden(true) }
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .contentShape(Rectangle())
+        }
+        .foregroundStyle(.primary).disabled(disabled)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityLabel(title)
+        .accessibilityValue(selected ? "Seçili" : "")
+    }
+}
+
+/// The consent screen shown before the first download of a pack: what is downloaded, how large, the licence, the AI notice.
+/// Scrollable at every text size; the two buttons stay reachable at the bottom.
+private struct VoicePackConsentView: View {
+    let pack: VoicePack
+    let size: String
+    let accept: () -> Void
+    let cancel: () -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(pack.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    VStack(alignment: .leading, spacing: 8) {
+                        AdaptiveRow(title: "İndirme boyutu", value: size)
+                        AdaptiveRow(title: "Lisans", value: pack.licenseSummary)
+                        AdaptiveRow(title: "Ses sayısı", value: "\(pack.voices.count)")
+                    }
+                    ForEach(Array(pack.consentLines.enumerated()), id: \.offset) { _, line in
+                        Text(line).fixedSize(horizontal: false, vertical: true)
+                    }
+                    NavigationLink("Bildirim ve yapay zekâ açıklamasını oku") {
+                        LicenseTextView(title: "Bildirim", name: "\(pack.licenseFilePrefix)-NOTICE", ext: "md", directory: "EMA/licenses")
+                    }
+                    NavigationLink("Apache-2.0 lisans metnini oku") {
+                        LicenseTextView(title: "Apache-2.0", name: "\(pack.licenseFilePrefix)-LICENSE", ext: "", directory: "EMA/licenses")
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle("Sesi indir").navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 8) {
+                    Button(action: accept) {
+                        Text("Kabul ediyorum ve indir (\(size))").frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .buttonStyle(.borderedProminent).accessibilityIdentifier("consentAcceptButton")
+                    Button("Vazgeç", role: .cancel, action: cancel).accessibilityIdentifier("consentCancelButton")
+                }
+                .padding().background(.bar)
+            }
         }
     }
 }

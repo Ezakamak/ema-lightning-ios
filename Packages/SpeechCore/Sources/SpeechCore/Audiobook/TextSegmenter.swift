@@ -17,7 +17,13 @@ public enum TextSegmenter {
 
     private static let abbreviations: Set<String> = [
         "dr", "prof", "doç", "yrd", "müh", "av", "sn", "sy", "bkz", "vb", "vs", "örn", "no", "tel", "mah", "cad", "sok",
-        "mr", "mrs", "ms", "st", "jr", "sr", "inc", "ltd", "etc", "approx", "dept", "cm", "mm", "km", "kg"
+        "mr", "mrs", "ms", "st", "jr", "sr", "inc", "ltd", "etc", "approx", "dept", "cm", "mm", "km", "kg",
+        "gen", "alb", "kd", "çev", "yay", "hz", "şti", "ö.ö", "ö.s", "m.ö", "m.s", "t.c", "a.ş", "a.d"
+    ]
+    /// A day number followed by a month name ("15. Mart 2024") is a date, not the end of a sentence.
+    private static let months: Set<String> = [
+        "ocak", "şubat", "mart", "nisan", "mayıs", "haziran", "temmuz", "ağustos", "eylül", "ekim", "kasım", "aralık",
+        "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"
     ]
     private static let closers: Set<Character> = ["\"", "'", ")", "]", "”", "’", "»"]
 
@@ -92,7 +98,9 @@ public enum TextSegmenter {
                 while end < chars.count, chars[end] == "." || chars[end] == "!" || chars[end] == "?" || chars[end] == "…" || closers.contains(chars[end]) { end += 1 }
                 let atEnd = end >= chars.count
                 if atEnd || chars[end].isWhitespace {
-                    if c != "." || atEnd || !isNonTerminalPeriod(chars, periodIndex: i, nextIndex: end) {
+                    // `"Gel!" dedi.` — the quote closes and the sentence goes on in lower case: one sentence.
+                    let continuesAfterQuote = !atEnd && chars[(i + 1)..<end].contains(where: { "\"”’»".contains($0) }) && nextVisible(chars, from: end)?.isLowercase == true
+                    if !continuesAfterQuote, c != "." || atEnd || !isNonTerminalPeriod(chars, periodIndex: i, nextIndex: end, sentenceStart: start) {
                         let sentence = String(chars[start..<end]).trimmingCharacters(in: .whitespaces)
                         if !sentence.isEmpty { sentences.append(sentence) }
                         start = end
@@ -110,15 +118,31 @@ public enum TextSegmenter {
         return sentences
     }
 
-    /// "3. gün", "Dr. Ali", "vb. şeyler": a period that does not end a sentence.
-    private static func isNonTerminalPeriod(_ chars: [Character], periodIndex: Int, nextIndex: Int) -> Bool {
+    private static func nextWord(_ chars: [Character], from index: Int) -> String {
+        var e = index
+        while e < chars.count, chars[e].isLetter { e += 1 }
+        return String(chars[index..<e]).lowercased()
+    }
+
+    private static func nextVisible(_ chars: [Character], from index: Int) -> Character? {
+        var n = index
+        while n < chars.count, chars[n].isWhitespace { n += 1 }
+        return n < chars.count ? chars[n] : nil
+    }
+
+    /// "3. gün", "15. Mart", "Dr. Ali", "vb. şeyler": a period that does not end a sentence.
+    private static func isNonTerminalPeriod(_ chars: [Character], periodIndex: Int, nextIndex: Int, sentenceStart: Int) -> Bool {
         var s = periodIndex
         while s > 0, !chars[s - 1].isWhitespace { s -= 1 }
         let token = String(chars[s..<periodIndex])
         var n = nextIndex
         while n < chars.count, chars[n].isWhitespace { n += 1 }
         let next = n < chars.count ? chars[n] : nil
-        if !token.isEmpty, token.allSatisfy({ $0.isNumber }), token.count <= 2, let next, next.isLowercase { return true }
+        // A bare number at the start of a sentence is a list marker or an ordinal title ("1. Dünya Savaşı", "2. Bölüm").
+        let tokenStart = periodIndex - token.count
+        if !token.isEmpty, token.allSatisfy({ $0.isNumber }), token.count <= 3, next != nil, chars[sentenceStart..<tokenStart].allSatisfy({ $0.isWhitespace }) { return true }
+        if !token.isEmpty, token.allSatisfy({ $0.isNumber }), token.count <= 4, let next, next.isLowercase { return true }
+        if !token.isEmpty, token.allSatisfy({ $0.isNumber }), token.count <= 2, months.contains(nextWord(chars, from: n)) { return true }
         if abbreviations.contains(token.lowercased()), let next, next.isUppercase || next.isNumber || next.isLowercase { return true }
         if token.count == 1, token.first?.isUppercase == true { return true } // initials: "M. Kemal"
         return false
@@ -129,7 +153,8 @@ public enum TextSegmenter {
         if sentence.count <= maximum { return [sentence] }
         var pieces: [String] = []
         var rest = Substring(sentence)
-        while rest.count > maximum {
+        // `rest.count` would walk the whole remainder on every pass (quadratic for a book without punctuation).
+        while rest.prefix(maximum + 1).count > maximum {
             let window = rest.prefix(maximum)
             let cut = lastBoundary(in: window)
             if let cut {

@@ -67,7 +67,21 @@ public struct AudiobookManifest: Codable, Equatable, Sendable {
     public static func decode(_ data: Data) throws -> AudiobookManifest {
         let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
         let manifest = try decoder.decode(AudiobookManifest.self, from: data)
-        guard manifest.version <= currentVersion else { throw CocoaError(.fileReadCorruptFile) }
+        guard manifest.version <= currentVersion, manifest.isConsistent else { throw CocoaError(.fileReadCorruptFile) }
         return manifest
+    }
+
+    /// Chapters must tile the segment list exactly and every segment must point at its own chapter; otherwise later
+    /// indexing (`segmentRange`, `chapters[segment.chapter]`) would trap. A damaged manifest is refused, never half-used.
+    public var isConsistent: Bool {
+        guard !segments.isEmpty, !chapters.isEmpty else { return false }
+        var expected = 0
+        for (index, chapter) in chapters.enumerated() {
+            guard chapter.firstSegment == expected, chapter.segmentCount > 0, chapter.firstSegment + chapter.segmentCount <= segments.count else { return false }
+            for s in chapter.firstSegment..<(chapter.firstSegment + chapter.segmentCount) where segments[s].chapter != index { return false }
+            expected += chapter.segmentCount
+        }
+        guard expected == segments.count else { return false }
+        return segments.allSatisfy { $0.seconds.map { $0.isFinite && $0 > 0 } ?? true && !$0.text.isEmpty }
     }
 }
