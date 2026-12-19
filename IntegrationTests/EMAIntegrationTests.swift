@@ -329,3 +329,268 @@ final class SystemSpeechPathTests: XCTestCase {
         XCTAssertTrue(failures.isEmpty, failures.joined(separator: "; "))
     }
 }
+
+/// Import and resumable-synthesis checks on the real app pipeline (simulator; not a physical-device result).
+final class AudiobookIntegrationTests: XCTestCase {
+    private func temporaryDirectory() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("audiobook-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    func testTXTImportDecodesWindows1254AndRejectsEmptyFiles() async throws {
+        let dir = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: dir) }
+        let ansi = dir.appendingPathComponent("kitap.txt")
+        try Data([0x47, 0xFC, 0xE7, 0x20, 0xFD, 0xFE, 0xF0, 0xDD]).write(to: ansi) // "Güç ışğİ" in Windows-1254
+        let document = try await DocumentImporter.load(url: ansi)
+        XCTAssertEqual(document.chapters.count, 1)
+        XCTAssertEqual(document.chapters[0].text, "Güç ışğİ")
+        let empty = dir.appendingPathComponent("bos.txt")
+        try Data().write(to: empty)
+        do { _ = try await DocumentImporter.load(url: empty); XCTFail("empty file must be rejected") }
+        catch { XCTAssertEqual(error as? DocumentImportError, .empty) }
+        let other = dir.appendingPathComponent("a.docx")
+        try Data("x".utf8).write(to: other)
+        do { _ = try await DocumentImporter.load(url: other); XCTFail("unsupported type must be rejected") }
+        catch { XCTAssertTrue(error is DocumentImportError) }
+    }
+
+    func testPDFWithTextLayerImportsAndScannedPDFIsRefused() async throws {
+        let dir = try temporaryDirectory(); defer { try? FileManager.default.removeItem(at: dir) }
+        let bounds = CGRect(x: 0, y: 0, width: 612, height: 792)
+        let text = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
+            for page in 1...2 {
+                context.beginPage()
+                let body = String(repeating: "Merhaba dünya, bu \(page). sayfanın okunabilir metnidir. ", count: 6)
+                (body as NSString).draw(in: bounds.insetBy(dx: 40, dy: 40), withAttributes: [.font: UIFont.systemFont(ofSize: 14)])
+            }
+        }
+        let textURL = dir.appendingPathComponent("metin.pdf"); try text.write(to: textURL)
+        let document = try await DocumentImporter.load(url: textURL)
+        XCTAssertFalse(document.chapters.isEmpty)
+        XCTAssertTrue(document.chapters.map(\.text).joined().contains("Merhaba dünya"))
+        XCTAssertTrue(document.warnings.contains { $0.contains("okuma sırası") })
+
+        let scanned = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
+            context.beginPage(); UIColor.gray.setFill(); context.fill(bounds.insetBy(dx: 50, dy: 50)) // image-only page
+        }
+        let scannedURL = dir.appendingPathComponent("tarama.pdf"); try scanned.write(to: scannedURL)
+        do { _ = try await DocumentImporter.load(url: scannedURL); XCTFail("scanned PDF must not become an empty book") }
+        catch { XCTAssertEqual(error as? DocumentImportError, .noText) }
+    }
+
+    @MainActor
+    func testRealSynthesisJobCompletesResumesAndStitchesChapters() async throws {
+        let engine = EMASpeechEngine()
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        let host = InferenceHostView(engine: engine)
+        controller.view.addSubview(host)
+        host.frame = CGRect(x: 0, y: 0, width: 32, height: 24)
+        host.layoutIfNeeded()
+        defer { engine.stop(); window.isHidden = true }
+
+        let manifest = AudiobookManifest(title: "Deneme", chapters: [("Bir", "Merhaba dünya."), ("İki", "Bugün hava çok güzel. Yarın görüşürüz.")])
+        XCTAssertEqual(manifest.segments.count, 2)
+        let job = AudiobookJob(manifest: manifest, engine: engine)
+        defer { job.discard() }
+        job.start()
+        var waited = 0.0
+        while job.state == .running || job.state == .idle, waited < 300 { try await Task.sleep(nanoseconds: 500_000_000); waited += 0.5 }
+        print("STEP job finished state=\(job.state) status=\(job.status) waited=\(waited)")
+        XCTAssertEqual(job.state, .completed, job.status)
+        XCTAssertTrue(job.manifest.isComplete)
+
+        let files = try await traced("chapterFiles wav") { try await job.chapterFiles() }
+        defer { files.forEach { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
+        XCTAssertEqual(files.count, 2)
+        XCTAssertTrue(files[0].lastPathComponent.hasPrefix("01 - Bir"))
+        for file in files {
+            let info = try WAVFile.info(at: file)
+            XCTAssertEqual(info.sampleRate, 48_000); XCTAssertGreaterThan(info.duration, 0.3)
+        }
+
+        // Per-chapter M4A: files really open and keep the audio duration.
+        let packed = try await traced("chapterFiles m4a") { try await job.chapterFiles(m4a: true) }
+        defer { packed.forEach { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
+        XCTAssertEqual(packed.count, 2)
+        for (index, file) in packed.enumerated() {
+            XCTAssertEqual(file.pathExtension, "m4a")
+            let player = try AVAudioPlayer(contentsOf: file)
+            let wavDuration = try WAVFile.info(at: files[index]).duration
+            XCTAssertEqual(player.duration, wavDuration, accuracy: 0.25)
+        }
+
+        // Per-chapter MP3 (bundled LGPL encoder): files open and keep the audio duration.
+        let mp3s = try await traced("chapterFiles mp3") { try await job.chapterFiles(format: .mp3) }
+        defer { mp3s.forEach { try? FileManager.default.removeItem(at: $0.deletingLastPathComponent()) } }
+        XCTAssertEqual(mp3s.count, 2)
+        XCTAssertTrue(mp3s[0].lastPathComponent.hasPrefix("01 - Bir"))
+        for (index, file) in mp3s.enumerated() {
+            XCTAssertEqual(file.pathExtension, "mp3")
+            let player = try AVAudioPlayer(contentsOf: file)
+            XCTAssertEqual(player.duration, try WAVFile.info(at: files[index]).duration, accuracy: 0.3)
+        }
+
+        // One M4A for the whole book with a QuickTime chapter track: AVFoundation must read the chapters back.
+        let book = try await traced("bookWithChapters") { try await job.bookWithChapters() }
+        defer { try? FileManager.default.removeItem(at: book.deletingLastPathComponent()) }
+        XCTAssertEqual(book.pathExtension, "m4a")
+        let bookAsset = AVURLAsset(url: book)
+        let bookTracks = try await bookAsset.load(.tracks)
+        let locales = try await bookAsset.load(.availableChapterLocales)
+        print("M4A-DIAG tracks=\(bookTracks.map { $0.mediaType.rawValue }) chapterLocales=\(locales.map { $0.identifier }) formats=\(try await bookAsset.load(.availableMetadataFormats).map { $0.rawValue })")
+        for track in bookTracks { print("M4A-DIAG track \(track.trackID) type=\(track.mediaType.rawValue) associated=\(track.availableTrackAssociationTypes.map { $0.rawValue })") }
+        let groups = try await traced("loadChapterMetadataGroups") { try await bookAsset.loadChapterMetadataGroups(bestMatchingPreferredLanguages: ["tr", "en", "und"]) }
+        var chapterTitles: [String] = []
+        for group in groups {
+            let item = group.items.first { $0.commonKey == .commonKeyTitle } ?? group.items.first
+            chapterTitles.append(try await item?.load(.stringValue) ?? "?")
+        }
+        print("M4A-CHAPTERS count=\(groups.count) titles=\(chapterTitles) starts=\(groups.map { String(format: "%.2f", $0.timeRange.start.seconds) }) total=\(String(format: "%.2f", try await bookAsset.load(.duration).seconds))")
+        XCTAssertEqual(chapterTitles, ["Bir", "İki"])
+        XCTAssertEqual(groups.first?.timeRange.start.seconds ?? -1, 0, accuracy: 0.05)
+        let firstChapter = try WAVFile.info(at: files[0]).duration
+        let secondStart = groups.last?.timeRange.start.seconds ?? -1
+        XCTAssertGreaterThanOrEqual(secondStart, firstChapter - 0.1)
+        XCTAssertLessThanOrEqual(secondStart, firstChapter + 1.0)
+        let bookDuration = try await bookAsset.load(.duration).seconds
+        XCTAssertEqual(bookDuration, try WAVFile.info(at: files[0]).duration + (try WAVFile.info(at: files[1]).duration), accuracy: 1.5)
+        XCTAssertGreaterThan(try AVAudioPlayer(contentsOf: book).duration, 0.5)
+
+        // A new job object over the same manifest sees the finished parts, and notices a missing one.
+        let resumed = AudiobookJob(manifest: job.manifest, engine: engine)
+        XCTAssertEqual(resumed.state, .completed)
+        try FileManager.default.removeItem(at: resumed.partURL(0))
+        let afterLoss = AudiobookJob(manifest: job.manifest, engine: engine)
+        XCTAssertEqual(afterLoss.manifest.nextPending, 0)
+        XCTAssertNotEqual(afterLoss.state, .completed)
+    }
+}
+
+/// Names the step that throws: CI showed an Apple-internal "InvalidTransition" error without any hint of where it came from.
+func traced<T>(_ label: String, isolation: isolated (any Actor)? = #isolation, _ body: () async throws -> T) async throws -> T {
+    print("STEP begin \(label)")
+    do { let value = try await body(); print("STEP ok \(label)"); return value }
+    catch { print("STEP FAILED \(label) type=\(type(of: error)) error=\(String(reflecting: error))"); throw error }
+}
+
+/// The ordinary Create box has no visible 1,000-character limit: long text is split into engine-sized parts in the
+/// background and the sound is joined into one recording. The engine's own per-request limit stays untouched.
+final class LongTextQuickModeTests: XCTestCase {
+    private static let sentence = "Bugün hava çok güzel, yarın da güzel olacak gibi görünüyor. "
+    private func longText(characters: Int) -> String {
+        var text = ""
+        var index = 1
+        while text.count < characters { text += "\(index). " + Self.sentence; index += 1 }
+        return text
+    }
+    @MainActor
+    private func waitUntilIdle(_ model: SpeechViewModel, seconds: Double) async throws {
+        var waited = 0.0
+        while model.isGenerating, waited < seconds { try await Task.sleep(for: .milliseconds(100)); waited += 0.1 }
+        XCTAssertFalse(model.isGenerating, "still generating after \(seconds) s")
+    }
+
+    @MainActor
+    func testLongTextIsSplitIntoEngineSizedRequestsInOrder() async throws {
+        var received: [String] = []
+        let model = SpeechViewModel(defaults: UserDefaults(suiteName: "long-\(UUID().uuidString)")!, action: { request, _ in received.append(request.text) })
+        model.text = longText(characters: 5_000)
+        model.speak()
+        XCTAssertNil(model.errorMessage, "the box must not refuse long text")
+        try await waitUntilIdle(model, seconds: 30)
+        XCTAssertNil(model.errorMessage)
+        XCTAssertGreaterThan(received.count, 5)
+        XCTAssertTrue(received.allSatisfy { $0.count <= SpeechRequest.maximumLength }, "every engine request stays within the safe limit")
+        XCTAssertEqual(received.joined().filter { !$0.isWhitespace }, model.text.filter { !$0.isWhitespace }, "no text lost or reordered")
+        XCTAssertNil(model.progressText)
+    }
+
+    @MainActor
+    func testLongTextBeyondQuickModeSuggestsAudiobookInsteadOfTechnicalLimit() async throws {
+        let model = SpeechViewModel(defaults: UserDefaults(suiteName: "long-\(UUID().uuidString)")!, action: { _, _ in XCTFail("must not run") })
+        model.text = String(repeating: "a ", count: SpeechPlan.maximumQuickCharacters)
+        model.speak()
+        XCTAssertFalse(model.isGenerating)
+        XCTAssertTrue(model.errorMessage?.contains("sesli kitap") == true)
+        XCTAssertFalse(model.errorMessage?.contains("1.000") == true)
+    }
+
+    @MainActor
+    private func mount(_ engine: EMASpeechEngine) -> UIWindow {
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        let host = InferenceHostView(engine: engine)
+        controller.view.addSubview(host)
+        host.frame = CGRect(x: 0, y: 0, width: 32, height: 24)
+        host.layoutIfNeeded()
+        return window
+    }
+
+    @MainActor
+    func testRealEMASpeaksLongTextAsOneJoinedRecording() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("long-\(UUID().uuidString)", isDirectory: true)
+        let library = RecordingStore(directory: directory)
+        let model = SpeechViewModel(defaults: UserDefaults(suiteName: "long-\(UUID().uuidString)")!, library: library)
+        let window = mount(model.ema)
+        defer { model.stop(); window.isHidden = true; try? FileManager.default.removeItem(at: directory) }
+        let before = Set((try? FileManager.default.contentsOfDirectory(atPath: AudiobookJob.rootDirectory.path)) ?? [])
+        model.text = longText(characters: 1_300)
+        XCTAssertGreaterThan(model.text.count, SpeechRequest.maximumLength)
+        model.speak()
+        XCTAssertNil(model.errorMessage)
+        try await waitUntilIdle(model, seconds: 200)
+        XCTAssertNil(model.errorMessage, model.errorMessage ?? "")
+        XCTAssertEqual(library.recordings.count, 1, "one joined recording, not one per part")
+        let recording = try XCTUnwrap(library.recordings.first)
+        // Either the finished file is played (no streaming possible) or the parts were already heard while rendering
+        // and the finished file was only saved. Exactly one of the two, never both and never neither.
+        let streamed = model.streaming.firstAudioLatency != nil
+        print("STREAM-LONGTEXT streamed=\(streamed) parts=\(model.streaming.scheduledParts) firstAudio=\(model.streaming.firstAudioLatency ?? -1)")
+        if streamed {
+            XCTAssertNil(model.finishedRecording, "the finished file must not be played again after streaming")
+            XCTAssertEqual(model.savedRecordingAfterStream?.id, recording.id)
+            XCTAssertGreaterThanOrEqual(model.streaming.scheduledParts, 2)
+            XCTAssertEqual(model.streaming.scheduledSeconds, recording.duration, accuracy: 6, "streamed audio (plus pauses) covers the saved recording")
+        } else {
+            XCTAssertEqual(model.finishedRecording?.id, recording.id)
+        }
+        let player = try AVAudioPlayer(contentsOf: library.url(for: recording))
+        XCTAssertEqual(player.duration, recording.duration, accuracy: 0.2)
+        // 1,300 characters of Turkish are far longer than what one request could contain in 10 seconds.
+        XCTAssertGreaterThan(recording.duration, 20)
+        XCTAssertNil(model.progressText)
+        let after = Set((try? FileManager.default.contentsOfDirectory(atPath: AudiobookJob.rootDirectory.path)) ?? [])
+        XCTAssertEqual(after.subtracting(before), [], "temporary part files are removed after the join")
+    }
+
+    @MainActor
+    func testStoppingLongTextLeavesNoRecordingAndTheBoxUsable() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("long-\(UUID().uuidString)", isDirectory: true)
+        let library = RecordingStore(directory: directory)
+        let model = SpeechViewModel(defaults: UserDefaults(suiteName: "long-\(UUID().uuidString)")!, library: library)
+        let window = mount(model.ema)
+        defer { model.stop(); window.isHidden = true; try? FileManager.default.removeItem(at: directory) }
+        model.text = longText(characters: 2_500)
+        model.speak()
+        XCTAssertTrue(model.isGenerating)
+        try await Task.sleep(for: .seconds(2))
+        model.stop()
+        XCTAssertFalse(model.isGenerating)
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertTrue(library.recordings.isEmpty)
+        XCTAssertNil(model.finishedRecording)
+        XCTAssertNil(model.progressText)
+        // A new short request works right away.
+        model.text = "Merhaba dünya."
+        model.speak()
+        try await waitUntilIdle(model, seconds: 120)
+        XCTAssertNil(model.errorMessage, model.errorMessage ?? "")
+        XCTAssertEqual(library.recordings.count, 1)
+    }
+}

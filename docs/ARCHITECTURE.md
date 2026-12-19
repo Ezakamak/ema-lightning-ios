@@ -10,7 +10,7 @@ Apple AVSpeechSynthesizer is a separate **explicitly selected alternative**, nev
 | --- | --- |
 | App/Application | Composition root and foreground lifecycle |
 | App/Features/Speech | Engine choice (EMA by default), editor, progress, cancellation and errors |
-| Packages/SpeechCore | Request validation (1,000 graphemes) and async engine contract |
+| Packages/SpeechCore | Request validation (1,000 graphemes per engine request), `SpeechPlan` (long text → engine-sized parts), audiobook/segmentation/WAV/MP4-chapter logic and async engine contract |
 | App/Infrastructure/EMASpeechEngine.swift | Main-actor WebKit lifecycle, validated WAV bridge and native playback |
 | App/Infrastructure/LoopbackAssetServer.swift | Bundled read-only assets over ephemeral IPv4 loopback HTTP, random path token |
 | App/Resources/EMA | Pinned real model graphs, normalizer, CPU runtime, JS pipeline, notices and hashes |

@@ -1,0 +1,76 @@
+{
+ "model": "erkamk/yazgi-tts-1",
+ "revision": "87c89ad84556fb3f1c171f7f88a37ddc0f806b04",
+ "license": "Apache-2.0",
+ "env": "linux-x86 4vCPU; ORT 1.32; torch 2.16; coremltools 9.0 (torch 2.7); NOT on device",
+ "params_M": {
+  "tts": 56.25,
+  "codec_decoder": 25.1,
+  "codec_encoder": 71.7
+ },
+ "onnx_parity": {
+  "greedy_frames_equal": "24/24",
+  "codec_max_abs_diff": 0.000124,
+  "tail_same_noise_diff_codes": 0
+ },
+ "sizes_mb": {
+  "fp32": 320.2,
+  "int8_all": 97.17,
+  "int8_lm_fp32_codec": 160.38,
+  "coreml_fp16": 161.3,
+  "coreml_int8_weights": 81.7
+ },
+ "ort_native_int8_rtf": {
+  "threads4": [
+   0.32,
+   0.35
+  ],
+  "threads1": [
+   0.22,
+   0.27
+  ]
+ },
+ "ort_native_peak_rss_mb": {
+  "fp32": 568,
+  "int8": 330
+ },
+ "wasm_node_int8": {
+  "rtf": [
+   0.56,
+   0.62
+  ],
+  "peak_rss_mb": [
+   585,
+   659
+  ]
+ },
+ "wasm_node_fp32": {
+  "rtf": [
+   0.84,
+   0.92
+  ],
+  "peak_rss_mb": [
+   760,
+   1243
+  ]
+ },
+ "quality_measured": {
+  "teacher_forced_first_code_agree": 0.85,
+  "codec_int8_snr_db": 18.0,
+  "whisper_small_wer": {
+   "torch_fp32": 0.255,
+   "onnx_fp32": 0.248,
+   "onnx_int8": 0.255
+  },
+  "listening": "not done"
+ },
+ "normalizer_parity_with_app_wasm": "308/449",
+ "package_sha256": {
+  "talker.onnx": "8874ee84bcd9b3ba4576bcb57a22312e93e469c0815b78ba875e2fd34286c9fc",
+  "tail.onnx": "b93e0291cd84be4023b6211e2fa3d3b29afb45925ae7fdff79a8256392382b4c",
+  "codec_decoder.onnx": "1a3a15653ab67e2507c6366550876eb3e91201a23bffd97f82a2b3b6a1ba207c",
+  "prefix_embed.onnx": "37d15e9c7e04cf6e2ea26aee932bb381d4cb07c97eff31287673a9f6072710f4",
+  "voices.f32": "1570ca9d0aa4ee31e0fedc881ac50be2603359c89d58faff55413940a1a95a0b"
+ },
+ "verdict": "partially feasible: ONNX INT8 + native ORT; not integrated (front-end port, device validation, hosting pending)"
+}

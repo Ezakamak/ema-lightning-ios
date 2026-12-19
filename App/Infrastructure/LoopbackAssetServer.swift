@@ -13,13 +13,20 @@ final class LoopbackAssetServer {
     private let onEvent: @Sendable (AssetServerEvent) -> Void
     private var startTimeout: DispatchWorkItem?
     private let root: URL
+    /// Optional extra top-level directories outside the bundle (user-downloaded voice models): `models-enpe/x.onnx` is
+    /// served from `overlays["models-enpe"]/x.onnx`, and only for the listed file names.
+    struct Overlay: Sendable {
+        let directory: URL
+        let allowedFiles: Set<String>
+    }
+    private let overlays: [String: Overlay]
     private let token = UUID().uuidString
     private let queue = DispatchQueue(label: "net.ekatech.ema.assets")
     private var listener: NWListener?
     private var connections: [UUID: NWConnection] = [:]
 
-    init(root: URL, onEvent: @escaping @Sendable (AssetServerEvent) -> Void = { _ in }) {
-        self.root = root.standardizedFileURL; self.onEvent = onEvent
+    init(root: URL, overlays: [String: Overlay] = [:], onEvent: @escaping @Sendable (AssetServerEvent) -> Void = { _ in }) {
+        self.root = root.standardizedFileURL; self.overlays = overlays; self.onEvent = onEvent
     }
 
     func start() async throws -> URL {
@@ -93,8 +100,17 @@ final class LoopbackAssetServer {
             return
         }
         let relative = String(decoded.dropFirst(token.count + 2)).components(separatedBy: "?")[0]
-        let file = root.appendingPathComponent(relative).standardizedFileURL
-        guard file.path.hasPrefix(root.path + "/"),
+        let pieces = relative.split(separator: "/").map(String.init)
+        let file: URL
+        let base: URL
+        if pieces.count == 2, let overlay = overlays[pieces[0]] {
+            base = overlay.directory.standardizedFileURL
+            file = overlay.allowedFiles.contains(pieces[1]) ? base.appendingPathComponent(pieces[1]).standardizedFileURL : base
+        } else {
+            base = root
+            file = root.appendingPathComponent(relative).standardizedFileURL
+        }
+        guard file.path.hasPrefix(base.path + "/"),
               let body = try? Data(contentsOf: file, options: .mappedIfSafe) else {
             onEvent(AssetServerEvent(summary: "404 \(file.lastPathComponent)", failed: true))
             send(connection, status: "404 Not Found", type: "text/plain", body: Data())

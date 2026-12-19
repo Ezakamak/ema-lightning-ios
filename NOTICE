@@ -24,6 +24,17 @@ This distribution includes works by others:
   into CEMANormalizer.xcframework (Native/EMANormalizerFFI). Rust dependency
   licenses are the ones already retained under EMA/licenses/normalizer-dependencies/.
 
+- Optional, user-downloaded voices (not bundled; downloaded on request from huggingface.co, SHA-256 pinned):
+  Enpeai/enpe-ai-tts "Turbo6", Apache-2.0 (Vocos vocoder MIT); and PatientDesk AI: Antalia-2 Mini 1.0.1 model weights,
+  inference code and Turkish text normaliser, Apache-2.0, Copyright 2026 PatientDesk AI, from the Hugging Face Space
+  cloud0day3/antalia-mini at b85000d2c360a531b403e6142829de6f0f858c71 (weights exported from cloud0day3/antalia-mini
+  83e793c5d487c9f3e9ffc911786090acb536ec9a). Modifications: alt/antalia-engine.js and alt/antalia-frontend.js are the Space's
+  js/tts.js and js/frontend.js with a header and one added function; alt/antalia-pipeline.js and alt/antalia-worker.js are
+  new. The weights are not modified. The frontend data is partly derived from the CMU Pronouncing Dictionary,
+  Copyright (C) 1993-2015 Carnegie Mellon University (BSD-style notice reproduced in
+  EMA/licenses/antalia-mini-NOTICE.md and licenses/upstream/antalia-mini-space-NOTICE.txt). The voice is AI-generated
+  synthetic speech.
+
 Full upstream NOTICE, licenses, runtime third-party notices, model card and
 normalizer dependency notices are bundled inside EMA/licenses/ in the app.
 The source repository retains these under App/Resources/EMA/licenses/ and

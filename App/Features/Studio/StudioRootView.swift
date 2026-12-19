@@ -12,18 +12,21 @@ struct StudioRootView: View {
     @State private var playbackError: String?
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
-        content
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                VStack(spacing: 0) {
-                    ExportProgressView(exporter: exporter)
-                    Divider().opacity(0.35)
-                    HStack(spacing: 0) {
-                        tabButton("Oluştur", symbol: "waveform.badge.plus", index: 0)
-                        tabButton("Geçmiş", symbol: "clock.arrow.circlepath", index: 1)
-                        tabButton("Ayarlar", symbol: "slider.horizontal.3", index: 2)
-                    }.padding(.top, 8).padding(.bottom, 4)
-                }.background(.bar)
-            }
+        // The bar is a real sibling below the content (not an overlay), so the content area ends exactly where the bar
+        // starts: the last button / last row of every screen scrolls to a position above the bar, at any text size.
+        VStack(spacing: 0) {
+            content.frame(maxWidth: .infinity, maxHeight: .infinity)
+            VStack(spacing: 0) {
+                ExportProgressView(exporter: exporter)
+                Divider().opacity(0.35)
+                HStack(spacing: 0) {
+                    tabButton("Oluştur", symbol: "waveform.badge.plus", index: 0)
+                    tabButton("Geçmiş", symbol: "clock.arrow.circlepath", index: 1)
+                    tabButton("Ayarlar", symbol: "slider.horizontal.3", index: 2)
+                }.padding(.top, 8).padding(.bottom, 4)
+            }.background(Rectangle().fill(.bar).ignoresSafeArea(edges: .bottom))
+                .accessibilityElement(children: .contain).accessibilityIdentifier("studioTabBar")
+        }
             .tint(StudioStyle.accent)
             .preferredColorScheme(settings.appearance == 1 ? .light : settings.appearance == 2 ? .dark : nil)
             .sheet(item: $exporter.shareFile) { FileShareSheet(file: $0).presentationDetents([.medium, .large]) }

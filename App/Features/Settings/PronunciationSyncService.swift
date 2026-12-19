@@ -190,6 +190,23 @@ private enum V2DictionaryCache {
         let schemaVersion: Int; let version: Int; let locale: String
         let ruleCount: Int; let checksum: String; let chunks: [Chunk]
     }
+    /// Removes the oldest leftover chunk files once their total size exceeds `limit` bytes (newest are kept).
+    static func trimStaleChunks(directory: URL, keep: Set<String>, limit: Int) {
+        let manager = FileManager.default
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey]
+        let stale = ((try? manager.contentsOfDirectory(at: directory, includingPropertiesForKeys: Array(keys))) ?? [])
+            .filter { $0.lastPathComponent.count == 69 && !keep.contains($0.lastPathComponent) }
+            .map { url -> (URL, Int, Date) in
+                let values = try? url.resourceValues(forKeys: keys)
+                return (url, values?.fileSize ?? 0, values?.contentModificationDate ?? .distantPast)
+            }
+            .sorted { $0.2 > $1.2 }
+        var used = 0
+        for (url, size, _) in stale {
+            used += size
+            if used > limit { try? manager.removeItem(at: url) }
+        }
+    }
     static func sha(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
     static func load(directory: URL) async -> CentralDictionary? {
         for name in ["active-v2.json", "previous-v2.json"] {
@@ -239,7 +256,11 @@ private enum V2DictionaryCache {
                 return active
             }
         }
+        // Disk quota: refuse an implausibly large release and keep at most 32 MiB of chunks that the
+        // current manifest does not need (left over from earlier interrupted or failed updates).
+        guard m.chunks.reduce(0, { $0 + max(0, $1.bytes) }) <= 96 * 1_048_576 else { throw SyncFailure.invalid }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        trimStaleChunks(directory: directory, keep: Set(m.chunks.map { $0.hash + ".json" }), limit: 32 * 1_048_576)
         var rules = [PronunciationRule]()
         rules.reserveCapacity(m.ruleCount)
         for c in m.chunks {

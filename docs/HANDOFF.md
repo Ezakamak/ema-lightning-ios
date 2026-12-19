@@ -1,0 +1,134 @@
+# Handoff — 2026-12-19, third session (branch claude/vibrant-maxwell-47uxso)
+
+* Dynamic Type, Antalia pack, Core ML production, audiobook robustness: see CHANGELOG "2026-12-19 session". SpeechCore: 137 tests, 0 failures (Linux).
+* Antalia files live in R2 bucket `ekatech-voice-models` (custom domain `models.ekatech.net`, path `antalia-mini/<40-char revision>/…`, SHA-256 identical to the pinned HF Space revision). The app tries Hugging Face first (owner decision) and falls back to models.ekatech.net (`VoicePack.fallbackFolders`) on unreachable host / bad status / size or hash mismatch. `pub-…r2.dev` is enabled on the bucket but unused; disable it if not needed. Not tested from inside Turkey.
+* Yazgı: not integrated; see TASKS.md for the open list. Supertonic: untouched by owner instruction.
+* Final CI run 50527723202 (simulator, not a device): every job green except the 3 audit tests below on iPhone and iPad (job progress screen, XXXL audiobook screens, History/Settings/Pronunciation). Integration tests: 54 run, 0 failures (3 skipped by design). TestFlight 1.4.0 (29.1) uploaded with bundle_coreml=true (preview), Delivery UUID 3394c9a7-befe-4f40-be67-476125bc282d; not submitted to the App Store.
+* Apple `.dynamicType` audit — measured with the DEBUG audit probe (`AuditProbeUITests`, workflow input `audit_probe=true`, minimal screens, repeated):
+  - Plain List, ScrollView, long List, long ScrollView, app list styling, bottom inset bar, NavigationLink row, dialog button, tab bar with labels removed at accessibility sizes, combined Form header: **0 findings**.
+  - A row that switches HStack/VStack with **if/else** at accessibility sizes: its texts flagged "partially unsupported" every run; the same row with **AnyLayout**: 0. → `AdaptiveStack`, `AdaptiveLabelStyle`, the job progress row and the Alternative voices rows now use AnyLayout / a custom Layout (same look, stable identity).
+  - Toolbar "Kapat" in a sheet: flagged every run even on the minimal screen (system nav bar item, does not scale by design) → ignored in the handler.
+  - The real audiobook review screen in isolation (root or sheet, with or without its bottom bar) still flags "Metin", "<n> karakter" and the footer; these three are measured growing by `testAudiobookReviewTextsReallyGrowAtLargestAccessibilityTextSize` and are ignored only on that basis. Root cause inside that screen not isolated.
+  - Not yet explained: the element-less "unsupported" finding on History/Settings/Pronunciation and the job screen's "Listeye dön"/"Bölümleri ayrı…" findings. Not ignored.
+* `EnpeCoreMLTests` envelope correlation 0.898 vs threshold 0.9 on the runner: threshold NOT loosened.
+* Known gaps: `SpeechViewModel.speakLong` leaves its temp job folder if the app is killed mid-run (clean on launch); `renderGate` back-pressure not applied to the standalone audiobook job.
+* Device-only, unverified: everything about VoiceOver/Dynamic Type on hardware, Core ML timing/ANE, voice quality.
+
+# Handoff — 2026-12-18, second session (continuation)
+
+Branch: `claude/adoring-franklin-fidz3s` (not merged, **no PR**). Authoritative task list: [TASKS.md](TASKS.md).
+Rules that still apply: `AGENTS.md` (never skip/weaken tests; no device claims; signing secrets untouched; bundle id fixed; nothing released).
+Nothing on Cloudflare (live, D1, Workers) was touched; no payments/donations/paid voices/new models; `ekatech-study-ios` untouched.
+
+## Was GitHub Actions used? Yes — and why
+Owner instruction for this repo: Actions are unlimited, run `native-speech-provider.yml` and `pronunciation.yml` (workflow_dispatch) after changes and read the logs. Simulator tests cannot be run on this Linux container, so Actions was the only way to run them. Every red run was read before the next dispatch. Wasted runs, honestly: one (50298807797) for a UITests compile error I introduced; two iPhone jobs died on runner `simctl` timeouts before any test ran (fixed in `scripts/boot-sync-simulator.py`: retries for `simctl list`, tolerated `simctl boot` timeout).
+
+## What was done this session
+1. **Real-file import** (`IntegrationTests/DocumentImportFixtureTests.swift`, fixtures in `IntegrationTests/Fixtures/`): bugs found and fixed (CRLF counted twice; Project Gutenberg licence read aloud). Passing on the iPhone simulator.
+2. **Render cost + session** (`RenderCostMeasurementTests`): `EMASpeechEngine.RenderSession` used by `AudiobookJob.run`; identical audio, 1.5–1.9× faster. **Cancel → boot OOM fixed** (the web view is recycled after an aborted operation).
+3. **Per-chapter WAV/M4A/MP3** done and verified (simulator). **Single M4A with chapters now works**: `MP4ChapterTrack` (SpeechCore) adds a real QuickTime text chapter track; streaming file-to-file (constant memory); AVFoundation reads `["Bir","İki"]` back in the simulator (run 50350399130). Button restored in `AudiobookView.swift`. Apple Books/real players: DEVICE.
+4. **Create box without the visible 1,000 limit** (latest request): `SpeechPlan` (SpeechCore) + `SpeechViewModel.speakLong` — long text is segmented in the background (parts ≤600 chars, the engine's 1,000 limit untouched), rendered through an ephemeral resumable `AudiobookJob`, joined into one history recording and played; Stop cancels without leaving a recording or part files; box ceiling 200,000 characters, beyond which the message points to the audiobook mode (import, chapters, pause/resume, per-chapter export stay there). Tests: `SpeechPlanTests` (Linux), `LongTextQuickModeTests` (simulator, results below).
+5. **Pronunciation**: worklist CSV with `listened(yes)` + `--import-csv` human-only gate. **0 approvals, no reviewer records created.**
+6. **Accessibility**: audits of audiobook screens, History, Settings and pronunciation dictionary; XXXL tests; iPad job; measured text growth test. Remaining finding: Apple's Dynamic Type audit false-positives on the review/job screens (details in TASKS.md).
+7. **Model research** (no third-party code executed): Supertonic-3 measured offline on Linux x86 — 398 MB, ≈607 MB peak RSS, RTF 0.30–0.34 (1 thread) / ≈0.16 (4 threads); not added to the app.
+
+8. **Optional alternative voices (latest request)** — Supertonic-3 integration paused by the owner. Researched Enpe AI TTS, Antalia-2 Mini and Yazgı-TTS-1 (comparison in `MODEL-EVALUATION.tr.md`; card numbers are the models' own claims, nothing was listened to). **Enpe AI Turbo6 integrated as an optional download** (Settings ▸ Alternatif sesler: consent screen with licence/AI notice, pinned SHA-256-verified 84 MB download, 9 voices, delete). EMA stays default and bundled; the speech-provider extension and the bundled EMA files are untouched. Antalia (one voice, below EMA on its own card) and Yazgı (PyTorch-only, ≈613 MB) were **not** integrated, with reasons in the doc.
+   - Proof so far, all on the **iPhone simulator, not a device** (run 50396652453 @ f152213): `OptionalVoiceEndToEndTests.testEnpeVoicesDownloadRenderBookAndDelete` **passed** on the real WKWebView path — download of 87.7 MB took 3.1 s on the runner, `kadin_1` rendered 7.47 s of 48 kHz audio (wall 9.4 s incl. boot), `erkek_4` 7.91 s, an audiobook kept its manifest voice, EMA still rendered afterwards, deleting removed the files and a later request failed loudly. All 5 `VoicePackStoreTests` passed (hash mismatch / wrong size / missing file install nothing; truncated file is never served). `ENPE-*` lines in the job log.
+   - Measured outside the phone (Linux, same onnxruntime-web 1.30 WASM runtime): Enpe ≈519 MB peak vs EMA ≈314 MB in the same harness. **Device RAM/battery/heat not measured; quality not listened to.**
+
+## Final CI state (simulator = **not a device**)
+Latest full run: [Native · 50361313378 @ ce7de48](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50361313378): repository validation, extension declarations, native core on Linux, iOS build + embedded extension, unsigned IPA = **success**. Simulator jobs (iPhone + iPad) = **failure**, tests below. [Pronunciation swift_only · 50356427460 @ 5b8e864](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50356427460) = success (SpeechCore 80 tests on macOS incl. `SpeechPlanTests`; no SpeechCore change after it).
+
+Run history for this stretch: 50350399130 (chapter track proven), 50354529833 (build broke: missing `import SpeechCore` in `SpeechView` — my error, fixed in `5b8e864`), 50356421842 (build green; `LongTextQuickModeTests` were not yet in the workflow's test list → added in `ce7de48`), 50361313378.
+
+iPhone simulator, **passing** (simulator, not a device): `testRealSynthesisJobCompletesResumesAndStitchesChapters` (`M4A-CHAPTERS count=2 ["Bir","İki"] starts 0.00/1.43`), all 5 `DocumentImportFixtureTests`, TXT/PDF import tests, render-cost and session tests, **all 4 `LongTextQuickModeTests`** (long text is split in order within the engine limit; ceiling message points to the audiobook mode without mentioning 1.000; **real EMA: 1,300 characters → one joined recording, duration equals the file, no temporary part files left (38 s)**; Stop leaves no recording and a new request works), `testAudiobookReviewTextsReallyGrowAtLargestAccessibilityTextSize` (iPhone and iPad), `testAudiobookScreenIsReachableLabelledAndAudited`, `testReadButtonReachableAtLargestAccessibilityTextSize`, `testStudioAndSystemVoiceScreensPassAccessibilityAudit`, `testAudiobookScreensAtLargestAccessibilityTextSize` (iPhone), `testHistorySettingsAndPronunciationAtLargestAccessibilityTextSize` (iPad).
+
+**Red, on purpose (tests not weakened):**
+- Apple's `.dynamicType` audit: `testAudiobookImportReviewScreenPassesAudit`, `testAudiobookJobProgressScreenPassesAuditWhileRunningAndWhenDone`, `testHistorySettingsAndPronunciationScreensPassAccessibilityAudit` (iPhone and iPad), `testAudiobookScreensAtLargestAccessibilityTextSize` (iPad). It flags plain static texts that the growth test proves do scale (14.3→51.3 pt, 61.7→566.7 pt), different elements per run, once with no element at all; the sheet's "Kapat" system button never scales by design. A warm-up pass was tried and did not help (removed). Needs local Xcode reproduction.
+- `testHistorySettingsAndPronunciationAtLargestAccessibilityTextSize` on iPhone: failed once in the dictionary navigation step (passed in the previous run, iPad passes); retry + diagnostics (`DICT-NAV`) added, result pending the next run.
+
+
+## Still PENDING / BEKLEYEN (needs a physical device or a human)
+- Enpe AI voices on a phone (**owner measured on iPhone 15 Pro: 2,713 characters ≈ 2 min until done; with one blocking render nothing was audible meanwhile — addressed by streamed playback, see Streaming section**): Turkish naturalness/pronunciation and whether the female/male labels match (labels are the model card's), WebContent peak memory on older devices (3 GB RAM class), latency, heat, battery, a 1-hour book; privacy-policy wording for the optional download (owner).
+- **Owner-verified on a real iPhone (1.4.0, 2026-12-19): EMA as system voice and VoiceOver work.** Still pending: real Dynamic Type/iPad layout, the remaining steps of `SYSTEM-SPEECH-DEVICE-TESTING.tr.md` if the owner wants them recorded individually.
+- Listening to stitched audiobook seams; a 1-hour book; memory, latency, battery; pause/resume after a long job on a device; the new long-text box with a real multi-minute text on a phone.
+- Real EPUB/PDF from the Files app (fixtures are public-domain files and **generated** PDFs).
+- Opening the per-chapter M4A/MP3 files **and the single chaptered M4A** in real players (Apple Books).
+- Supertonic-3 on a phone (memory/latency/heat/energy) and listening to its Turkish voices; legal review of its OpenRAIL-M obligations.
+- Pronunciation: a human must listen; then import the CSV and follow the runbook. Owner decisions: donations/paid voices, OCR, production Cloudflare release, adding any new model.
+
+## CI note for run 50396652453 (@ f152213)
+- Build, unsigned IPA, extension declarations, repository validation: **success** (new files registered by hand in the Xcode project; `check-repository.py` passes).
+- `Native core on Linux` **failed on `RealtimePlaybackTests.testRealtimeHostAgainstSlowerProducer`** (gap total 0.12 s, limit 0.1 s at 12 s slot / 4×). Diagnosis: wall-clock timing on a shared runner; this commit touches nothing in `Packages/EMANativeCore` or the extension, and earlier runs show the same kind of gaps at 8× (0.5–2.6 s) that the test tolerates. Not weakened, not re-run; flagged as a flaky timing test.
+- iPhone: new `testHistorySettingsAndPronunciationAtLargestAccessibilityTextSize` failure was **caused by this change** (Settings got one more row; the old long `swipeUp()` overshot and the off-screen dictionary row left the accessibility tree) and the growth test lost its chapter probes the same way. Both now use short drags (`nudge`) — result in the next run. Apple `.dynamicType` audit reds are unchanged (see above).
+
+## Latest CI (run 50405071746 @ 44ecf0c; simulator, **not a device**)
+- Repository validation, build + embedded extension, unsigned IPA, extension declarations, **Native core on Linux: success** (the earlier `RealtimePlaybackTests` timing failure did not recur).
+- iPhone simulator job: **28 passed, 3 failed** — the 3 are only Apple's `.dynamicType` audit tests (`testAudiobookImportReviewScreenPassesAudit`, `testAudiobookJobProgressScreenPassesAuditWhileRunningAndWhenDone`, `testHistorySettingsAndPronunciationScreensPassAccessibilityAudit`). Passing now: growth test, XXXL audiobook, XXXL History/Settings/dictionary, support link, read button, `OptionalVoiceEndToEndTests` (`ENPE-DOWNLOAD seconds=6.7`, kadin_1 7.47 s audio / 8.9 s wall, erkek_4 7.91 s / 8.2 s), all `VoicePackStoreTests`.
+- iPad job: 6 passed, 4 failed — the same Apple audit tests plus `testAudiobookScreensAtLargestAccessibilityTextSize` (audit flags a nameless, zero-size element: "unsupported"). Which element Apple flags changes from run to run ("Kapat", "Sorun bildir", "Listeye dön", a zero-frame element), while the measured growth test proves the texts scale. Not weakened; root cause not found; needs Xcode on a Mac.
+- Fixed this stretch (real bugs): audiobook keyboard could not be dismissed and hid the import button (now "Bitti" toolbar button + interactive dismiss); read button fixed height (earlier); UI test scrolling overshoot after Settings grew a row.
+- TestFlight: run 50401090495 uploaded version 1.4.0 (includes the optional voices; keyboard fix came after it — dispatch again for a build that has it).
+
+## Audiobook play button (owner feedback after TestFlight 1.4.0)
+Owner: after 20/40/60/80/100 % only four share-style items appeared, no play button. Fixed in `AudiobookView.swift` (`JobSection`, completed state): primary **Dinle** button, shared `RecordingPlayback` passed from `SpeechView`. UI test `testAudiobookJobProgressScreenPassesAuditWhileRunningAndWhenDone` now taps it and checks Duraklat/Devam ettir. Needs a new TestFlight build to reach the owner; audible playback is a device check.
+
+## Ad hoc IPA (owner request)
+`ios-testflight.yml` now has a `delivery` input (`testflight` default | `adhoc`). Ad hoc: same archive, export method `release-testing`, nothing uploaded; the job prints the device count of both profiles (app + speech extension) without identifiers. Run 50457064109 (version 1.4.0, @ branch head at the time): **success, 2 registered devices in each profile**; artifact `signed-testflight-ipa` (≈84 MB, kept 3 days) on the run page. A separate `ios-adhoc.yml` was tried first but GitHub only dispatches workflows that exist on the default branch. Whether the owner's own device is one of the 2 is **unverified** (the UDID was not shared). Installing needs a computer (Finder/Apple Configurator, or a Windows tool such as iMazing/3uTools) or an OTA page, which was not built.
+
+## Enpe speed: streaming playback + Core ML (owner report: 2,713 chars ≈ 2 min before sound)
+- Code: `App/Infrastructure/StreamingPlayback.swift`, `EnpeCoreMLEngine.swift`, `EMASpeechEngine` (native path shortcuts), `SpeechViewModel` (acceleration setting, benchmark), `AlternativeVoicesView` (Hızlandırma section), `SpeechCore/Enpe/EnpeDSP.swift`, `scripts/coreml/*`, workflow job `enpe-coreml` in `native-speech-provider.yml`, preview flag `bundle_coreml` in `ios-testflight.yml`.
+- Owner device result (iPhone 15 Pro): see MODEL-EVALUATION.tr.md table. Core ML works on device and first audio started immediately; quality "gayet iyi" (informal).
+- **CI limits:** the macOS runner VM crashes (segfault) when Core ML loads/runs the models, in every process layout I tried (merged or per-bucket packages, separate processes, separate compute units; loading alone in a child process works). The job still shows green because the script records crashes in `coreml-report.json` — do not read that as a pass. Numerical ONNX↔Core ML parity therefore exists only as `EnpeCoreMLTests` (simulator) results, not as a runner benchmark.
+- iPad accessibility job: the `.dynamicType` audit reds (documented, Apple audit nondeterministic) are unchanged; no test was weakened.
+- PENDING (device/human): first-run time after a cold app start (11 s compile on Otomatik/Neural Engine; if it repeats every launch, make Yalnız CPU the default), listening comparison ONNX vs Core ML, Neural Engine usage proof (Instruments / MLComputePlan), heat/battery, hosting decision for the 84 MB Core ML packages (owner), privacy-policy wording for the optional HF download (owner).
+
+## Suggested next steps
+1. Read the CI results above; any red test is a finding (do not re-run without diagnosing).
+2. Dynamic Type audit: reproduce locally in Xcode on the review/job screens; the measured growth test already proves the texts scale.
+3. Everything in the device list above.
+
+---
+
+# Earlier handoff (first session of the day) — kept for history
+
+## What was added this session
+1. **SpeechCore (pure Swift, tested)** — `Packages/SpeechCore/Sources/SpeechCore/Audiobook/`: `TextSegmenter`, `TextCleaning` (+`TextDecoding`), `ZipArchive`, `MarkupScanner`, `EPUBReader`/`HTMLText`, `WAVStitcher`/`WAVFile`, `AudiobookManifest`. Tests: `Tests/SpeechCoreTests/AudiobookTests.swift`. 37 tests pass locally on Linux (Swift 6.0.3 toolchain from download.swift.org, `swift test` in `Packages/SpeechCore`); the Apple-only deflate test runs in the macOS CI job.
+2. **App** — `App/Features/Audiobook/` (`AudiobookJob`, `DocumentImporter`, `AudiobookView`), entry card + ⋯ menu item on the Create tab, `RecordingStore.addFile`, WAV/M4A in `ExportCoordinator`, 4-format adaptive grid in `RecordingDetailView`. Registered manually in `EMALightning.xcodeproj/project.pbxproj` (ids `…0501–0504`; the project lists files explicitly).
+3. **Pronunciation** — `scripts/pronunciation-review-gate.py` (+ `tests/test_pronunciation_review_gate.py`): promotion only with a named human *listening* review in `data/pronunciation/reviews.jsonl` (file does not exist yet = 0 approved). Sync cache quota (`trimStaleChunks`, 96 MiB manifest cap).
+4. **Docs** — `TASKS.md`, `MODEL-EVALUATION.tr.md`, `STUDY-VOICEOVER-CHECKLIST.md`, `STUDIO.tr.md` audiobook section, `CHANGELOG.md`, feedback doc statuses.
+5. UI test `testAudiobookScreenIsReachableLabelledAndAudited` (menu → screen → labelled controls → accessibility audit).
+
+## Verification actually performed
+- Local: SpeechCore 37/37 (Linux), `cloudflare/pronunciation-api` `npm test` 13/13, `node tests/test-text-preparation.mjs`, `tests/test-pronunciation-scale.mjs`, `python3 scripts/check-repository.py`, review-gate unit tests 5/5.
+- CI (workflow_dispatch on this branch): see the table in the last section; results are copied from the Actions pages, not assumed.
+- **Not performed:** anything on a physical iPhone; VoiceOver by a person; listening to stitched audio; real EPUB/PDF files from the Files app; memory/latency/battery numbers; live Cloudflare/D1 (nothing deployed, no Cloudflare resource touched).
+
+(The old "Open work" list was superseded by the section above.)
+
+## CI results (filled at the end of the session)
+
+Code is frozen at commit `f22efe6` for the runs below (later commits are docs, `scripts/pronunciation-review-gate.py` and its Python test only).
+
+| Run (workflow_dispatch, branch head) | Result |
+| --- | --- |
+| [Native engine and system speech provider · 50284855653 @ f22efe6](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50284855653) | success: repository validation, extension declarations, native core on Linux, iOS simulator build with embedded extension, unsigned IPA verify, simulator tests |
+| [Pronunciation dictionary checks (swift_only) · 50284681393 @ a480a26](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50284681393) | success: SpeechCore tests on macOS (includes Apple-only deflate test), sync/offline EMA tests |
+
+Simulator results from run 50284855653 (iOS simulator, **not a device**):
+- `AudiobookIntegrationTests` 3/3 passed: TXT Windows-1254 decode + empty/unsupported rejection; PDF with text layer imported and image-only PDF refused (`noText`); **real EMA synthesis job** (2 chapters → 2 parts → completed → numbered per-chapter WAV 48 kHz → new job object sees finished state → missing part detected). The whole real-model test took 9.0 s on the CI runner (includes per-part server/page/worker start) — a CI figure, not an iPhone figure.
+- `AccessibilityUITests` 3/3 passed, including the new audiobook screen audit (`.sufficientElementDescription`).
+- `SpeechProviderTests` (1) and `SystemSpeechPathTests` (2) were **skipped** by the simulator, as before; Audio Unit discovery/real-time system speech stay unverified until a device run.
+Earlier first-commit run 50282510659 also succeeded; its `swift` counterpart 50282514061 succeeded.
+
+Not run by me this session: `ios.yml` (device IPA build is covered by the native workflow's IPA job), `ios-testflight.yml`, `ipad-screenshots.yml`, `apple-api-check.yml`, `privacy-website.yml`. Nothing was released or uploaded.
+
+### Final runs (session end, 14:50 TR)
+| Run | Result |
+| --- | --- |
+| [Native engine and system speech provider · 50287269133 @ 7aed4cf](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50287269133) — contains all app/Swift code of the branch | success (all 6 jobs). `AudiobookIntegrationTests` 3/3 incl. real EMA job and **per-chapter M4A files open with AVAudioPlayer and match the WAV duration (±0.25 s)**; `AccessibilityUITests` 3/3. Real-model job took 15.2 s on the CI runner (varies run to run; 9.0 s earlier) |
+| [Pronunciation dictionary checks (swift_only) · 50287356083 @ 2ee48bd](https://github.com/Ezakamak/ema-lightning-ios/actions/runs/50287356083) — SpeechCore on macOS incl. fuzz/malformed-input tests | success |
+Commits after 7aed4cf/2ee48bd: docs only (runbook, README pointer, handoff). Local: SpeechCore 39/39 on Linux, review-gate tests 6/6.
+Per-chapter format choice (WAV/M4A) is in the UI (`confirmationDialog`); only build + automated tests cover it, no human has used it.
+
+### Also prepared
+`docs/PRONUNCIATION-RELEASE-RUNBOOK.tr.md` (staging → production → rollback commands; **nothing executed**), `scripts/pronunciation-review-gate.py --worklist`.

@@ -14,6 +14,15 @@ Audit date: 2026-11-09. Scope: the actual bundled EMA CPU/WASM engine. Root Apac
 
 The runtime package's SHA-512 npm integrity, source revisions and SHA-256/size of **every** bundled asset are recorded in `App/Resources/EMA/ASSETS.json`. `scripts/check-repository.py` validates this inventory; `scripts/verify-ipa.py` verifies the same bytes in the packaged IPA. The runtime's plain CPU build includes only `ort.wasm.min.mjs`, `ort-wasm-simd-threaded.mjs` and `ort-wasm-simd-threaded.wasm` (configured with one thread). No WebGPU, JSEP, CDN, font or web UI assets are included.
 
+## Optional, user-downloaded voices (not in the IPA)
+
+| Component | Revision | License |
+| --- | --- | --- |
+| Enpeai/enpe-ai-tts, folder `onnx_turbo_6adim` (encoder, decoder_step, vocos_spec, config) | Hugging Face `45d601afa3b88f06445a4f0d43e14d9b0d096eae`; sha256 pinned in `App/Infrastructure/VoicePack.swift` | Apache-2.0 (unmodified weights); Vocoder Vocos MIT; text lists normalizer-tr Apache-2.0; data attributions CC BY 4.0 per model card |
+| `alt/enpe-engine.js` | Adapted from the reference browser demo (HF Space Enpeai/enpe-ai-tts-demo, Apache-2.0) | Apache-2.0; changes documented in the file header |
+
+The weights are downloaded by the user at runtime from huggingface.co (no user text is sent), verified, and stored in Application Support. Licence texts, model card and the AI-generated-speech notice ship in `App/Resources/EMA/licenses/enpe-ai-tts-*` and are shown in Settings. Antalia-2 Mini (Apache-2.0, 31.3 MB, `alt/antalia-*.js`, pinned Space revision b85000d2…, mirrored byte-identically on Cloudflare R2) is an optional download of the same kind. Yazgı-TTS-1 was evaluated and is **not** integrated (see MODEL-EVALUATION.tr.md, docs/research/yazgi-report.md).
+
 ## Preserved terms
 
 - `App/Resources/EMA/licenses/` ships original EMA/web/normalizer license and notice texts, the model card and ONNX Runtime MIT/third-party texts.
@@ -65,3 +74,7 @@ maintainer-supplied JPEG; Actions creates the iOS icon from that original.
 
 Build flags: `IPHONEOS_DEPLOYMENT_TARGET=17.0`, release profile, static library per slice.
 
+
+## Audiobook workflow (unreleased)
+
+No third-party code or model was added. New code uses Apple system frameworks only: PDFKit (PDF text layer), Compression (EPUB/ZIP deflate), AVFoundation (`AVAssetExportSession` for M4A), UniformTypeIdentifiers/SwiftUI (`fileImporter`). Parsing of EPUB/ZIP/XHTML is first-party Swift in `Packages/SpeechCore` (Apache-2.0). Encrypted ZIP entries and password-protected PDFs are refused, never bypassed.

@@ -14,8 +14,11 @@ const stage = (name, status, detail = '') => {
   if (status === 'running') currentStage = name;
   self.postMessage({ type: 'event', requestID, stage: name, status, detail });
 };
-const fail = (error) => self.postMessage({ type: 'error', requestID, stage: currentStage,
+const fail = (error, partID) => self.postMessage({ type: 'error', requestID, partID, stage: currentStage,
   error: String(error?.message || error), stack: error?.stack || '' });
+// One Worker may serve several parts (render session): the three ONNX sessions are created once and reused.
+// A single request terminates its Worker after one message, so its behaviour is unchanged.
+let enginePromise = null;
 self.addEventListener('unhandledrejection', (e) => { e.preventDefault(); fail(e.reason); });
 self.postMessage({ type: 'ready', requestID });
 self.onmessage = async ({ data }) => {
@@ -23,7 +26,7 @@ self.onmessage = async ({ data }) => {
     if (typeof data.text !== 'string' || !data.text.trim() ||
         [...new Intl.Segmenter('tr', { granularity: 'grapheme' }).segment(data.text)].length > 1000)
       throw new Error('Invalid text (maximum 1000 user-visible characters)');
-    const engine = await EMA.load('wasm', undefined, stage);
+    const engine = await (enginePromise ??= EMA.load('wasm', undefined, stage));
     stage('normalization', 'running');
     const pieces = engine.pieces(data.text, 1, data.pronunciations ?? []);
     if (!pieces.length) throw new Error('Metinde okunabilir Türkçe sözcük bulunamadı.');
@@ -50,7 +53,7 @@ self.onmessage = async ({ data }) => {
     for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
     const wav = btoa(binary);
     stage('wav', 'success', 'PCM16 WAV ve base64 hazır');
-    self.postMessage({ type: 'result', requestID, result: { wav, samples: count, sampleRate: RATE,
+    self.postMessage({ type: 'result', requestID, partID: data.partID, result: { wav, samples: count, sampleRate: RATE,
       rms: Math.sqrt(energy / count), peak, normalized: pieces.map(([text]) => text).join(' '), stats } });
-  } catch (error) { fail(error); }
+  } catch (error) { fail(error, data?.partID); }
 };

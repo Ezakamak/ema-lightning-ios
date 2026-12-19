@@ -16,14 +16,59 @@
   },
   "files": [
     {
+      "path": "alt/antalia-engine.js",
+      "bytes": 24368,
+      "sha256": "b255d71fc7c6a499db9d8542482d82017e01346cdd5e7729eef3c392aa39fa0d"
+    },
+    {
+      "path": "alt/antalia-frontend.js",
+      "bytes": 47163,
+      "sha256": "1901a1bdb95579a9dae9367fc50dac64983d39f5b9b224cd48dd925468286c23"
+    },
+    {
+      "path": "alt/antalia-pipeline.js",
+      "bytes": 4500,
+      "sha256": "4fe8d84943d180312bc9bf1b07e29ca423cf36d4693421db9b9e8830536abb1a"
+    },
+    {
+      "path": "alt/antalia-worker.js",
+      "bytes": 4236,
+      "sha256": "9d05dab4e5ecd500001133096aa259581beaa8b25adeabb42f929ac130ffd42a"
+    },
+    {
+      "path": "alt/enpe-engine.js",
+      "bytes": 18215,
+      "sha256": "b27faf70b1270c5638ab188602c5d86c14c5324ac440d89853b1414558d79486"
+    },
+    {
+      "path": "alt/enpe-worker.js",
+      "bytes": 4432,
+      "sha256": "b8d382895a09053aa1ce76587ac95b8077ed1e75e8965a81a2a8c85a4a10307b"
+    },
+    {
       "path": "bridge.js",
-      "bytes": 3636,
-      "sha256": "34608c103f1524906eace3541d8927eb89b68fe6d3afebf437b0d4da69e4c7a5"
+      "bytes": 7692,
+      "sha256": "133565e70fefecc979c9f9710181cc62610e179a4f94fded3bc346ee92c18466"
     },
     {
       "path": "index.html",
       "bytes": 356,
       "sha256": "d0184358749b2edeb95cb4e4cdf13a6f070ccd8ef1796470eeaa3b080c259c6a"
+    },
+    {
+      "path": "licenses/antalia-mini-LICENSE",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "path": "licenses/antalia-mini-NOTICE.md",
+      "bytes": 5661,
+      "sha256": "7c4233da7561cd4739b6caeadab2dccb2c70a27c605ba44f027830a34be7b6da"
+    },
+    {
+      "path": "licenses/antalia-mini-model-card.md",
+      "bytes": 24077,
+      "sha256": "ff40307eca5c3602161f0ac54ae7385c5436dff34e70f3f9acb508869fb07bd3"
     },
     {
       "path": "licenses/ema-lightning-LICENSE",
@@ -39,6 +84,21 @@
       "path": "licenses/ema-lightning-web-NOTICE",
       "bytes": 1139,
       "sha256": "edea30454a87856db23d44f12fd4d4d11f89ef61e0570f15a4013e0373039c37"
+    },
+    {
+      "path": "licenses/enpe-ai-tts-LICENSE",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "path": "licenses/enpe-ai-tts-NOTICE.md",
+      "bytes": 1457,
+      "sha256": "b2a58832c06cffed9fc8f0b93f9fec643f15108c998dba849b97a919d6c22507"
+    },
+    {
+      "path": "licenses/enpe-ai-tts-model-card.md",
+      "bytes": 6823,
+      "sha256": "67bac53673c1b10337352b832891ea23e2833c0023c602df025de0ccf81edb0a"
     },
     {
       "path": "licenses/model-card.md",
@@ -397,8 +457,8 @@
     },
     {
       "path": "worker.js",
-      "bytes": 3080,
-      "sha256": "0bc8ef8d0d019f17f559ffb8f4f6aa06e5fdbf25c6725e11747ea20be6b92165"
+      "bytes": 3378,
+      "sha256": "ebcb611503b492f3485bdeb991a2d886f30cb20b38d10747845fb905121b767d"
     }
   ]
 }

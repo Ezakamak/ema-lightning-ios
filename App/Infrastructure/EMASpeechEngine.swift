@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import AVFoundation
+import UIKit
 import WebKit
 import SpeechCore
 
@@ -56,9 +57,12 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         let message: String
         var errorDescription: String? { message }
     }
-    private final class Operation {
+    fileprivate final class Operation {
         let id = UUID()
         let diagnosticID: UUID
+        /// Optional voice (and its installed model folder) fixed when the operation starts; nil is the bundled EMA voice.
+        let voice: String?
+        let voiceDirectory: URL?
         var server: LoopbackAssetServer?
         var origin: URL?
         var navigation: WKNavigation?
@@ -68,12 +72,84 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         var javascript: CheckedContinuation<Any, Error>?
         var playback: CheckedContinuation<Void, Error>?
         var overallTimer: Task<Void, Never>?
+        /// Set for the native Core ML path: no server, page or Worker exist for this operation.
+        var native: EnpeCoreMLEngine?
+        var cancelNative: (() -> Void)?
+        /// Background work (calibration) that any normal request may cancel.
+        var lowPriority = false
         var timers: [EMAStage: Task<Void, Never>] = [:]
-        init(diagnosticID: UUID) { self.diagnosticID = diagnosticID }
+        init(diagnosticID: UUID, voice: String? = nil, voiceDirectory: URL? = nil) {
+            self.diagnosticID = diagnosticID; self.voice = voice; self.voiceDirectory = voiceDirectory
+        }
     }
 
-    let displayName = "EMA Lightning · ONNX / CPU"
-    let webView: WKWebView
+    var displayName: String { activeVoice == nil ? "EMA Lightning · ONNX / CPU" : "\(VoicePack.displayName(forVoice: activeVoice ?? "")) · ONNX / CPU" }
+    /// nil: the bundled EMA voice (default). Otherwise the id of an optional downloaded voice, for example "kadin_1".
+    /// It is read once when an operation starts; changing it never affects a request that is already running.
+    var activeVoice: String?
+    /// Maps an optional voice id to its installed, complete model folder (nil when it is not installed).
+    var voiceDirectory: (@MainActor (String) -> URL?)?
+    /// Core ML acceleration of the optional Enpe voices. Used only when the converted packages are present (preview builds bundle them),
+    /// the system is iOS 18 or later and `nativeEnabled` is on; every other case keeps the WebKit/ONNX path.
+    var nativeEnabled = true { didSet { if nativeEnabled != oldValue { resetNativeSuspension() } } }
+    var nativeChoice: EnpeCoreMLEngine.ComputeChoice = .all { didSet { if nativeChoice != oldValue { resetNativeSuspension() } } }
+    private var nativeEngine: EnpeCoreMLEngine?
+    static var nativeAccelerationAvailable: Bool { EnpeCoreMLEngine.isSupportedSystem && EnpeCoreMLEngine.installedModels() != nil }
+    /// Where the converted packages are looked up. Production: bundled folder, installed folder, CI override. Tests replace it.
+    var nativeModelsProvider: () -> (directory: URL, trust: EnpeCoreMLEngine.PackTrust)? = { EnpeCoreMLEngine.installedModels() }
+    /// After two native failures in a row the Core ML path is left alone for the rest of the app run (or until the user changes the
+    /// acceleration setting), so every request does not first fail and then fall back. ONNX/WebKit keeps working throughout.
+    private(set) var nativeSuspendedReason: String?
+    private var consecutiveNativeFailures = 0
+    /// Human-readable note about the most recent fallback (Turkish; contains no text of the request). Shown in diagnostics.
+    private(set) var lastFallbackNote: String?
+    func resetNativeSuspension() { nativeSuspendedReason = nil; consecutiveNativeFailures = 0 }
+    /// Awaited before every part of a render session: lets a caller hold the renderer back while enough audio is already queued.
+    var renderGate: (@MainActor () async throws -> Void)?
+    private var memoryObserver: NSObjectProtocol?
+    private func nativeRenderer(pack: URL) -> EnpeCoreMLEngine? {
+        guard nativeEnabled, nativeSuspendedReason == nil, EnpeCoreMLEngine.isSupportedSystem, let installed = nativeModelsProvider() else { return nil }
+        if let engine = nativeEngine, engine.modelsDirectory == installed.directory, engine.packDirectory == pack { return engine }
+        let engine = EnpeCoreMLEngine(modelsDirectory: installed.directory, packDirectory: pack, choice: nativeChoice, trust: installed.trust)
+        nativeEngine = engine
+        return engine
+    }
+    /// The Core ML engine for the installed voice pack, created on demand (warm-up, diagnostics, cache management).
+    func nativeEngineIfAvailable(voice: String) -> EnpeCoreMLEngine? {
+        guard VoicePack.pack(forVoice: voice)?.supportsCoreML == true, let pack = voiceDirectory?(voice) else { return nil }
+        return nativeRenderer(pack: pack)
+    }
+    /// True while any operation (including a background one) holds the engine.
+    var isBusy: Bool { active != nil }
+    /// Called after every successful native render with its stage timings (no text).
+    var onNativeTiming: (@MainActor (EnpeCoreMLEngine.Timing) -> Void)?
+    private var markNextLowPriority = false
+    /// Like `render`, but the operation yields to any normal request: a new request cancels it instead of failing with "already running".
+    func renderLowPriority(_ request: SpeechRequest) async throws -> RenderedSpeech {
+        markNextLowPriority = true
+        return try await render(request)
+    }
+    private func claimEngine() throws -> Bool {
+        let low = markNextLowPriority; markNextLowPriority = false
+        if let current = active {
+            guard current.lowPriority else { throw Failure(message: "EMA isteği zaten çalışıyor; önce Durdur’a basın.") }
+            abort(current.id, error: CancellationError())
+        }
+        return low
+    }
+    private func noteNativeFailure(_ error: Error, traceID: UUID) {
+        consecutiveNativeFailures += 1
+        let kind = (error as? EnpeCoreMLEngine.Failure)?.kind.rawValue ?? "runtime"
+        lastFallbackNote = "Core ML kullanılamadı (\(kind)); ONNX/WebKit yoluna geçildi: \(diagnostics.clean(error.localizedDescription))"
+        diagnostics.note(lastFallbackNote ?? "", id: traceID)
+        if consecutiveNativeFailures >= 2 { nativeSuspendedReason = "Üst üste iki Core ML hatası; bu çalıştırmada ONNX/WebKit kullanılıyor. Hızlandırma ayarını değiştirince yeniden denenir." }
+    }
+    /// Wall-clock budget of one native render: generous (it exists to catch a hung model, not to measure) and independent of any device number.
+    private func nativeBudget(characters: Int) -> Double { max(45, 30 + Double(characters) * 0.25) }
+    /// Human label of the voice a new operation would use (library entries, diagnostics).
+    var engineLabel: String { activeVoice == nil ? "EMA Lightning (ONNX)" : "\(VoicePack.pack(forVoice: activeVoice ?? "")?.engineName ?? "Enpe AI") (ONNX) · \(activeVoice ?? "")" }
+    /// Replaced (never mutated) after an aborted operation: see `recycleWebView()`. Hosts read it through the engine.
+    private(set) var webView: WKWebView
     let diagnostics: EMADiagnostics
     let pronunciations: PronunciationStore
     private let timing: EMATiming
@@ -86,21 +162,46 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
     init(diagnostics: EMADiagnostics? = nil, timing: EMATiming = EMATiming(), fault: EMATestFault = .none, pronunciations: PronunciationStore? = nil) {
         self.pronunciations = pronunciations ?? PronunciationStore()
         self.diagnostics = diagnostics ?? EMADiagnostics(); self.timing = timing; self.fault = fault
-        let config = WKWebViewConfiguration()
-        config.websiteDataStore = .nonPersistent()
         let handler = WeakEMAMessageHandler()
-        config.userContentController.add(handler, name: "emaDiagnostics")
-        webView = WKWebView(frame: .zero, configuration: config)
+        webView = Self.makeWebView(handler: handler)
         super.init()
         handler.engine = self
         webView.navigationDelegate = self
-        webView.scrollView.isScrollEnabled = false
-        webView.isUserInteractionEnabled = false
-        webView.isInspectable = false
-        webView.isOpaque = false
-        webView.backgroundColor = .clear
-        webView.scrollView.backgroundColor = .clear
         webView.loadHTMLString(Self.idleHTML, baseURL: nil)
+    }
+
+    private static func makeWebView(handler: WeakEMAMessageHandler) -> WKWebView {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        config.userContentController.add(handler, name: "emaDiagnostics")
+        let view = WKWebView(frame: .zero, configuration: config)
+        view.scrollView.isScrollEnabled = false
+        view.isUserInteractionEnabled = false
+        view.isInspectable = false
+        view.isOpaque = false
+        view.backgroundColor = .clear
+        view.scrollView.backgroundColor = .clear
+        return view
+    }
+
+    /// An operation that ended abnormally (stop, timeout, error) may leave its Worker and ONNX/WASM memory alive in the
+    /// WebContent process; the next boot in the same view then failed with "wasm RangeError: Out of memory" (CI simulator,
+    /// `testCancelledSessionLeavesEngineUsableAndOverlapIsRefused`). Replace the view instead of reusing it: the old one is
+    /// released (WebKit ends its content process), the new one takes its place in the same host view with the same frame.
+    private func recycleWebView() {
+        let old = webView
+        let host = old.superview, frame = old.frame
+        old.navigationDelegate = nil
+        old.configuration.userContentController.removeScriptMessageHandler(forName: "emaDiagnostics")
+        old.stopLoading()
+        old.removeFromSuperview()
+        let handler = WeakEMAMessageHandler()
+        handler.engine = self
+        let fresh = Self.makeWebView(handler: handler)
+        fresh.navigationDelegate = self
+        webView = fresh
+        fresh.loadHTMLString(Self.idleHTML, baseURL: nil)
+        if let host { host.addSubview(fresh); fresh.frame = frame; hostDidChange() }
     }
     private static let idleHTML = """
     <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:transparent;height:100%;display:grid;place-items:center}div{display:flex;gap:2px;align-items:center}i{display:block;width:3px;background:#e41635;border-radius:3px;height:8px}i:nth-child(2),i:nth-child(4){height:14px}i:nth-child(3){height:22px}</style><div aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
@@ -134,12 +235,24 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
 
     private func perform(_ request: SpeechRequest, diagnosticID: UUID?, shouldPlay: Bool,
                          onRendered: ((RenderedSpeech) async throws -> Void)? = nil) async throws -> RenderedSpeech {
-        guard active == nil else { throw Failure(message: "EMA isteği zaten çalışıyor; önce Durdur’a basın.") }
+        let lowPriority = try claimEngine()
         let traceID = diagnosticID ?? diagnostics.begin(engine: displayName, input: request.text)
         diagnostics.protect(request.text)
         for value in pronunciations.privateValues { diagnostics.protect(value) }
         let speechLexicon = pronunciations.rulesForSpeech(request.text).map { ["word": $0.word, "pronunciation": $0.pronunciation] }
-        let op = Operation(diagnosticID: traceID)
+        let selection = try resolveVoice()
+        if let selection, VoicePack.pack(forVoice: selection.voice)?.supportsCoreML == true, let native = nativeRenderer(pack: selection.directory) {
+            do {
+                let speech = try await performNative(native, request: request, traceID: traceID, selection: selection, lexicon: speechLexicon, shouldPlay: shouldPlay, lowPriority: lowPriority, onRendered: onRendered)
+                consecutiveNativeFailures = 0
+                return speech
+            } catch let fallback as NativeFallback {
+                // Nothing was played and no audio left the renderer: the same request runs again on the ONNX/WebKit path below.
+                noteNativeFailure(fallback.underlying, traceID: traceID)
+            }
+        }
+        let op = Operation(diagnosticID: traceID, voice: selection?.voice, voiceDirectory: selection?.directory)
+        op.lowPriority = lowPriority
         active = op
         let operationID = op.id
         return try await withTaskCancellationHandler {
@@ -149,32 +262,12 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
                 self?.abort(operationID, error: Failure(message: "180 saniyelik genel işlem süresi aşıldı. Beklenen aşama: \(self?.diagnostics.currentStage?.title ?? "bilinmiyor")."))
             }
             do {
-                stage(.engine, .running, op: op)
-                stage(.server, .running, op: op)
-                let server = LoopbackAssetServer(root: try assetRoot()) { [weak self] event in
-                    Task { @MainActor [weak self] in self?.serverEvent(event, operationID: operationID) }
-                }
-                op.server = server
-                op.origin = try await server.start()
-                try ensureActive(op)
-                stage(.server, .success, op: op, detail: "IPv4 loopback dinleyicisi hazır")
-                stage(.webView, .running, op: op)
-                if !hostReady {
-                    try await withCheckedThrowingContinuation { continuation in
-                        attachmentID = operationID; attachment = continuation
-                    }
-                }
-                try ensureActive(op)
-                guard hostReady else { throw Failure(message: "WKWebView aktif pencereye bağlı değil veya görünür boyutu 8×8’den küçük.") }
-                stage(.webView, .success, op: op, detail: "Pencere bağlantısı ve \(Int(webView.bounds.width))×\(Int(webView.bounds.height)) viewport doğrulandı")
-                stage(.engine, .success, op: op, detail: "Yerel sunucu ve WebKit host bağlantısı doğrulandı")
-                try await loadPage(op)
-                try ensureActive(op)
+                try await bootServerAndPage(op)
                 let value: Any = try await withCheckedThrowingContinuation { continuation in
                     op.javascript = continuation
                     // Use our own continuation, not an uncancellable SDK async promise wait.
                     webView.callAsyncJavaScript("return await window.synthesize(text, requestID, {workerFile: workerFile, bootTimeoutMs: bootTimeout, timeoutMs: promiseTimeout, pronunciations: pronunciations});",
-                        arguments: ["pronunciations": speechLexicon, "text": request.text, "requestID": operationID.uuidString, "workerFile": fault.workerFile, "bootTimeout": fault == .stalledWorker ? 500 : 20000, "promiseTimeout": fault == .unresolvedPromise ? 800 : 180000],
+                        arguments: ["pronunciations": speechLexicon, "text": request.text, "requestID": operationID.uuidString, "workerFile": workerFile(for: op), "bootTimeout": fault == .stalledWorker ? 500 : 20000, "promiseTimeout": fault == .unresolvedPromise ? 800 : 180000],
                         in: nil, in: .page) { [weak self] result in
                             guard let self, self.active?.id == operationID else { return }
                             let pending = op.javascript
@@ -209,6 +302,266 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         }
     }
 
+        // MARK: Native Core ML path (optional Enpe voices)
+
+    /// Thrown by `performNative` when only the Core ML render failed (not playback, not cancellation): the caller retries on ONNX/WebKit.
+    private struct NativeFallback: Error { let underlying: Error }
+
+    private func performNative(_ native: EnpeCoreMLEngine, request: SpeechRequest, traceID: UUID, selection: (voice: String, directory: URL),
+                               lexicon: [[String: String]], shouldPlay: Bool, lowPriority: Bool, onRendered: ((RenderedSpeech) async throws -> Void)?) async throws -> RenderedSpeech {
+        let op = Operation(diagnosticID: traceID, voice: selection.voice, voiceDirectory: selection.directory)
+        op.native = native
+        op.lowPriority = lowPriority
+        active = op
+        let operationID = op.id
+        return try await withTaskCancellationHandler {
+            defer { teardown(op) }
+            op.overallTimer = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(self?.timing.overall ?? 180)) } catch { return }
+                self?.abort(operationID, error: Failure(message: "180 saniyelik genel işlem süresi aşıldı (Core ML)."))
+            }
+            do {
+                let speech: RenderedSpeech
+                do { speech = try await renderNative(native, text: request.text, voice: selection.voice, lexicon: lexicon, op: op) }
+                catch {
+                    // Stop, a new request or the app being torn down is not a failure of Core ML; everything else is.
+                    if error is CancellationError || active?.id != operationID { throw error }
+                    teardown(op)
+                    throw NativeFallback(underlying: error)
+                }
+                try ensureActive(op)
+                try await onRendered?(speech)
+                try ensureActive(op)
+                if shouldPlay { try await play(speech, op: op) }
+                return speech
+            } catch {
+                if active?.id == operationID { abort(operationID, error: error) }
+                throw error
+            }
+        } onCancel: { [weak self] in
+            Task { @MainActor [weak self] in self?.abort(operationID, error: CancellationError()) }
+        }
+    }
+
+    /// Runs one Core ML render for `op` and validates the result exactly as the WebKit path does (48 kHz mono PCM16).
+    private func renderNative(_ native: EnpeCoreMLEngine, text: String, voice: String, lexicon: [[String: String]], op: Operation) async throws -> RenderedSpeech {
+        _ = diagnostics.update(.engine, .running, id: op.diagnosticID, detail: "Core ML (\(nativeChoice.title))")
+        _ = diagnostics.update(.synthesis, .running, id: op.diagnosticID, detail: "Core ML")
+        let choice = nativeChoice
+        let task = Task { try await native.render(text: text, voice: voice, pronunciations: lexicon, choice: choice) }
+        op.cancelNative = { task.cancel() }
+        var timedOut = false
+        let budget = nativeBudget(characters: text.count)
+        let watchdog = Task { @MainActor in
+            do { try await Task.sleep(for: .seconds(budget)) } catch { return }
+            timedOut = true; task.cancel()
+        }
+        defer { watchdog.cancel() }
+        let output: EnpeCoreMLEngine.Output
+        do { output = try await task.value }
+        catch {
+            if timedOut { throw EnpeCoreMLEngine.Failure(message: "Core ML \(Int(budget)) saniyede tamamlanmadı.", kind: .timeout) }
+            throw error
+        }
+        try ensureActive(op)
+        guard output.sampleCount > 4800, output.sampleCount <= 48000 * 180, output.wav.count == 44 + output.sampleCount * 2,
+              String(data: output.wav.prefix(4), encoding: .ascii) == "RIFF", output.sampleRate == 48000, output.rms.isFinite, output.rms > 1e-5 else {
+            throw Failure(message: "Swift aktarım doğrulaması başarısız: geçerli, 48 kHz mono PCM16 WAV alınamadı.")
+        }
+        diagnostics.protect(output.normalizedText)
+        diagnostics.note("Core ML: \(output.timing.summary)", id: op.diagnosticID)
+        _ = diagnostics.update(.synthesis, .success, id: op.diagnosticID, detail: "\(output.sampleCount) sonlu ses örneği doğrulandı (Core ML)")
+        _ = diagnostics.update(.engine, .success, id: op.diagnosticID)
+        lastNativeTiming = output.timing
+        onNativeTiming?(output.timing)
+        return RenderedSpeech(wav: output.wav, sampleCount: output.sampleCount, sampleRate: output.sampleRate, rms: output.rms, normalizedText: output.normalizedText)
+    }
+    /// Stage timings of the most recent Core ML render (shown in Settings for the speed comparison; contains no text).
+    private(set) var lastNativeTiming: EnpeCoreMLEngine.Timing?
+
+    /// Loopback server → attached WebKit host → engine page with a ready bridge. Shared by single requests and render sessions.
+    private func bootServerAndPage(_ op: Operation) async throws {
+        let operationID = op.id
+        stage(.engine, .running, op: op)
+        stage(.server, .running, op: op)
+        var overlays: [String: LoopbackAssetServer.Overlay] = [:]
+        if let directory = op.voiceDirectory, let pack = VoicePack.pack(forVoice: op.voice ?? "") {
+            overlays[pack.serverDirectory] = .init(directory: directory, allowedFiles: pack.allowedFileNames)
+        }
+        let server = LoopbackAssetServer(root: try assetRoot(), overlays: overlays) { [weak self] event in
+            Task { @MainActor [weak self] in self?.serverEvent(event, operationID: operationID) }
+        }
+        op.server = server
+        op.origin = try await server.start()
+        try ensureActive(op)
+        stage(.server, .success, op: op, detail: "IPv4 loopback dinleyicisi hazır")
+        stage(.webView, .running, op: op)
+        if !hostReady {
+            try await withCheckedThrowingContinuation { continuation in
+                attachmentID = operationID; attachment = continuation
+            }
+        }
+        try ensureActive(op)
+        guard hostReady else { throw Failure(message: "WKWebView aktif pencereye bağlı değil veya görünür boyutu 8×8’den küçük.") }
+        stage(.webView, .success, op: op, detail: "Pencere bağlantısı ve \(Int(webView.bounds.width))×\(Int(webView.bounds.height)) viewport doğrulandı")
+        stage(.engine, .success, op: op, detail: "Yerel sunucu ve WebKit host bağlantısı doğrulandı")
+        try await loadPage(op)
+        try ensureActive(op)
+    }
+
+    // MARK: Render session (book jobs)
+
+    /// Keeps the loopback server, the page and the Worker — with its three ONNX sessions — alive across many parts, so a
+    /// long book does not pay the boot cost per part. One session is the engine's single active operation: nothing else
+    /// can speak until `close()`. Cancelling (`stop()`) or any error ends the session.
+    @MainActor
+    final class RenderSession {
+        fileprivate let engine: EMASpeechEngine
+        fileprivate let op: Operation
+        private(set) var isOpen = true
+        private var rendering = false
+        fileprivate init(engine: EMASpeechEngine, op: Operation) { self.engine = engine; self.op = op }
+
+        func render(_ request: SpeechRequest) async throws -> RenderedSpeech {
+            guard isOpen, engine.active?.id == op.id else { isOpen = false; throw Failure(message: "EMA oturumu kapalı.") }
+            guard !rendering else { throw Failure(message: "Oturumda başka bir parça zaten üretiliyor.") }
+            rendering = true
+            defer { rendering = false }
+            do {
+                try await engine.renderGate?()
+                return try await engine.renderInSession(request, op: op)
+            }
+            catch { isOpen = engine.active?.id == op.id; throw error }
+        }
+        func close() {
+            guard isOpen else { return }
+            isOpen = false
+            if engine.active?.id == op.id { engine.teardown(op) }
+        }
+    }
+
+    func openRenderSession() async throws -> RenderSession {
+        _ = try claimEngine()
+        let selection = try resolveVoice()
+        let traceID = diagnostics.begin(engine: displayName, input: "")
+        let op = Operation(diagnosticID: traceID, voice: selection?.voice, voiceDirectory: selection?.directory)
+        if let selection, VoicePack.pack(forVoice: selection.voice)?.supportsCoreML == true, let native = nativeRenderer(pack: selection.directory) {
+            op.native = native   // no server, page or Worker: the session is just the exclusive claim on the engine
+            active = op
+            _ = diagnostics.update(.engine, .running, id: traceID, detail: "Core ML oturumu")
+            return RenderSession(engine: self, op: op)
+        }
+        active = op
+        let operationID = op.id
+        return try await withTaskCancellationHandler {
+            do {
+                try await bootWebSession(op)
+                return RenderSession(engine: self, op: op)
+            } catch {
+                if active?.id == operationID { abort(operationID, error: error) }
+                throw error
+            }
+        } onCancel: { [weak self] in
+            Task { @MainActor [weak self] in self?.abort(operationID, error: CancellationError()) }
+        }
+    }
+
+    /// Server, page and Worker with its ONNX sessions for `op`; shared by `openRenderSession` and the in-session fallback from Core ML.
+    private func bootWebSession(_ op: Operation) async throws {
+        let operationID = op.id
+        op.overallTimer = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(self?.timing.overall ?? 180)) } catch { return }
+            self?.abort(operationID, error: Failure(message: "Oturum açılırken genel işlem süresi aşıldı. Beklenen aşama: \(self?.diagnostics.currentStage?.title ?? "bilinmiyor")."))
+        }
+        try await bootServerAndPage(op)
+        let _: Any = try await withCheckedThrowingContinuation { continuation in
+            op.javascript = continuation
+            webView.callAsyncJavaScript("return await window.openSession(requestID, {workerFile: workerFile, bootTimeoutMs: bootTimeout});",
+                arguments: ["requestID": operationID.uuidString, "workerFile": workerFile(for: op), "bootTimeout": fault == .stalledWorker ? 500 : 20000],
+                in: nil, in: .page) { [weak self] result in
+                    guard let self, self.active?.id == operationID else { return }
+                    let pending = op.javascript
+                    op.javascript = nil
+                    pending?.resume(with: result.map { _ in true as Any })
+                }
+        }
+        try ensureActive(op)
+        op.overallTimer?.cancel(); op.overallTimer = nil
+    }
+
+    fileprivate func renderInSession(_ request: SpeechRequest, op: Operation) async throws -> RenderedSpeech {
+        let operationID = op.id
+        try ensureActive(op)
+        diagnostics.protect(request.text)
+        for value in pronunciations.privateValues { diagnostics.protect(value) }
+        let speechLexicon = pronunciations.rulesForSpeech(request.text).map { ["word": $0.word, "pronunciation": $0.pronunciation] }
+        if let native = op.native, let voice = op.voice {
+            do {
+                let speech = try await renderNative(native, text: request.text, voice: voice, lexicon: speechLexicon, op: op)
+                consecutiveNativeFailures = 0
+                return speech
+            } catch {
+                guard !(error is CancellationError), active?.id == operationID else { throw error }
+                // The book continues on ONNX/WebKit in the same session: parts already written stay, the voice does not change.
+                noteNativeFailure(error, traceID: op.diagnosticID)
+                op.native = nil; op.cancelNative = nil
+                do { try await bootWebSession(op) }
+                catch { if active?.id == operationID { abort(operationID, error: error) }; throw error }
+            }
+        }
+        // The per-request watchdog restarts for every part: a long book must not trip the single-request time limit.
+        op.overallTimer?.cancel()
+        op.overallTimer = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(self?.timing.overall ?? 180)) } catch { return }
+            self?.abort(operationID, error: Failure(message: "180 saniyelik parça süresi aşıldı. Beklenen aşama: \(self?.diagnostics.currentStage?.title ?? "bilinmiyor")."))
+        }
+        defer { if active?.id == operationID { op.overallTimer?.cancel(); op.overallTimer = nil } }
+        do {
+            let value: Any = try await withCheckedThrowingContinuation { continuation in
+                op.javascript = continuation
+                webView.callAsyncJavaScript("return await window.sessionSynthesize(requestID, text, pronunciations, promiseTimeout);",
+                    arguments: ["requestID": operationID.uuidString, "text": request.text, "pronunciations": speechLexicon, "promiseTimeout": fault == .unresolvedPromise ? 800 : 180000],
+                    in: nil, in: .page) { [weak self] result in
+                        guard let self, self.active?.id == operationID else { return }
+                        let pending = op.javascript
+                        op.javascript = nil
+                        pending?.resume(with: result)
+                    }
+            }
+            try ensureActive(op)
+            guard let result = value as? [String: Any], let base64 = result["wav"] as? String,
+                  let wav = Data(base64Encoded: base64), let count = result["samples"] as? Int,
+                  count > 4800, count <= 48000 * 180, wav.count == 44 + count * 2,
+                  String(data: wav.prefix(4), encoding: .ascii) == "RIFF",
+                  let rate = result["sampleRate"] as? Int, rate == 48000,
+                  let rms = result["rms"] as? Double, rms.isFinite, rms > 1e-5,
+                  let normalized = result["normalized"] as? String else {
+                throw Failure(message: "Swift aktarım doğrulaması başarısız: geçerli, 48 kHz mono PCM16 WAV alınamadı.")
+            }
+            diagnostics.protect(normalized)
+            return RenderedSpeech(wav: wav, sampleCount: count, sampleRate: rate, rms: rms, normalizedText: normalized)
+        } catch {
+            if active?.id == operationID { abort(operationID, error: error) }
+            throw error
+        }
+    }
+
+    /// Reads `activeVoice` once. An optional voice must be installed; otherwise the request fails loudly instead of
+    /// silently speaking with another voice.
+    private func resolveVoice() throws -> (voice: String, directory: URL)? {
+        guard let voice = activeVoice else { return nil }
+        guard VoicePack.pack(forVoice: voice) != nil else {
+            throw Failure(message: "Bilinmeyen alternatif ses kimliği.")
+        }
+        guard let directory = voiceDirectory?(voice) else {
+            throw Failure(message: "Seçili alternatif ses cihazda yüklü değil. Ayarlar > Alternatif sesler bölümünden indir veya EMA’ya dön.")
+        }
+        return (voice, directory)
+    }
+    private func workerFile(for op: Operation) -> String {
+        if let voice = op.voice, let pack = VoicePack.pack(forVoice: voice) { return pack.workerFile(voice: voice) }
+        return fault.workerFile
+    }
     private func assetRoot() throws -> URL {
         guard let root = Bundle.main.url(forResource: "EMA", withExtension: nil) else {
             throw Failure(message: "Bundle içinde EMA klasörü bulunamadı.")
@@ -287,9 +640,10 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
             mounted?.resume(throwing: error)
         }
         loading?.resume(throwing: error); javascript?.resume(throwing: error); playback?.resume(throwing: error)
-        teardown(op)
+        teardown(op, recycle: true)
     }
-    private func teardown(_ op: Operation) {
+    fileprivate func teardown(_ op: Operation, recycle: Bool = false) {
+        op.cancelNative?(); op.cancelNative = nil
         op.overallTimer?.cancel()
         for timer in op.timers.values { timer.cancel() }
         op.timers.removeAll()
@@ -297,6 +651,8 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         guard active?.id == op.id else { return }
         active = nil
         player?.delegate = nil; player?.stop(); player = nil
+        if op.native != nil { return }   // nothing was started in the web view
+        if recycle { recycleWebView(); return }
         webView.stopLoading()
         webView.evaluateJavaScript("window.cancelSynthesis?.('\(op.id.uuidString)')")
         // Navigation also tears down workers if WebKit cannot execute the cancellation script.
