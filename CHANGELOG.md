@@ -7,7 +7,8 @@
 * **Antalia-2 Mini optional voice pack** (see TASKS.md), consent screen, delete, offline.
 * **Enpe Core ML production path**: compute-unit policy (thermal/low-power lowering), model-cache key + integrity manifest, ONNX fallback, constant-memory streaming playback with pause/resume/skip, on-device compute-plan report. Parity test enveloped against ONNX.
 * **Audiobook robustness**: import limits and typed errors, resume without the pause→resume race, intact-WAV check, `progress.log`, hardened ZIP/EPUB/PDF handling, MP3/M4A export fixes.
-* Yazgı-TTS-1 research report + reproducible conversion scripts (not integrated).
+* Yazgı-TTS-1 research report + reproducible conversion scripts.
+* Yazgı-TTS-1 optional voices (8 voices, 97.2 MB, native ONNX Runtime, pinned SHA-256 pack on models.ekatech.net); normalizer FFI gains the 0.7.0 "preserve" entry for Yazgı only; golden tests against the Python front end and ONNX reference.
 
 ### Not verified (device)
 * Dynamic Type/VoiceOver on a physical device, Core ML speed/Neural Engine placement, listening quality of Antalia, battery/heat. Simulator CI is not a device.
