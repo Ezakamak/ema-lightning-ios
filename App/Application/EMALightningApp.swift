@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import SwiftUI
+import SpeechCore
 
 #if DEBUG
 private struct LegacyFormButtonProbe: View {
@@ -21,6 +22,11 @@ private struct LegacyFormButtonProbe: View {
 /// If the audit flags these, the finding is about the audit/SwiftUI, not about the app's own screens.
 private struct DynamicTypeAuditProbe: View {
     let variant: String
+    let model: SpeechViewModel
+    @StateObject private var playback = RecordingPlayback()
+    private var sample: ImportedDocument {
+        ImportedDocument(title: "Yapıştırılan metin", chapters: [ImportedChapter(id: 0, title: "Metin", text: "Merhaba dünya. Bu, erişilebilirlik denetimi için kısa bir deneme metnidir.")])
+    }
     @State private var sheet = true
     var body: some View {
         switch variant {
@@ -65,6 +71,12 @@ private struct DynamicTypeAuditProbe: View {
             VStack(spacing: 0) {
                 List { Section { texts } }
                 HStack(spacing: 0) { TabLikeButton(title: "Oluştur"); TabLikeButton(title: "Geçmiş"); TabLikeButton(title: "Ayarlar") }
+            }
+        case "review-real":           // the app's real review screen as the root view (no StudioRootView, no presenting screen)
+            AudiobookView(model: model, playback: playback, initialDocument: sample).environmentObject(LibraryHolder(model.library))
+        case "review-real-sheet":     // the same screen presented as a sheet over an empty view
+            Color.clear.sheet(isPresented: $sheet) {
+                AudiobookView(model: model, playback: playback, initialDocument: sample).environmentObject(LibraryHolder(model.library))
             }
         default:
             List { Section { texts } footer: { Text("Alt bilgi metni") } }
@@ -129,7 +141,7 @@ struct EMALightningApp: App {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--legacy-form-buttons") { LegacyFormButtonProbe() }
             else if let probe = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("--a11y-probe=") }) {
-                DynamicTypeAuditProbe(variant: String(probe.dropFirst("--a11y-probe=".count)))
+                DynamicTypeAuditProbe(variant: String(probe.dropFirst("--a11y-probe=".count)), model: model)
             }
             else { screen }
             #else
