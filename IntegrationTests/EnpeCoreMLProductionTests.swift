@@ -283,7 +283,7 @@ final class EnpeCoreMLProductionTests: XCTestCase {
         engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
         let window = mount(engine)
         defer { EnpeRuntimeMonitor.shared.testOverride = nil; engine.stop(); window.isHidden = true }
-        await traced("download") { await store.downloadAndWait() }
+        try await traced("download") { await store.downloadAndWait() }
         XCTAssertEqual(store.state, .installed, "\(store.state)")
         engine.activeVoice = "kadin_1"
         engine.nativeChoice = .all
