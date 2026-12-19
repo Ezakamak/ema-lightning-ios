@@ -129,7 +129,7 @@ final class VoicePackStoreTests: XCTestCase {
             // The rights holder's consent text: model + licence, no text leaves the device, AI-generated speech notice.
             let consent = pack.consentLines.joined(separator: " ")
             XCTAssertTrue(consent.contains("Apache-2.0"), pack.id)
-            XCTAssertTrue(consent.contains(pack.remoteFolder.absoluteString.hasPrefix("https://huggingface.co/") ? "huggingface.co" : "models.ekatech.net"), pack.id)   // the consent names the real download host
+            XCTAssertTrue(consent.contains(pack.remoteFolder.host ?? ""), pack.id)   // the consent names the real download host
             XCTAssertTrue(consent.contains("yapay zekâ"), pack.id)
             XCTAssertTrue(consent.contains("hiçbir yere gönderilmez"), pack.id)
             XCTAssertEqual(pack.voices.isEmpty, false)

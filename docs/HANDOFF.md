@@ -1,7 +1,7 @@
 # Handoff — 2026-12-19, third session (branch claude/vibrant-maxwell-47uxso)
 
 * Dynamic Type, Antalia pack, Core ML production, audiobook robustness: see CHANGELOG "2026-12-19 session". SpeechCore: 137 tests, 0 failures (Linux).
-* Antalia files live in R2 bucket `ekatech-voice-models` (custom domain `models.ekatech.net`, path `antalia-mini/<40-char revision>/…`, SHA-256 identical to the pinned HF Space revision). The app tries models.ekatech.net first and falls back to Hugging Face (`VoicePack.fallbackFolders`) on unreachable host / bad status / size or hash mismatch. `pub-…r2.dev` is enabled on the bucket but unused; disable it if not needed. Not tested from inside Turkey.
+* Antalia files live in R2 bucket `ekatech-voice-models` (custom domain `models.ekatech.net`, path `antalia-mini/<40-char revision>/…`, SHA-256 identical to the pinned HF Space revision). The app tries Hugging Face first (owner decision) and falls back to models.ekatech.net (`VoicePack.fallbackFolders`) on unreachable host / bad status / size or hash mismatch. `pub-…r2.dev` is enabled on the bucket but unused; disable it if not needed. Not tested from inside Turkey.
 * Yazgı: not integrated; see TASKS.md for the open list. Supertonic: untouched by owner instruction.
 * CI (simulator, not a device): Apple's `.dynamicType` audit still reports "unsupported / partially unsupported" on audiobook and history/settings screens although the growth tests prove texts scale; root cause not found, tests unchanged. Reproduce in Xcode on a Mac with the Accessibility Inspector to find the element.
 * `EnpeCoreMLTests` envelope correlation 0.898 vs threshold 0.9 on the runner: threshold NOT loosened.

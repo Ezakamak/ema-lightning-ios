@@ -12,7 +12,7 @@ swift = (ROOT / "App/Infrastructure/VoicePack.swift").read_text()
 block = swift[swift.index("static let antalia2Mini"):]
 block = block[:block.index("consentLines")] if "consentLines" in block else block
 errors = []
-if pack["primary_url"] not in block:
+if pack["primary_url"] not in block or pack["fallback_url"] not in block:
     errors.append("remoteFolder revision/URL differs from antalia-pack.json")
 found = {m.group(1): (int(m.group(2).replace("_", "")), m.group(3), m.group(4))
          for m in re.finditer(r'VoicePackFile\(name: "([^"]+)", bytes: ([0-9_]+), sha256: "([0-9a-f]{64})"(?:, remotePath: "([^"]+)")?\)', block)}
