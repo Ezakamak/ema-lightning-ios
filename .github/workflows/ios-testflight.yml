@@ -9,6 +9,11 @@ on:
       build_number:
         description: Optional build number (defaults to run number and attempt)
         required: false
+      delivery:
+        description: testflight uploads to App Store Connect; adhoc only exports an IPA for the devices registered in the team (nothing is uploaded)
+        type: choice
+        options: [testflight, adhoc]
+        default: testflight
 
 permissions:
   contents: read
@@ -27,6 +32,7 @@ jobs:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
       VERSION: ${{ inputs.marketing_version }}
+      DELIVERY: ${{ inputs.delivery || 'testflight' }}
       BUILD_NUMBER: ${{ inputs.build_number || format('{0}.{1}', github.run_number, github.run_attempt) }}
       ARCHIVE_PATH: build/EMALightning.xcarchive
       EXPORT_PATH: build/app-store-export
@@ -87,13 +93,15 @@ jobs:
           test -d "$ARCHIVE_PATH/Products/Applications/EMALightning.app"
           /usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleIdentifier' "$ARCHIVE_PATH/Info.plist" | grep -Fx 'net.ekatech.ema-lightning-ios.627Y9N4Q6P'
 
-      - name: Prepare App Store export options
+      - name: Prepare export options
         run: |
+          METHOD=app-store-connect
+          if [ "$DELIVERY" = adhoc ]; then METHOD=release-testing; fi
           cat > build/ExportOptions.plist <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
-          <key>method</key><string>app-store-connect</string>
+          <key>method</key><string>${METHOD}</string>
           <key>signingStyle</key><string>automatic</string>
           <key>teamID</key><string>${APPLE_TEAM_ID}</string>
           <key>destination</key><string>export</string>
@@ -117,6 +125,7 @@ jobs:
           echo 'Signed Release IPA export succeeded.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload to TestFlight
+        if: ${{ env.DELIVERY != 'adhoc' }}
         run: |
           set -euo pipefail
           export API_PRIVATE_KEYS_DIR="$ASC_KEY_DIRECTORY"
@@ -129,6 +138,21 @@ jobs:
             --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
           echo 'Apple upload command succeeded. TestFlight processing and tester availability must be checked separately.' >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Inspect the ad hoc profiles (device counts only, no identifiers printed)
+        if: ${{ env.DELIVERY == 'adhoc' }}
+        run: |
+          set -euo pipefail
+          IPA_PATH="$(find "$EXPORT_PATH" -maxdepth 1 -name '*.ipa' -print -quit)"
+          mkdir -p build/inspect && unzip -q -o "$IPA_PATH" 'Payload/*.app/embedded.mobileprovision' 'Payload/*.app/PlugIns/*/embedded.mobileprovision' -d build/inspect
+          for profile in $(find build/inspect -name embedded.mobileprovision); do
+            security cms -D -i "$profile" > build/inspect/profile.plist
+            name=$(/usr/libexec/PlistBuddy -c 'Print :Name' build/inspect/profile.plist)
+            devices=$(/usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices' build/inspect/profile.plist | grep -c '^    ' || true)
+            echo "profile '$name': ProvisionedDevices=$devices" | tee -a "$GITHUB_STEP_SUMMARY"
+            test "$devices" -ge 1
+          done
+          rm -rf build/inspect
+
       - name: Preserve signed IPA for upload recovery
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -136,7 +160,7 @@ jobs:
           name: signed-testflight-ipa
           path: build/app-store-export/*.ipa
           if-no-files-found: ignore
-          retention-days: 1
+          retention-days: 3
 
       - name: Upload export logs for troubleshooting
         if: always()
