@@ -78,6 +78,24 @@ private struct DynamicTypeAuditProbe: View {
             Color.clear.sheet(isPresented: $sheet) {
                 AudiobookView(model: model, playback: playback, initialDocument: sample).environmentObject(LibraryHolder(model.library))
             }
+        case "list-long":             // a plain list long enough that growing text pushes the lower rows off screen (lazy cells)
+            List { Section { texts }; Section { ForEach(0..<14, id: \.self) { Text("Satır \($0)") } } footer: { Text("Alt bilgi metni") } }
+        case "vstack-long":           // the same content in a non-lazy ScrollView
+            ScrollView { VStack(alignment: .leading, spacing: 12) { texts; ForEach(0..<14, id: \.self) { Text("Satır \($0)") }; Text("Alt bilgi metni") }.padding() }
+        case "form-combine":          // Settings header: logo + three texts combined into one accessibility element
+            Form {
+                Section {
+                    HStack(spacing: 16) {
+                        Image(systemName: "waveform").resizable().frame(width: 64, height: 64).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("EMA Lightning").font(.headline)
+                            Text("Türkçe ses stüdyon.").font(.subheadline).foregroundStyle(.secondary)
+                            Text("1.3.0 (100)").font(.caption).foregroundStyle(.tertiary)
+                        }
+                    }.accessibilityElement(children: .combine)
+                }
+                Section { texts }
+            }
         default:
             List { Section { texts } footer: { Text("Alt bilgi metni") } }
         }
