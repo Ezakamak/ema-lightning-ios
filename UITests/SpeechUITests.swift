@@ -276,6 +276,21 @@ final class AccessibilityUITests: XCTestCase {
         try auditWholeScreen(app)
         assertButtonsInsideWindow(app)
         let done = XCTAttachment(screenshot: app.screenshot()); done.name = "Audiobook-Job-Done"; done.lifetime = .keepAlways; add(done)
+        // The finished screen must offer listening directly (user feedback: only share items, no play button).
+        let play = app.buttons["audiobookPlay"]
+        XCTAssertTrue(play.exists, "no play button on the finished audiobook screen")
+        XCTAssertEqual(play.label, "Dinle")
+        XCTAssertTrue(play.isHittable, "play button not reachable")
+        play.tap()
+        XCTAssertTrue(app.buttons["Geçmiş’e eklendi"].waitForExistence(timeout: 60), "book was not added to the library by Dinle")
+        XCTAssertTrue(app.buttons["audiobookPlay"].waitForExistence(timeout: 5))
+        let pause = NSPredicate(format: "label == %@", "Duraklat")
+        expectation(for: pause, evaluatedWith: app.buttons["audiobookPlay"])
+        waitForExpectations(timeout: 20)
+        app.buttons["audiobookPlay"].tap()
+        let resume = NSPredicate(format: "label == %@", "Devam ettir")
+        expectation(for: resume, evaluatedWith: app.buttons["audiobookPlay"])
+        waitForExpectations(timeout: 10)
     }
 
     func testAudiobookScreensAtLargestAccessibilityTextSize() throws {
