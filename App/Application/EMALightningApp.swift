@@ -96,6 +96,9 @@ private struct DynamicTypeAuditProbe: View {
                 }
                 Section { texts }
             }
+        case "list-long-inset":       // long list + the bottom bar: rows end up behind the growing bar
+            List { Section { texts }; Section { ForEach(0..<14, id: \.self) { Text("Satır \($0)") } } footer: { Text("Alt bilgi metni") } }
+                .safeAreaInset(edge: .bottom, spacing: 0) { Button("Sesli kitabı oluştur") { }.buttonStyle(.borderedProminent).padding().frame(maxWidth: .infinity).background(.bar) }
         default:
             List { Section { texts } footer: { Text("Alt bilgi metni") } }
         }

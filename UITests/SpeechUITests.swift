@@ -508,9 +508,9 @@ final class DynamicTypeLayoutUITests: XCTestCase {
 final class AuditProbeUITests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
 
-    private func audit(_ variant: String) throws {
+    private func audit(_ variant: String, extra: [String] = []) throws {
         let app = XCUIApplication()
-        app.launchArguments = ["--uitest-clean", "--a11y-probe=\(variant)"]
+        app.launchArguments = ["--uitest-clean", "--a11y-probe=\(variant)"] + extra
         app.launch()
         XCTAssertTrue(app.staticTexts["Metin"].waitForExistence(timeout: 15))
         Thread.sleep(forTimeInterval: 2.0)
@@ -539,4 +539,6 @@ final class AuditProbeUITests: XCTestCase {
     func testLongListPassesDynamicTypeAudit() throws { try audit("list-long") }
     func testLongScrollViewPassesDynamicTypeAudit() throws { try audit("vstack-long") }
     func testFormWithCombinedHeaderPassesDynamicTypeAudit() throws { try audit("form-combine") }
+    func testLongListWithBottomBarPassesDynamicTypeAudit() throws { try audit("list-long-inset") }
+    func testRealReviewScreenWithoutBottomBarPassesDynamicTypeAudit() throws { try audit("review-real", extra: ["--probe-no-review-bar"]) }
 }
