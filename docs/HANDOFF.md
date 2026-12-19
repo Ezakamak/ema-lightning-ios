@@ -53,6 +53,9 @@ iPhone simulator, **passing** (simulator, not a device): `testRealSynthesisJobCo
 - Fixed this stretch (real bugs): audiobook keyboard could not be dismissed and hid the import button (now "Bitti" toolbar button + interactive dismiss); read button fixed height (earlier); UI test scrolling overshoot after Settings grew a row.
 - TestFlight: run 50401090495 uploaded version 1.4.0 (includes the optional voices; keyboard fix came after it — dispatch again for a build that has it).
 
+## Ad hoc IPA (owner request)
+`ios-testflight.yml` now has a `delivery` input (`testflight` default | `adhoc`). Ad hoc: same archive, export method `release-testing`, nothing uploaded; the job prints the device count of both profiles (app + speech extension) without identifiers. Run 50457064109 (version 1.4.0, @ branch head at the time): **success, 2 registered devices in each profile**; artifact `signed-testflight-ipa` (≈84 MB, kept 3 days) on the run page. A separate `ios-adhoc.yml` was tried first but GitHub only dispatches workflows that exist on the default branch. Whether the owner's own device is one of the 2 is **unverified** (the UDID was not shared). Installing needs a computer (Finder/Apple Configurator, or a Windows tool such as iMazing/3uTools) or an OTA page, which was not built.
+
 ## Suggested next steps
 1. Read the CI results above; any red test is a finding (do not re-run without diagnosing).
 2. Dynamic Type audit: reproduce locally in Xcode on the review/job screens; the measured growth test already proves the texts scale.
