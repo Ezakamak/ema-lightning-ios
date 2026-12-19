@@ -324,10 +324,19 @@ final class EnpeCoreMLProductionTests: XCTestCase {
 
         // compute plan: what Core ML plans for each operation (iOS 17.4+/18). A plan, not a timing.
         let native = try XCTUnwrap(engine.nativeEngineIfAvailable(voice: "kadin_1"))
+        #if targetEnvironment(simulator)
+        // MLComputePlan needs the device's profiling-capable Core ML engine: the simulator rejects it (CI log: "MLE5Engine does not support
+        // profiling options on the current device" / "functionName must be nil unless ML Program"). The report must then FAIL loudly
+        // instead of printing invented numbers; the real report is asserted on a physical device only (unverified here).
+        do { _ = try await native.computePlanReport(requested: .all); XCTFail("compute plan unexpectedly worked on the simulator; assert the device report here") }
+        catch { print("COREML-PLAN-SIMULATOR-UNSUPPORTED \(error.localizedDescription)") }
+        return
+        #else
         let lines = try await traced("compute-plan") { try await native.computePlanReport(requested: .all) }
         for line in lines { print("COREML-PLAN \(line)") }
         XCTAssertEqual(lines.count, 8)
         XCTAssertTrue(lines.dropFirst().dropLast().allSatisfy { $0.contains("işlem") && $0.contains("Neural Engine") && $0.contains("CPU") }, "\(lines)")
+        #endif
     }
 
     @MainActor
