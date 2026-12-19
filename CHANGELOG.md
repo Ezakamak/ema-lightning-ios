@@ -1,5 +1,34 @@
 # Changelog
 
+## Unreleased — audiobook workflow (branch claude/adoring-franklin-fidz3s)
+
+### Added (2026-12-19 session)
+* **Dynamic Type on all Studio screens**: adaptive stacks instead of text caps (no `dynamicTypeSize` limits, no `minimumScaleFactor`); the tab bar is a real sibling under the content so "Oku" can no longer hide behind it; voice title and "Çevrimdışı" badge stack at accessibility sizes; the audiobook action bar is a bottom `safeAreaInset`. New `DynamicTypeLayoutUITests`.
+* **Antalia-2 Mini optional voice pack** (see TASKS.md), consent screen, delete, offline.
+* **Enpe Core ML production path**: compute-unit policy (thermal/low-power lowering), model-cache key + integrity manifest, ONNX fallback, constant-memory streaming playback with pause/resume/skip, on-device compute-plan report. Parity test enveloped against ONNX.
+* **Audiobook robustness**: import limits and typed errors, resume without the pause→resume race, intact-WAV check, `progress.log`, hardened ZIP/EPUB/PDF handling, MP3/M4A export fixes.
+* Yazgı-TTS-1 research report + reproducible conversion scripts (not integrated).
+
+### Not verified (device)
+* Dynamic Type/VoiceOver on a physical device, Core ML speed/Neural Engine placement, listening quality of Antalia, battery/heat. Simulator CI is not a device.
+
+### Added
+* **Enpe: streamed playback + native Core ML path.** Owner measured ≈2 min before the first sound for 2,713 characters (iPhone 15 Pro). Long texts now start playing after the first short part (`StreamingPlayback`, first part ≤160 characters of whole sentences, remaining parts queued as they finish; the joined recording is only saved). On iOS 18+ the Enpe networks can run through Core ML instead of WebView/WASM (`EnpeCoreMLEngine`; Settings ▸ Alternatif sesler ▸ Hızlandırma: Otomatik / CPU / CPU+GPU / CPU+Neural Engine / ONNX, plus an on-device "Hız ölçümü yap" comparison). Owner device numbers (iPhone 15 Pro, 392 characters = 29 s of speech): Core ML 0.7 s (40× real time, automatic ≈ Neural Engine), CPU only 1.0 s, GPU 1.4 s. Conversion tooling in `scripts/coreml/` (dequantised INT8 weights, padding masks, float16 multi-function packages ≈84 MB). The Core ML packages are **not** in store builds and not hosted anywhere yet: only preview TestFlight builds (`ios-testflight.yml`, `bundle_coreml=true`) carry them; older iOS and builds without packages keep the ONNX path. Not verified: Neural Engine placement on device, ONNX↔Core ML quality by structured listening, battery/heat.
+* **Audiobook: direct play button.** The finished screen offered only share/export items. It now leads with **Dinle** (adds the single-file book to Geçmiş once, then plays; button toggles Duraklat / Devam ettir; position readout; VoiceOver label/hint; id `audiobookPlay`). The library entry is created once, so repeated taps never duplicate it.
+* **Optional alternative voices (Enpe AI TTS Turbo6, Apache-2.0)**: Settings ▸ Alternatif sesler downloads a pinned, SHA-256-verified 84 MB pack from Hugging Face after an explicit consent (licence + AI-generated-speech notice), offers 4 female and 5 male voices, and deletes it again. Runs offline on the existing WKWebView/onnxruntime-web path (`alt/enpe-engine.js`, `alt/enpe-worker.js`, output converted 24 → 48 kHz); an audiobook keeps the voice stored in its manifest (`AudiobookManifest.voice`, optional, old manifests unaffected). EMA Lightning stays the default and bundled engine; the system-voice extension is untouched. Not listened to; device RAM/battery pending.
+* Settings: last section **Bize Destek Ol** opens the Kreosus page (optional support; app stays free and ad-free; VoiceOver label + hint; UI test).
+* **Create box without a visible character limit**: text beyond the engine's safe 1,000-character request limit is split automatically (`SpeechPlan`), rendered in the background with "Parça n / m" progress, joined into one recording and played. Audiobook mode remains for import and chapter management.
+* **Single M4A with chapter markers** written as a real QuickTime text chapter track (`MP4ChapterTrack`, streaming, byte-compared with ffmpeg fixtures); AVFoundation reads the chapters back in the simulator test.
+* Supertonic-3 offline measurements (size/RAM/speed) in `docs/MODEL-EVALUATION.tr.md`; nothing added to the app.
+* **Uzun metin / sesli kitap** (Create ▸ ⋯ menu): import TXT (UTF-8/16, Windows-1254), EPUB (spine order, chapter titles) and text-layer PDF from the Files app, review/edit extracted chapters, synthesize in ≤600-character parts split at paragraph/sentence boundaries. Parts are written to disk with a manifest, so a paused, interrupted or low-disk job resumes where it stopped. Scanned PDFs are refused (no OCR); password/DRM-protected files are never opened.
+* Streaming `WAVStitcher` joins parts in 64 KiB blocks (edge-silence trim, 0.15 s / 0.55 s pauses); one WAV for the whole book or one numbered WAV per chapter via the share sheet.
+* WAV and M4A (AAC) export next to the existing MP3 and MP4 exports.
+* `scripts/pronunciation-review-gate.py`: candidates can only enter a release batch with a named human listening review.
+* Docs: `docs/TASKS.md` (inventory), `docs/MODEL-EVALUATION.tr.md`, `docs/STUDY-VOICEOVER-CHECKLIST.md`, `docs/HANDOFF.md`.
+
+### Not verified
+* No physical-device run (VoiceOver, background/termination, memory, listening quality of seams). No OCR. No new voices/models were added.
+
 ## 1.3.0
 
 ### Added

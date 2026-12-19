@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import SwiftUI
+import SpeechCore
 
 #if DEBUG
 private struct LegacyFormButtonProbe: View {
@@ -15,6 +16,130 @@ private struct LegacyFormButtonProbe: View {
             Text("read \(read)").accessibilityIdentifier("legacyReadCount")
             Text("stop \(stop)").accessibilityIdentifier("legacyStopCount")
         }
+    }
+}
+/// Minimal screens for Apple's Dynamic Type audit (UITests/AuditProbeUITests): plain system text styles only, no app components.
+/// If the audit flags these, the finding is about the audit/SwiftUI, not about the app's own screens.
+private struct DynamicTypeAuditProbe: View {
+    let variant: String
+    let model: SpeechViewModel
+    @StateObject private var playback = RecordingPlayback()
+    private var sample: ImportedDocument {
+        ImportedDocument(title: "Yapıştırılan metin", chapters: [ImportedChapter(id: 0, title: "Metin", text: "Merhaba dünya. Bu, erişilebilirlik denetimi için kısa bir deneme metnidir.")])
+    }
+    @State private var sheet = true
+    var body: some View {
+        switch variant {
+        case "vstack":
+            ScrollView { VStack(alignment: .leading, spacing: 12) { texts }.padding() }
+        case "sheet":
+            Color.clear.sheet(isPresented: $sheet) {
+                NavigationStack {
+                    List { Section { texts } footer: { Text("Alt bilgi metni") } }
+                        .navigationTitle("Deneme").navigationBarTitleDisplayMode(.inline)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Kapat") { } } }
+                }
+            }
+        case "list-hidden":   // only the background modifier the app's lists use
+            List { Section { texts } footer: { Text("Alt bilgi metni") } }.scrollContentBackground(.hidden)
+        case "list-bg":       // the app's full list styling
+            List { Section { texts } footer: { Text("Alt bilgi metni") } }
+                .listStyle(.insetGrouped).scrollContentBackground(.hidden).background(StudioStyle.background)
+        case "list-inset":    // plain list + a bottom bar like the audiobook review screen
+            List { Section { texts } footer: { Text("Alt bilgi metni") } }
+                .safeAreaInset(edge: .bottom, spacing: 0) { Button("Sesli kitabı oluştur") { }.buttonStyle(.borderedProminent).padding() }
+        case "list-adaptive-if":      // a row that switches HStack/VStack with if/else at accessibility sizes (identity changes)
+            List { Section { IfAdaptiveRow() ; texts } footer: { Text("Alt bilgi metni") } }
+        case "list-adaptive-layout":  // the same row with AnyLayout (identity kept)
+            List { Section { LayoutAdaptiveRow() ; texts } footer: { Text("Alt bilgi metni") } }
+        case "list-navlink":          // chapter rows of the review screen: NavigationLink + swipe action + named action
+            NavigationStack {
+                List {
+                    Section {
+                        NavigationLink { Text("Ayrıntı") } label: {
+                            VStack(alignment: .leading, spacing: 4) { Text("Metin").font(.headline); Text("74 karakter").font(.caption).foregroundStyle(.secondary) }
+                        }
+                        .accessibilityHint("Bölüm metnini ve adını düzenler")
+                        .swipeActions { Button("Çıkar", role: .destructive) { } }
+                        .accessibilityAction(named: "Bölümü çıkar") { }
+                    }
+                }
+            }
+        case "list-dialog":           // a list button carrying a confirmation dialog, like "Bölümleri ayrı dosyalar olarak paylaş"
+            List { Section { DialogRow(); texts } }
+        case "tabbar":                // plain list above a tab bar whose labels are removed at accessibility sizes (the app's bar)
+            VStack(spacing: 0) {
+                List { Section { texts } }
+                HStack(spacing: 0) { TabLikeButton(title: "Oluştur"); TabLikeButton(title: "Geçmiş"); TabLikeButton(title: "Ayarlar") }
+            }
+        case "review-real":           // the app's real review screen as the root view (no StudioRootView, no presenting screen)
+            AudiobookView(model: model, playback: playback, initialDocument: sample).environmentObject(LibraryHolder(model.library))
+        case "review-real-sheet":     // the same screen presented as a sheet over an empty view
+            Color.clear.sheet(isPresented: $sheet) {
+                AudiobookView(model: model, playback: playback, initialDocument: sample).environmentObject(LibraryHolder(model.library))
+            }
+        case "list-long":             // a plain list long enough that growing text pushes the lower rows off screen (lazy cells)
+            List { Section { texts }; Section { ForEach(0..<14, id: \.self) { Text("Satır \($0)") } } footer: { Text("Alt bilgi metni") } }
+        case "vstack-long":           // the same content in a non-lazy ScrollView
+            ScrollView { VStack(alignment: .leading, spacing: 12) { texts; ForEach(0..<14, id: \.self) { Text("Satır \($0)") }; Text("Alt bilgi metni") }.padding() }
+        case "form-combine":          // Settings header: logo + three texts combined into one accessibility element
+            Form {
+                Section {
+                    HStack(spacing: 16) {
+                        Image(systemName: "waveform").resizable().frame(width: 64, height: 64).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text("EMA Lightning").font(.headline)
+                            Text("Türkçe ses stüdyon.").font(.subheadline).foregroundStyle(.secondary)
+                            Text("1.3.0 (100)").font(.caption).foregroundStyle(.tertiary)
+                        }
+                    }.accessibilityElement(children: .combine)
+                }
+                Section { texts }
+            }
+        case "list-long-inset":       // long list + the bottom bar: rows end up behind the growing bar
+            List { Section { texts }; Section { ForEach(0..<14, id: \.self) { Text("Satır \($0)") } } footer: { Text("Alt bilgi metni") } }
+                .safeAreaInset(edge: .bottom, spacing: 0) { Button("Sesli kitabı oluştur") { }.buttonStyle(.borderedProminent).padding().frame(maxWidth: .infinity).background(.bar) }
+        default:
+            List { Section { texts } footer: { Text("Alt bilgi metni") } }
+        }
+    }
+    private struct DialogRow: View {
+        @State private var open = false
+        var body: some View {
+            Button("Bölümleri ayrı dosyalar olarak paylaş", systemImage: "square.and.arrow.up.on.square") { open = true }
+                .confirmationDialog("Dosya biçimi", isPresented: $open, titleVisibility: .visible) { Button("WAV") { } }
+        }
+    }
+    private struct TabLikeButton: View {
+        @Environment(\.dynamicTypeSize) private var size
+        let title: String
+        var body: some View {
+            Button { } label: {
+                VStack(spacing: 5) {
+                    Image(systemName: "clock").font(.title3).frame(minHeight: 24)
+                    if !size.isAccessibilitySize { Text(title).font(.caption2.weight(.semibold)).lineLimit(1) }
+                }.frame(maxWidth: .infinity).frame(minHeight: 44)
+            }.buttonStyle(.plain).accessibilityLabel(title)
+        }
+    }
+    private struct IfAdaptiveRow: View {
+        @Environment(\.dynamicTypeSize) private var size
+        var body: some View {
+            if size.isAccessibilitySize { VStack(alignment: .leading) { Text("Uyarlanan başlık").font(.headline); Text("Uyarlanan alt metin").font(.caption) } }
+            else { HStack { Text("Uyarlanan başlık").font(.headline); Text("Uyarlanan alt metin").font(.caption) } }
+        }
+    }
+    private struct LayoutAdaptiveRow: View {
+        @Environment(\.dynamicTypeSize) private var size
+        var body: some View {
+            let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+            layout { Text("Uyarlanan başlık").font(.headline); Text("Uyarlanan alt metin").font(.caption) }
+        }
+    }
+    @ViewBuilder private var texts: some View {
+        Text("Metin").font(.headline)
+        Text("74 karakter").font(.caption).foregroundStyle(.secondary)
+        Button("Listeye dön") { }
     }
 }
 #endif
@@ -36,6 +161,9 @@ struct EMALightningApp: App {
         WindowGroup {
             #if DEBUG
             if ProcessInfo.processInfo.arguments.contains("--legacy-form-buttons") { LegacyFormButtonProbe() }
+            else if let probe = ProcessInfo.processInfo.arguments.first(where: { $0.hasPrefix("--a11y-probe=") }) {
+                DynamicTypeAuditProbe(variant: String(probe.dropFirst("--a11y-probe=".count)), model: model)
+            }
             else { screen }
             #else
             screen

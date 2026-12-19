@@ -56,6 +56,27 @@ final class RecordingStore: ObservableObject {
             throw error
         }
     }
+    /// Adds an already written WAV file by moving it into the archive (no whole-file copy in memory).
+    @discardableResult
+    func addFile(wavAt source: URL, title: String, text: String, duration: Double, engine: String) async throws -> SpeechRecording {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let recording = SpeechRecording(id: UUID(), title: String((trimmed.isEmpty ? "Sesli kitap" : trimmed).prefix(100)), text: text,
+                                        createdAt: Date(), duration: duration, engine: engine)
+        let destination = url(for: recording)
+        try await Task.detached(priority: .utility) {
+            try Task.checkCancellation()
+            try FileManager.default.moveItem(at: source, to: destination)
+        }.value
+        do {
+            let updated = [recording] + recordings
+            try persist(updated)
+            recordings = updated
+            return recording
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            throw error
+        }
+    }
     func rename(_ recording: SpeechRecording, title: String) throws {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let index = recordings.firstIndex(where: { $0.id == recording.id }) else { return }

@@ -141,3 +141,9 @@ for notice in ['docs/NATIVE-ENGINE.md', 'docs/SYSTEM-SPEECH.tr.md', 'docs/SYSTEM
 orig = (root / 'Packages/EMANativeCore/Sources/CEMACore/third_party/onnxruntime/LICENSE')
 assert orig.is_file() and 'MIT' in orig.read_text(), 'ONNX Runtime license must accompany vendored headers'
 print('Native engine, speech provider, identifier, version, privacy and provenance contracts verified.')
+
+# Optional voice packs: the Swift catalog must match the pinned pack manifest (names, sizes, SHA-256, URLs).
+import sys
+_pack = subprocess.run([sys.executable, str(root / 'scripts/voicepack/check_pack_catalog.py')], capture_output=True, text=True)
+assert _pack.returncode == 0, 'Antalia pack catalog mismatch:\n' + _pack.stdout + _pack.stderr
+print('Voice pack catalog matches the pinned manifests.')

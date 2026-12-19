@@ -1,0 +1,359 @@
+// SPDX-License-Identifier: Apache-2.0
+import XCTest
+import AVFoundation
+import CryptoKit
+import SpeechCore
+@testable import EMALightning
+
+/// Download, verification and deletion of an optional voice pack, using local file:// fixtures (no network).
+final class VoicePackStoreTests: XCTestCase {
+    private func makePack(_ payloads: [String: Data]) -> VoicePack {
+        var files: [VoicePackFile] = []
+        for name in payloads.keys.sorted() {
+            let data = payloads[name]!
+            let digest: String = SHA256.hash(data: data).map { byte in String(format: "%02x", byte) }.joined()
+            files.append(VoicePackFile(name: name, bytes: Int64(data.count), sha256: digest))
+        }
+        return VoicePack(id: "fixture", title: "Fixture", summary: "", remoteFolder: URL(string: "https://example.invalid/")!,
+                         files: files, voices: [AlternativeVoice(id: "kadin_1", title: "Kadın 1", isFemale: true)], consentLines: [])
+    }
+    private func directories() throws -> (remote: URL, root: URL) {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("voicepack-\(UUID().uuidString)", isDirectory: true)
+        let remote = base.appendingPathComponent("remote", isDirectory: true), root = base.appendingPathComponent("root", isDirectory: true)
+        try FileManager.default.createDirectory(at: remote, withIntermediateDirectories: true)
+        return (remote, root)
+    }
+
+    @MainActor
+    func testVerifiedDownloadInstallsAndDeleteRemovesEverything() async throws {
+        let payloads = ["a.bin": Data((0..<5_000).map { UInt8($0 % 251) }), "b.bin": Data(repeating: 7, count: 3_000)]
+        let (remote, root) = try directories(); defer { try? FileManager.default.removeItem(at: remote.deletingLastPathComponent()) }
+        for (name, data) in payloads { try data.write(to: remote.appendingPathComponent(name)) }
+        let store = VoicePackStore(pack: makePack(payloads), rootDirectory: root, baseURL: remote)
+        XCTAssertEqual(store.state, .notInstalled)
+        XCTAssertNil(store.installedDirectory)
+        await store.downloadAndWait()
+        XCTAssertEqual(store.state, .installed)
+        let installed = try XCTUnwrap(store.installedDirectory)
+        for (name, data) in payloads { XCTAssertEqual(try Data(contentsOf: installed.appendingPathComponent(name)), data) }
+        let staging = try FileManager.default.contentsOfDirectory(atPath: root.path).filter { $0.hasPrefix(".staging") }
+        XCTAssertTrue(staging.isEmpty, "no staging leftovers")
+        // A new store instance (app restart) sees the same installed state.
+        XCTAssertEqual(VoicePackStore(pack: makePack(payloads), rootDirectory: root, baseURL: remote).state, .installed)
+        store.delete()
+        XCTAssertEqual(store.state, .notInstalled)
+        XCTAssertNil(store.installedDirectory)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: installed.path))
+    }
+
+    @MainActor
+    func testCorruptedFileIsRejectedAndNothingIsInstalled() async throws {
+        let payloads = ["a.bin": Data(repeating: 1, count: 4_000), "b.bin": Data(repeating: 2, count: 4_000)]
+        let (remote, root) = try directories(); defer { try? FileManager.default.removeItem(at: remote.deletingLastPathComponent()) }
+        try payloads["a.bin"]!.write(to: remote.appendingPathComponent("a.bin"))
+        try Data(repeating: 9, count: 4_000).write(to: remote.appendingPathComponent("b.bin")) // same size, different bytes
+        let store = VoicePackStore(pack: makePack(payloads), rootDirectory: root, baseURL: remote)
+        await store.downloadAndWait()
+        guard case .failed(let message) = store.state else { return XCTFail("expected a failure, got \(store.state)") }
+        XCTAssertTrue(message.contains("b.bin"), message)
+        XCTAssertNil(store.installedDirectory)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.directory.path), "a rejected download installs nothing")
+        let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
+        XCTAssertTrue(leftovers.isEmpty, "no staging files remain: \(leftovers)")
+    }
+
+    @MainActor
+    func testWrongSizeAndMissingFileFail() async throws {
+        let payloads = ["a.bin": Data(repeating: 1, count: 4_000)]
+        let (remote, root) = try directories(); defer { try? FileManager.default.removeItem(at: remote.deletingLastPathComponent()) }
+        let store = VoicePackStore(pack: makePack(payloads), rootDirectory: root, baseURL: remote)
+        await store.downloadAndWait() // nothing served
+        if case .failed = store.state {} else { XCTFail("missing remote file must fail, got \(store.state)") }
+        try Data(repeating: 1, count: 3_999).write(to: remote.appendingPathComponent("a.bin"))
+        await store.downloadAndWait()
+        guard case .failed(let message) = store.state else { return XCTFail("short file must fail") }
+        XCTAssertTrue(message.contains("a.bin"))
+        XCTAssertNil(store.installedDirectory)
+    }
+
+    @MainActor
+    func testTruncatedInstalledFileIsNotServed() async throws {
+        let payloads = ["a.bin": Data(repeating: 3, count: 4_000)]
+        let (remote, root) = try directories(); defer { try? FileManager.default.removeItem(at: remote.deletingLastPathComponent()) }
+        try payloads["a.bin"]!.write(to: remote.appendingPathComponent("a.bin"))
+        let store = VoicePackStore(pack: makePack(payloads), rootDirectory: root, baseURL: remote)
+        await store.downloadAndWait()
+        XCTAssertNotNil(store.installedDirectory)
+        try Data(repeating: 3, count: 100).write(to: store.directory.appendingPathComponent("a.bin"))
+        XCTAssertNil(store.installedDirectory, "an incomplete pack must never reach the engine")
+        store.refresh()
+        XCTAssertEqual(store.state, .notInstalled)
+    }
+
+    @MainActor
+    func testRequestWithUninstalledVoiceFailsLoudlyInsteadOfSpeakingWithAnotherVoice() async throws {
+        let engine = EMASpeechEngine()
+        engine.voiceDirectory = { _ in nil }
+        engine.activeVoice = "kadin_1"
+        do {
+            _ = try await engine.render(SpeechRequest(text: "Merhaba."))
+            XCTFail("must not render")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("yüklü değil"), error.localizedDescription)
+        }
+    }
+
+    // MARK: Catalog (every pack the app can offer)
+
+    func testEveryPackIsPinnedHashedAndConsistent() throws {
+        let packs = VoicePack.all
+        XCTAssertEqual(packs.map(\.id), ["enpe-turbo6", "antalia-mini"])
+        XCTAssertEqual(Set(packs.map(\.id)).count, packs.count)
+        XCTAssertEqual(Set(packs.map(\.serverDirectory)).count, packs.count, "each pack has its own loopback directory")
+        let voiceIDs = packs.flatMap { $0.voices.map(\.id) }
+        XCTAssertEqual(Set(voiceIDs).count, voiceIDs.count, "voice ids are unique across packs")
+        for pack in packs {
+            let url = pack.remoteFolder.absoluteString
+            // Exact hosts only: Hugging Face (resolve/<commit>) or the project's own R2 bucket (antalia-mini/<commit>, byte-identical mirror).
+            let onHuggingFace = url.hasPrefix("https://huggingface.co/")
+            let onR2 = url.hasPrefix("https://models.ekatech.net/")
+            XCTAssertTrue(onHuggingFace || onR2, url)
+            XCTAssertNotNil(url.range(of: "/(resolve|antalia-mini)/[0-9a-f]{40}", options: .regularExpression), "pinned to a full 40-character commit, never a moving branch: \(url)")
+            XCTAssertFalse(pack.files.isEmpty)
+            XCTAssertEqual(Set(pack.files.map(\.name)).count, pack.files.count)
+            for file in pack.files {
+                XCTAssertFalse(file.name.contains("/"), "local names are flat: \(file.name)")
+                XCTAssertGreaterThan(file.bytes, 0)
+                XCTAssertNotNil(file.sha256.range(of: "^[0-9a-f]{64}$", options: .regularExpression), file.name)
+            }
+            // The rights holder's consent text: model + licence, no text leaves the device, AI-generated speech notice.
+            let consent = pack.consentLines.joined(separator: " ")
+            XCTAssertTrue(consent.contains("Apache-2.0"), pack.id)
+            XCTAssertTrue(consent.contains(pack.remoteFolder.host ?? ""), pack.id)   // the consent names the real download host
+            XCTAssertTrue(consent.contains("yapay zekâ"), pack.id)
+            XCTAssertTrue(consent.contains("hiçbir yere gönderilmez"), pack.id)
+            XCTAssertEqual(pack.voices.isEmpty, false)
+        }
+        XCTAssertEqual(VoicePack.pack(forVoice: "erkek_3")?.id, "enpe-turbo6")
+        XCTAssertEqual(VoicePack.pack(forVoice: "antalia_erkek")?.id, "antalia-mini")
+        XCTAssertNil(VoicePack.pack(forVoice: "bilinmeyen"))
+        XCTAssertEqual(VoicePack.displayName(forVoice: "erkek_3"), "Enpe AI · Erkek 3")
+        XCTAssertEqual(VoicePack.displayName(forVoice: "antalia_erkek"), "Antalia-2 Mini · Erkek")
+        XCTAssertEqual(VoicePack.antalia2Mini.totalBytes, 31_271_733)
+        XCTAssertTrue(VoicePack.enpeTurbo6.supportsCoreML)
+        XCTAssertFalse(VoicePack.antalia2Mini.supportsCoreML, "the converted Core ML packages exist only for Enpe")
+        XCTAssertEqual(VoicePack.antalia2Mini.workerFile(voice: "antalia_erkek"), "alt/antalia-worker.js?voice=antalia_erkek")
+        XCTAssertEqual(VoicePack.enpeTurbo6.workerFile(voice: "erkek_3"), "alt/enpe-worker.js?voice=erkek_3")
+    }
+
+    /// The Worker, engine files and licence texts every pack refers to are really in the app bundle.
+    func testBundleContainsWorkersAndLicenceTexts() throws {
+        let root = try XCTUnwrap(Bundle.main.url(forResource: "EMA", withExtension: nil))
+        for pack in VoicePack.all {
+            let worker = pack.workerFile(voice: "x").components(separatedBy: "?")[0]
+            XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(worker).path), worker)
+            for (suffix, ext) in [("NOTICE", "md"), ("LICENSE", ""), ("model-card", "md")] {
+                XCTAssertNotNil(Bundle.main.url(forResource: "\(pack.licenseFilePrefix)-\(suffix)", withExtension: ext.isEmpty ? nil : ext, subdirectory: "EMA/licenses"), "\(pack.licenseFilePrefix)-\(suffix)")
+            }
+        }
+        for name in ["antalia-engine.js", "antalia-frontend.js", "antalia-pipeline.js"] {
+            XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent("alt/\(name)").path), name)
+        }
+    }
+
+    /// Files that live below sub-folders of the remote revision (Antalia: models/, assets/) install flat and verified.
+    @MainActor
+    func testRemoteSubfoldersInstallFlat() async throws {
+        let payloads = ["a.bin": Data(repeating: 5, count: 3_000), "b.json": Data("{}".utf8)]
+        let (remote, root) = try directories(); defer { try? FileManager.default.removeItem(at: remote.deletingLastPathComponent()) }
+        try FileManager.default.createDirectory(at: remote.appendingPathComponent("models"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: remote.appendingPathComponent("assets"), withIntermediateDirectories: true)
+        try payloads["a.bin"]!.write(to: remote.appendingPathComponent("models/a.bin"))
+        try payloads["b.json"]!.write(to: remote.appendingPathComponent("assets/b.json"))
+        func entry(_ name: String, _ path: String) -> VoicePackFile {
+            let digest: String = SHA256.hash(data: payloads[name]!).map { String(format: "%02x", $0) }.joined()
+            return VoicePackFile(name: name, bytes: Int64(payloads[name]!.count), sha256: digest, remotePath: path)
+        }
+        let pack = VoicePack(id: "nested", title: "Nested", summary: "", remoteFolder: URL(string: "https://example.invalid/")!,
+                             files: [entry("a.bin", "models/a.bin"), entry("b.json", "assets/b.json")],
+                             voices: [AlternativeVoice(id: "x", title: "X", isFemale: false)], consentLines: [], kind: .antalia)
+        let store = VoicePackStore(pack: pack, rootDirectory: root, baseURL: remote)
+        await store.downloadAndWait()
+        XCTAssertEqual(store.state, .installed, "\(store.state)")
+        let installed = try XCTUnwrap(store.installedDirectory)
+        XCTAssertEqual(try Set(FileManager.default.contentsOfDirectory(atPath: installed.path)), ["a.bin", "b.json"])
+        XCTAssertEqual(pack.serverDirectory, "models-antalia")
+    }
+
+    /// One catalog serves the right folder for the right voice; only a complete pack is ever handed to the engine.
+    @MainActor
+    func testCatalogResolvesVoicesToTheirOwnPack() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("catalog-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let catalog = VoicePackCatalog(root: base)
+        XCTAssertNil(catalog.installedDirectory(forVoice: "antalia_erkek"))
+        XCTAssertNil(catalog.installedDirectory(forVoice: "erkek_3"))
+        XCTAssertNil(catalog.installedDirectory(forVoice: "bilinmeyen"))
+        XCTAssertFalse(catalog.anyInstalled)
+        XCTAssertNil(catalog.firstInstalledVoice)
+        XCTAssertTrue(catalog.store(for: .antalia2Mini) === catalog.store(forVoice: "antalia_erkek"))
+        XCTAssertFalse(catalog.store(for: .antalia2Mini) === catalog.store(for: .enpeTurbo6))
+        // Fabricate a complete Antalia folder with the right sizes: the catalog must now serve it for its voice only.
+        let antalia = catalog.store(for: .antalia2Mini)
+        try FileManager.default.createDirectory(at: antalia.directory, withIntermediateDirectories: true)
+        for file in VoicePack.antalia2Mini.files {
+            XCTAssertTrue(FileManager.default.createFile(atPath: antalia.directory.appendingPathComponent(file.name).path, contents: Data(count: Int(file.bytes))))
+        }
+        antalia.refresh()
+        XCTAssertEqual(catalog.installedDirectory(forVoice: "antalia_erkek"), antalia.directory)
+        XCTAssertNil(catalog.installedDirectory(forVoice: "erkek_3"))
+        XCTAssertTrue(catalog.isInstalled(voice: "antalia_erkek"))
+        XCTAssertEqual(catalog.firstInstalledVoice, "antalia_erkek")
+        antalia.delete()
+        XCTAssertNil(catalog.installedDirectory(forVoice: "antalia_erkek"))
+    }
+}
+
+/// The real optional voices on the real engine path (loopback server → WKWebView → Worker → onnxruntime-web): the
+/// pinned pack is downloaded from Hugging Face, hash-verified, rendered, used for a book and deleted. Simulator, not device.
+final class OptionalVoiceEndToEndTests: XCTestCase {
+    @MainActor
+    private func mount(_ engine: EMASpeechEngine) -> UIWindow {
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        let controller = UIViewController()
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        let host = InferenceHostView(engine: engine)
+        controller.view.addSubview(host)
+        host.frame = CGRect(x: 0, y: 0, width: 32, height: 24)
+        host.layoutIfNeeded()
+        return window
+    }
+
+    @MainActor
+    func testEnpeVoicesDownloadRenderBookAndDelete() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("enpe-\(UUID().uuidString)", isDirectory: true)
+        let libraryDirectory = base.appendingPathComponent("library", isDirectory: true)
+        let store = VoicePackStore(rootDirectory: base.appendingPathComponent("voices", isDirectory: true))
+        let library = RecordingStore(directory: libraryDirectory)
+        let engine = EMASpeechEngine()
+        engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
+        engine.nativeEnabled = false // this test covers the WebKit/ONNX path; EnpeCoreMLTests covers Core ML
+        let window = mount(engine)
+        defer { engine.stop(); window.isHidden = true; try? FileManager.default.removeItem(at: base) }
+
+        let started = Date()
+        await store.downloadAndWait()
+        XCTAssertEqual(store.state, .installed, "download+verification: \(store.state)")
+        print("ENPE-DOWNLOAD seconds=\(String(format: "%.1f", Date().timeIntervalSince(started))) bytes=\(store.pack.totalBytes)")
+
+        // Two real voices, 48 kHz like every recording; the same text and seed render identically.
+        let text = "Merhaba! Bugün güzel bir fikri sese dönüştürmek için harika bir gün. Akşam yürüyüşe çıkmak ister misin?"
+        var durations: [String: Double] = [:]
+        for voice in ["kadin_1", "erkek_4"] {
+            engine.activeVoice = voice
+            let t0 = Date()
+            let speech = try await engine.render(SpeechRequest(text: text))
+            let seconds = Double(speech.sampleCount) / Double(speech.sampleRate)
+            durations[voice] = seconds
+            print("ENPE-RENDER voice=\(voice) audio=\(String(format: "%.2f", seconds))s wall=\(String(format: "%.2f", Date().timeIntervalSince(t0)))s rms=\(String(format: "%.4f", speech.rms))")
+            XCTAssertEqual(speech.sampleRate, 48000)
+            XCTAssertGreaterThan(seconds, 4, "a three-sentence text is several seconds long")
+            XCTAssertLessThan(seconds, 20)
+            XCTAssertGreaterThan(speech.rms, 0.01)
+            XCTAssertEqual(speech.wav.count, 44 + speech.sampleCount * 2)
+            XCTAssertFalse(speech.normalizedText.isEmpty)
+        }
+        engine.activeVoice = "kadin_1"
+        let again = try await engine.render(SpeechRequest(text: text))
+        XCTAssertEqual(Double(again.sampleCount) / 48000, durations["kadin_1"]!, accuracy: 0.0001, "seeded: same text, same voice, same length")
+
+        // A book (render session, several parts) keeps the voice recorded in its manifest.
+        var manifest = AudiobookManifest(title: "Enpe deneme", chapters: [("Bir", "Merhaba dünya. Bu bir deneme cümlesidir."), ("İki", "Bugün hava çok güzel. Yarın görüşürüz.")])
+        manifest.voice = "erkek_4"
+        engine.activeVoice = nil // the job must set it from the manifest
+        let job = AudiobookJob(manifest: manifest, engine: engine)
+        defer { job.discard() }
+        job.start()
+        var waited = 0.0
+        while job.state == .running || job.state == .idle, waited < 200 { try await Task.sleep(for: .milliseconds(200)); waited += 0.2 }
+        XCTAssertEqual(job.state, .completed, job.status)
+        XCTAssertEqual(engine.activeVoice, "erkek_4")
+        let recording = try await job.addToLibrary(library)
+        XCTAssertTrue(recording.engine.contains("Enpe"), recording.engine)
+        XCTAssertGreaterThan(recording.duration, 3)
+
+        // The default engine is untouched by all of this.
+        engine.activeVoice = nil
+        let ema = try await engine.render(SpeechRequest(text: "Merhaba dünya."))
+        XCTAssertEqual(ema.sampleRate, 48000)
+        XCTAssertGreaterThan(ema.rms, 1e-3)
+
+        let directory = try XCTUnwrap(store.installedDirectory)
+        store.delete()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+        engine.activeVoice = "kadin_1"
+        do { _ = try await engine.render(SpeechRequest(text: "Merhaba.")); XCTFail("deleted voices must not render") }
+        catch { XCTAssertTrue(error.localizedDescription.contains("yüklü değil"), error.localizedDescription) }
+    }
+
+    /// Antalia-2 Mini on the same path: pinned download from the Hugging Face Space, hash verification, a real render
+    /// (frontend + four ONNX graphs in the WebKit Worker), a book that keeps the voice, and deletion. Simulator, not device.
+    @MainActor
+    func testAntaliaVoiceDownloadRenderBookAndDelete() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("antalia-\(UUID().uuidString)", isDirectory: true)
+        let store = VoicePackStore(pack: .antalia2Mini, rootDirectory: base.appendingPathComponent("voices", isDirectory: true))
+        let library = RecordingStore(directory: base.appendingPathComponent("library", isDirectory: true))
+        let engine = EMASpeechEngine()
+        engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
+        engine.nativeEnabled = false
+        let window = mount(engine)
+        defer { engine.stop(); window.isHidden = true; try? FileManager.default.removeItem(at: base) }
+
+        let started = Date()
+        await store.downloadAndWait()
+        XCTAssertEqual(store.state, .installed, "download+verification: \(store.state)")
+        print("ANTALIA-DOWNLOAD seconds=\(String(format: "%.1f", Date().timeIntervalSince(started))) bytes=\(store.pack.totalBytes)")
+
+        engine.activeVoice = "antalia_erkek"
+        let text = "Randevunuz 14 Ekim Salı günü saat 15:30'da, Dr. Ayşe Yılmaz ile."
+        let t0 = Date()
+        let speech = try await engine.render(SpeechRequest(text: text))
+        let seconds = Double(speech.sampleCount) / Double(speech.sampleRate)
+        print("ANTALIA-RENDER audio=\(String(format: "%.2f", seconds))s wall=\(String(format: "%.2f", Date().timeIntervalSince(t0)))s rms=\(String(format: "%.4f", speech.rms))")
+        XCTAssertEqual(speech.sampleRate, 48000)
+        // Reference run of the model's Python package: 5.11 s for exactly this sentence.
+        XCTAssertEqual(seconds, 5.11, accuracy: 0.05)
+        XCTAssertGreaterThan(speech.rms, 0.01)
+        XCTAssertEqual(speech.wav.count, 44 + speech.sampleCount * 2)
+        XCTAssertTrue(speech.normalizedText.contains("on dört ekim"), speech.normalizedText)
+        XCTAssertTrue(speech.normalizedText.contains("doktor"), speech.normalizedText)
+        let again = try await engine.render(SpeechRequest(text: text))
+        XCTAssertEqual(again.sampleCount, speech.sampleCount, "seeded: same text, same samples")
+
+        var manifest = AudiobookManifest(title: "Antalia deneme", chapters: [("Bir", "Merhaba dünya. Bu bir deneme cümlesidir."), ("İki", "Bugün hava çok güzel. Yarın görüşürüz.")])
+        manifest.voice = "antalia_erkek"
+        engine.activeVoice = nil
+        let job = AudiobookJob(manifest: manifest, engine: engine)
+        defer { job.discard() }
+        job.start()
+        var waited = 0.0
+        while job.state == .running || job.state == .idle, waited < 200 { try await Task.sleep(for: .milliseconds(200)); waited += 0.2 }
+        XCTAssertEqual(job.state, .completed, job.status)
+        XCTAssertEqual(engine.activeVoice, "antalia_erkek")
+        let recording = try await job.addToLibrary(library)
+        XCTAssertTrue(recording.engine.contains("Antalia"), recording.engine)
+        XCTAssertGreaterThan(recording.duration, 3)
+
+        engine.activeVoice = nil
+        let ema = try await engine.render(SpeechRequest(text: "Merhaba dünya."))
+        XCTAssertGreaterThan(ema.rms, 1e-3, "the default engine is untouched")
+
+        let directory = try XCTUnwrap(store.installedDirectory)
+        store.delete()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+        engine.activeVoice = "antalia_erkek"
+        do { _ = try await engine.render(SpeechRequest(text: "Merhaba.")); XCTFail("a deleted voice must not render") }
+        catch { XCTAssertTrue(error.localizedDescription.contains("yüklü değil"), error.localizedDescription) }
+    }
+}

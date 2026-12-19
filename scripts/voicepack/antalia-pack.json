@@ -1,0 +1,107 @@
+{
+  "_comment": "Single source of the pinned Antalia-2 Mini voice pack. scripts/voicepack/check_pack_catalog.py checks that App/Infrastructure/VoicePack.swift carries exactly these names, sizes and SHA-256 values.",
+  "id": "antalia-mini",
+  "version": "1.0.1",
+  "license": "Apache-2.0",
+  "space": {
+    "repo": "cloud0day3/antalia-mini",
+    "revision": "b85000d2c360a531b403e6142829de6f0f858c71",
+    "url": "https://huggingface.co/spaces/cloud0day3/antalia-mini/resolve/b85000d2c360a531b403e6142829de6f0f858c71"
+  },
+  "model_repo": {
+    "repo": "cloud0day3/antalia-mini",
+    "revision": "83e793c5d487c9f3e9ffc911786090acb536ec9a",
+    "url": "https://huggingface.co/cloud0day3/antalia-mini/resolve/83e793c5d487c9f3e9ffc911786090acb536ec9a"
+  },
+  "files": [
+    {
+      "name": "manifest.json",
+      "remote": "models/manifest.json",
+      "bytes": 2477,
+      "sha256": "3e5a3829d64f020f55fda80535f944695640952d97389e5abf480e873954cc88"
+    },
+    {
+      "name": "text.onnx",
+      "remote": "models/text.onnx",
+      "bytes": 4048328,
+      "sha256": "6b74570a31734f9aebb121dce04a44f09c2aa0fbe0d299147c4506b4546b2ce8"
+    },
+    {
+      "name": "cond.onnx",
+      "remote": "models/cond.onnx",
+      "bytes": 613058,
+      "sha256": "55aa32749a8a6f8180f06694e9b36a10b2c632d8ecd250e04be6823bfc2b15ec"
+    },
+    {
+      "name": "flow.onnx",
+      "remote": "models/flow.onnx",
+      "bytes": 10288080,
+      "sha256": "0ec1fca11bad905e8fba85c2855ae08042a0787e244d7cbc525059349ffc16a5"
+    },
+    {
+      "name": "vocoder.onnx",
+      "remote": "models/vocoder.onnx",
+      "bytes": 15758929,
+      "sha256": "4deec2f68e03e59b949a27c5bc4e775879625e836980cfe00d81408520dd3cfa"
+    },
+    {
+      "name": "frontend-data.json.gz",
+      "remote": "assets/frontend-data.json.gz",
+      "bytes": 560861,
+      "sha256": "9f25ae01718643d5572deb11b586fb5ee2d443176990f8a39e2c073617a01453"
+    }
+  ],
+  "reference_samples": {
+    "samples_json": {
+      "name": "samples.json",
+      "remote": "samples/samples.json",
+      "bytes": 2667,
+      "sha256": "63d3754e35f8721b344255297306d1915db13cc3a08d34a9e52f6282e946c6e3"
+    },
+    "wavs": [
+      {
+        "name": "01-greeting.wav",
+        "bytes": 255020,
+        "sha256": "ab25351a69370a577f16a03190e64d2f93b83e2772a0209cc06d0a0b650f604c"
+      },
+      {
+        "name": "02-appointment.wav",
+        "bytes": 490540,
+        "sha256": "3e1cb83da618ec3a84bf3f52930b9d8577321d3b645d36f89aaacf2ecce3934f"
+      },
+      {
+        "name": "03-amount.wav",
+        "bytes": 517420,
+        "sha256": "1828e57dcbbee65d9bd306ed3182635ae2d27de715c0cc56714148986eb298eb"
+      },
+      {
+        "name": "04-phone.wav",
+        "bytes": 830508,
+        "sha256": "271865b51f1f0d291ac9917539a3d08ccb81c7bb5126a77327a4db941c00477f"
+      },
+      {
+        "name": "05-cargo.wav",
+        "bytes": 582700,
+        "sha256": "d759a224b0337d2303f9acd3dd2d6fe6ea635e14147158b039aacc529cc850a2"
+      },
+      {
+        "name": "06-question.wav",
+        "bytes": 571436,
+        "sha256": "c282a04bc800c885ffcd1fdce94db8d6ebba85b223688fd585be0a1576c74d5d"
+      },
+      {
+        "name": "07-english.wav",
+        "bytes": 371756,
+        "sha256": "5c2e745b2d149220597bee5d609474ac78806e5e41b51e9404b7d4ccb2199d41"
+      },
+      {
+        "name": "08-long.wav",
+        "bytes": 1251372,
+        "sha256": "11033d4f4e1cfdd2868f65c0378bf201807402e3f1dd7d86fa46a64bd05ee0ab"
+      }
+    ]
+  },
+  "primary_url": "https://huggingface.co/spaces/cloud0day3/antalia-mini/resolve/b85000d2c360a531b403e6142829de6f0f858c71",
+  "_primary_comment": "Primary source is the pinned Hugging Face Space revision; the app falls back to a byte-identical (same SHA-256) mirror on R2 (models.ekatech.net) when HF is unreachable or serves a file that fails verification.",
+  "fallback_url": "https://models.ekatech.net/antalia-mini/b85000d2c360a531b403e6142829de6f0f858c71"
+}

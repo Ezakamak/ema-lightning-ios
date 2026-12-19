@@ -28,6 +28,11 @@ caption-video export, and opt-in developer diagnostics.
 MP4 metin zamanlaması yaklaşıktır; kesin kelime hizalaması değildir.
 MP3 encoder: separate LGPL-3.0 lamejs; application code remains Apache-2.0.
 
+## Sesli kitap / Audiobook (unreleased)
+
+Uzun metin ve kitaplar (TXT, EPUB, metin katmanlı PDF) bölümlere ayrılır, cihazda çevrimdışı seslendirilir, kaldığı yerden sürdürülebilir ve WAV/M4A/MP3 olarak paylaşılır. Taranmış PDF için OCR yok; DRM/parola korumalı dosyalar açılmaz. Cihaz doğrulaması bekliyor. / Long texts and books are imported, split into chapters, synthesized offline and resumably, and exported; not yet device-verified.
+[Görev envanteri](docs/TASKS.md) · [Devir notu](docs/HANDOFF.md) · [Model değerlendirmesi](docs/MODEL-EVALUATION.tr.md)
+
 ## Kurulum / Installation
 
 - [Türkçe kurulum](docs/INSTALL.tr.md)
