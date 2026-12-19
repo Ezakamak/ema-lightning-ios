@@ -81,7 +81,7 @@ class Tail(nn.Module):
         lg = lg.masked_fill(lg < cutoff, float("-inf"))
         first = (lg * inv_t + noise_first).argmax(-1)              # [1]
         eos = first == m.eos
-        first = first.clamp(max=m.cfg.codebook - 1)
+        first = torch.where(first > m.cfg.codebook - 1, torch.full_like(first, m.cfg.codebook - 1), first)
         p = m.predictor
         ks = [None] * len(p.blocks); vs = [None] * len(p.blocks)
         def step(x, j):

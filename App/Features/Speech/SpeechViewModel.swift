@@ -261,7 +261,12 @@ final class SpeechViewModel: ObservableObject {
         let job = AudiobookJob(manifest: manifest, engine: ema)
         streaming.begin()
         // Keep the renderer from running far ahead of the listener (battery, heat); paused playback holds it back too.
-        ema.renderGate = native ? { [weak self] in try await self?.waitForPlaybackRoom() } : nil
+        if native {
+            let gate: @MainActor () async throws -> Void = { [weak self] in try await self?.waitForPlaybackRoom() }
+            ema.renderGate = gate
+        } else {
+            ema.renderGate = nil
+        }
         defer { ema.renderGate = nil }
         job.onPartReady = { [weak self, weak job] index in
             guard let self, let job, self.requestID == id else { return }

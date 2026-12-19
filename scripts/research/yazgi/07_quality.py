@@ -10,7 +10,7 @@ ref_m = OrtYazgi(OUT / "onnx_fp32", threads=4)
 def logmel(a): return np.log(librosa.feature.melspectrogram(y=a, sr=24000, n_fft=1024, hop_length=240, n_mels=80) + 1e-5)
 # ---- (1)(2)
 rows = {}
-for v in variants:
+for v in ([] if os.environ.get("SKIP_TF") else variants):
     if v == "onnx_fp32": continue
     q = OrtYazgi(OUT / v, threads=4); agree1, agree16, snr, mel = [], [], [], []
     for t in texts[:4]:
@@ -31,7 +31,7 @@ for v in variants:
         snr.append(10*np.log10((a0**2).sum() / (((a0-a1)**2).sum() + 1e-12))); mel.append(np.abs(logmel(a0)-logmel(a1)).mean())
     rows[v] = dict(first_code_agree=float(np.mean(agree1)), all16_agree=float(np.mean(agree16)), codec_snr_db=float(np.mean(snr)), codec_logmel_L1=float(np.mean(mel)))
     print(v, rows[v], flush=True)
-json.dump(rows, open(OUT / "quality_teacher_forced.json", "w"), indent=1)
+if rows: json.dump(rows, open(OUT / "quality_teacher_forced.json", "w"), indent=1)
 # ---- (3) ASR
 from transformers import pipeline
 asr = pipeline("automatic-speech-recognition", model=asr_name, device=-1)
