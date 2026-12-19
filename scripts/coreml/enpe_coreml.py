@@ -132,6 +132,27 @@ def merge(kind, buckets, models):
     return out
 
 
+PROBE = """
+import sys, coremltools as ct
+unit = getattr(ct.ComputeUnit, sys.argv[3])
+fn = sys.argv[2] if sys.argv[2] != "-" else None
+m = ct.models.MLModel(sys.argv[1], function_name=fn, compute_units=unit)
+print("loaded")
+"""
+
+
+def probe(path, function, unit):
+    """Load a model in a child process: a native crash in Core ML must not take the whole run down. Returns 'ok', 'crash signal N' or 'error'."""
+    import subprocess
+    try:
+        r = subprocess.run([sys.executable, "-c", PROBE, path, function or "-", unit], capture_output=True, text=True, timeout=600)
+    except subprocess.TimeoutExpired:
+        return "timeout"
+    if r.returncode == 0 and "loaded" in r.stdout: return "ok"
+    if r.returncode < 0: return f"crash signal {-r.returncode}"
+    return f"error exit {r.returncode}: {(r.stderr or '').strip().splitlines()[-1:]}"
+
+
 def folder_mb(path):
     return round(sum(os.path.getsize(os.path.join(d, f)) for d, _, fs in os.walk(path) for f in fs) / 1e6, 1)
 
@@ -161,6 +182,18 @@ def main():
     print("merged packages (MB):", json.dumps(sizes), "| separate bucket packages total MB:", folder_mb(models) - sum(sizes.values()))
     if a.convert_only: return
     if sys.platform != "darwin": sys.exit("prediction and compute plans need macOS")
+    # Which packages does Core ML on this machine actually load? (child processes, results are part of the report)
+    probes = {}; merged_ok = {}
+    for kind, buckets in (("encoder", TOKEN_BUCKETS), ("decoder", FRAME_BUCKETS), ("vocos", FRAME_BUCKETS)):
+        merged_ok[kind] = True
+        for b in buckets:
+            for unit in ("CPU_ONLY", "ALL"):
+                r = probe(package[kind], f"b{b}", unit); probes[f"{kind}.b{b}.{unit}.merged"] = r
+                print(f"PROBE {kind} merged function b{b} {unit}: {r}", flush=True)
+                if r != "ok": merged_ok[kind] = False
+            r = probe(os.path.join(models, f"{kind}_{b}.mlpackage"), None, "CPU_ONLY"); probes[f"{kind}.b{b}.CPU_ONLY.single"] = r
+            print(f"PROBE {kind} single package bucket {b} CPU_ONLY: {r}", flush=True)
+    print("merged packages usable:", merged_ok, flush=True)
     import onnxruntime as ort, coremltools as ct
     cfg = json.load(open(f"{onnx_dir}/config.json")); fx = json.load(open(os.path.join(HERE, "fixture-sentences.json")))
     mean = np.array(cfg["mel_mean"], np.float32)[:, None]; std = np.array(cfg["mel_std"], np.float32)[:, None]
@@ -197,7 +230,7 @@ def main():
         return out
 
     report = {"platform": sys.platform, "machine": os.uname().machine, "coremltools": ct.__version__, "package_mb": sizes,
-              "sentences": [], "units": {}, "plan": {}}
+              "sentences": [], "units": {}, "plan": {}, "probes": probes, "merged_ok": merged_ok}
     rng = np.random.default_rng(1)
     noises = [(rng.standard_normal((100, 2000)) * 0.667).astype(np.float32) for _ in fx["sentences"]]
     refs = []
@@ -211,7 +244,8 @@ def main():
         def fn(kind, bucket):
             key = (kind, bucket)
             if key not in cache:
-                t = time.perf_counter(); cache[key] = ct.models.MLModel(package[kind], function_name=f"b{bucket}", compute_units=unit)
+                t = time.perf_counter(); cache[key] = (ct.models.MLModel(package[kind], function_name=f"b{bucket}", compute_units=unit) if merged_ok[kind]
+                              else ct.models.MLModel(os.path.join(models, f"{kind}_{bucket}.mlpackage"), compute_units=unit))
                 entry["load_seconds"][f"{kind}_{bucket}"] = round(time.perf_counter() - t, 2)
             return cache[key]
         def cm_enc(tok):
