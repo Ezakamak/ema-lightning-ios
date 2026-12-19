@@ -1,0 +1,6 @@
+# Core ML dönüşüm ortamı: coremltools 9.0 en çok torch 2.7'yi test etti; torch>=2.9'da torch.jit.trace yok.
+torch==2.7.0
+coremltools==9.0
+numpy<2.4
+soundfile
+normalizer-tr==0.7.0
