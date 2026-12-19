@@ -166,7 +166,7 @@ def bucket_for(n, buckets):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True); ap.add_argument("--src"); ap.add_argument("--convert-only", action="store_true")
-    ap.add_argument("--runs", type=int, default=3); ap.add_argument("--phase", choices=["all", "refs", "bench"], default="all")
+    ap.add_argument("--runs", type=int, default=3); ap.add_argument("--phase", choices=["all", "refs", "bench", "unit", "plan"], default="all"); ap.add_argument("--unit"); ap.add_argument("--mode", choices=["merged", "single"])
     a = ap.parse_args()
     if a.phase != "all": return benchmark(a)
     stub_torchvision()   # before anything imports torch/onnx2torch: the installed torchvision may not match the torch version
@@ -187,7 +187,7 @@ def main():
     # the ONNX reference runs in one child process, the Core ML benchmark in another.
     import subprocess
     for phase in ("refs", "bench"):
-        rc = subprocess.run([sys.executable, os.path.abspath(__file__), "--out", a.out, "--phase", phase]).returncode
+        rc = subprocess.run([sys.executable, "-X", "faulthandler", "-u", os.path.abspath(__file__), "--out", a.out, "--phase", phase]).returncode
         if rc: sys.exit(f"phase {phase} failed with exit code {rc}")
 
 
@@ -198,7 +198,7 @@ def benchmark(a):
     sizes = {k: folder_mb(v) for k, v in package.items()}
     refs_file = os.path.join(a.out, "refs.pkl")
     if a.phase == "refs": import onnxruntime as ort
-    else: import coremltools as ct
+    elif a.phase in ("unit", "plan"): import coremltools as ct
     cfg = json.load(open(f"{onnx_dir}/config.json")); fx = json.load(open(os.path.join(HERE, "fixture-sentences.json")))
     mean = np.array(cfg["mel_mean"], np.float32)[:, None]; std = np.array(cfg["mel_std"], np.float32)[:, None]
     steps = int(cfg["recommended_steps"]); sway = float(cfg["sway_s"])
@@ -245,21 +245,60 @@ def benchmark(a):
         print("reference outputs written", flush=True)
         return
     refs, info = pickle.load(open(refs_file, "rb"))
-    # Which packages does Core ML on this machine actually load? (child processes, results are part of the report)
-    probes = {}; merged_ok = {}
-    for kind, buckets in (("encoder", TOKEN_BUCKETS), ("decoder", FRAME_BUCKETS), ("vocos", FRAME_BUCKETS)):
-        merged_ok[kind] = True
-        for b in buckets:
-            for unit in ("CPU_ONLY", "ALL"):
-                r = probe(package[kind], f"b{b}", unit); probes[f"{kind}.b{b}.{unit}.merged"] = r
-                print(f"PROBE {kind} merged function b{b} {unit}: {r}", flush=True)
-                if r != "ok": merged_ok[kind] = False
-            r = probe(os.path.join(models, f"{kind}_{b}.mlpackage"), None, "CPU_ONLY"); probes[f"{kind}.b{b}.CPU_ONLY.single"] = r
-            print(f"PROBE {kind} single package bucket {b} CPU_ONLY: {r}", flush=True)
-    print("merged packages usable:", merged_ok, flush=True)
-    report = {"platform": sys.platform, "machine": os.uname().machine, "coremltools": ct.__version__, "package_mb": sizes,
-              "sentences": info, "units": {}, "plan": {}, "probes": probes, "merged_ok": merged_ok}
-    units = {"CPU_ONLY": ct.ComputeUnit.CPU_ONLY, "CPU_AND_GPU": ct.ComputeUnit.CPU_AND_GPU, "CPU_AND_NE": ct.ComputeUnit.CPU_AND_NE, "ALL": ct.ComputeUnit.ALL}
+    probes, merged_ok = {}, {}
+    if a.phase == "bench":
+        for kind, buckets in (("encoder", TOKEN_BUCKETS), ("decoder", FRAME_BUCKETS), ("vocos", FRAME_BUCKETS)):
+            merged_ok[kind] = True
+            for b in buckets:
+                for unit in ("CPU_ONLY", "ALL"):
+                    r = probe(package[kind], f"b{b}", unit); probes[f"{kind}.b{b}.{unit}.merged"] = r
+                    print(f"PROBE {kind} merged function b{b} {unit}: {r}", flush=True)
+                    if r != "ok": merged_ok[kind] = False
+                r = probe(os.path.join(models, f"{kind}_{b}.mlpackage"), None, "CPU_ONLY"); probes[f"{kind}.b{b}.CPU_ONLY.single"] = r
+                print(f"PROBE {kind} single package bucket {b} CPU_ONLY: {r}", flush=True)
+        print("merged packages usable:", merged_ok, flush=True)
+    if a.phase == "bench":
+        import subprocess, importlib.metadata
+        report = {"platform": sys.platform, "machine": os.uname().machine, "coremltools": importlib.metadata.version("coremltools"), "package_mb": sizes,
+                  "sentences": info, "units": {}, "plan": {}, "probes": probes, "merged_ok": merged_ok}
+        def child(*extra):
+            return subprocess.run([sys.executable, "-X", "faulthandler", "-u", os.path.abspath(__file__), "--out", a.out, *extra]).returncode
+        for uname in ("CPU_ONLY", "CPU_AND_GPU", "CPU_AND_NE", "ALL"):
+            attempts = []
+            for mode in (["merged", "single"] if all(merged_ok.values()) else ["single"]):
+                f = os.path.join(a.out, f"unit-{uname}.json")
+                if os.path.exists(f): os.remove(f)
+                rc = child("--phase", "unit", "--unit", uname, "--mode", mode)
+                if rc == 0 and os.path.exists(f):
+                    entry = json.load(open(f)); entry["mode"] = mode; entry["failed_attempts"] = attempts; break
+                attempts.append(f"{mode}: exit code {rc}"); entry = {"error": "; ".join(attempts)}
+            report["units"][uname] = entry
+        f = os.path.join(a.out, "plan.json")
+        rc = child("--phase", "plan")
+        report["plan"] = json.load(open(f)) if rc == 0 and os.path.exists(f) else {"error": f"exit code {rc}"}
+        json.dump(report, open(os.path.join(a.out, "coreml-report.json"), "w"), indent=1)
+        print(json.dumps(report, indent=1))
+        return
+    if a.phase == "plan":
+        plan = {}
+        try:
+            from coremltools.models.compute_plan import MLComputePlan
+            for kind in ("encoder", "decoder", "vocos"):
+                compiled = ct.utils.compile_model(package[kind])
+                counts = {}
+                mplan = MLComputePlan.load_from_path(compiled, compute_units=ct.ComputeUnit.ALL)
+                fn_ = mplan.model_structure.program.functions[next(iter(mplan.model_structure.program.functions))]
+                for op in fn_.block.operations:
+                    if op.operator_name == "const": continue
+                    usage = mplan.get_compute_device_usage_for_mlprogram_operation(op)
+                    dev = type(usage.preferred_compute_device).__name__ if usage else "none"
+                    counts[dev] = counts.get(dev, 0) + 1
+                plan[kind] = counts
+        except Exception as e: plan["error"] = repr(e)[:300]
+        json.dump(plan, open(os.path.join(a.out, "plan.json"), "w"))
+        return
+    merged_ok = {k: a.mode == "merged" for k in package}
+    units = {a.unit: getattr(ct.ComputeUnit, a.unit)}
     for uname, unit in units.items():
         entry = {"load_seconds": {}, "per_sentence": [], "total_seconds_second_pass": None}
         cache = {}
@@ -306,23 +345,7 @@ def benchmark(a):
             entry["real_time_factor_second_pass"] = round(entry["total_seconds_second_pass"] / audio, 3)
         except Exception as e:
             entry["error"] = repr(e)[:400]
-        report["units"][uname] = entry
-    try:
-        from coremltools.models.compute_plan import MLComputePlan
-        for kind in ("encoder", "decoder", "vocos"):
-            compiled = ct.utils.compile_model(package[kind])
-            counts = {}
-            plan = MLComputePlan.load_from_path(compiled, compute_units=ct.ComputeUnit.ALL)
-            fn_ = plan.model_structure.program.functions[next(iter(plan.model_structure.program.functions))]
-            for op in fn_.block.operations:
-                if op.operator_name == "const": continue
-                usage = plan.get_compute_device_usage_for_mlprogram_operation(op)
-                dev = type(usage.preferred_compute_device).__name__ if usage else "none"
-                counts[dev] = counts.get(dev, 0) + 1
-            report["plan"][kind] = counts
-    except Exception as e: report["plan"]["error"] = repr(e)[:300]
-    json.dump(report, open(os.path.join(a.out, "coreml-report.json"), "w"), indent=1)
-    print(json.dumps(report, indent=1))
+        json.dump(entry, open(os.path.join(a.out, f"unit-{uname}.json"), "w"))
 
 
 if __name__ == "__main__": main()
