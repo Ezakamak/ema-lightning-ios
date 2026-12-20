@@ -16,7 +16,6 @@ struct TipJarView: View {
                 Section {
                     Text("EMA Lightning herkes için ücretsiz ve reklamsız kalır. Bu bahşişler tamamen isteğe bağlıdır; hiçbir özelliği açmaz, ayrıcalık ya da abonelik sağlamaz. Her bahşiş tek seferlik bir ödemedir ve Apple üzerinden alınır.")
                         .font(.subheadline).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("tipIntro")
                 }
                 if let notice = store.notice {
@@ -98,8 +97,8 @@ private struct TipRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(tier.title).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
-                Text(tier.description).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(tier.title).font(.subheadline.weight(.semibold))
+                Text(tier.description).font(.caption).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
@@ -134,7 +133,7 @@ private struct NoticeRow: View {
     let notice: TipJarStore.Notice
     var body: some View {
         Label {
-            Text(Self.text(for: notice)).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            Text(Self.text(for: notice)).font(.subheadline)
         } icon: {
             Image(systemName: icon).foregroundStyle(notice == .thanks ? StudioStyle.accent : .secondary)
         }
