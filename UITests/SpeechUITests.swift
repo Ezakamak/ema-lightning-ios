@@ -579,3 +579,49 @@ final class AuditProbeUITests: XCTestCase {
     func testLongListWithBottomBarPassesDynamicTypeAudit() throws { try audit("list-long-inset") }
     func testRealReviewScreenWithoutBottomBarPassesDynamicTypeAudit() throws { try audit("review-real", extra: ["--probe-no-review-bar"]) }
 }
+
+/// Opt-in (workflow input `tip_screenshots`): App Store Connect review screenshots for the three tip products. Runs with the
+/// scheme's local StoreKit configuration, so the prices shown are the configuration's test prices, not App Store prices.
+/// PNGs go to $TIPJAR_SCREENSHOT_DIR (host path; the simulator shares the host file system).
+final class TipJarReviewScreenshotTests: XCTestCase {
+    override func setUpWithError() throws { continueAfterFailure = false }
+    private let ids = ["small", "medium", "large"]
+
+    private func openTipSheet() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-clean", "-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR"]
+        app.launch()
+        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 30))
+        app.buttons["tab-2"].tap()
+        XCTAssertTrue(app.navigationBars["Ayarlar"].waitForExistence(timeout: 10))
+        let row = app.descendants(matching: .any)["supportRow"]
+        var attempts = 0
+        while !(row.exists && row.isHittable) && attempts < 14 { app.swipeUp(); attempts += 1 }
+        row.tap()
+        for id in ids { XCTAssertTrue(app.buttons["tipBuy-com.ekatech.emalightning.tip.\(id)"].waitForExistence(timeout: 20), id) }
+        Thread.sleep(forTimeInterval: 1.5)
+        return app
+    }
+
+    private func save(_ name: String) throws {
+        let png = XCUIScreen.main.screenshot().pngRepresentation
+        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+        attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
+        let dir = ProcessInfo.processInfo.environment["TIPJAR_SCREENSHOT_DIR"] ?? NSTemporaryDirectory()
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        print("TIPJAR-SHOT \(name).png")
+    }
+
+    func testCaptureTipSheetAndPurchaseSheets() throws {
+        var app = openTipSheet()
+        try save("tip-sheet")
+        for id in ids {
+            app.buttons["tipBuy-com.ekatech.emalightning.tip.\(id)"].tap()
+            Thread.sleep(forTimeInterval: 5)   // Apple's purchase sheet (out of process) slides up
+            try save("purchase-\(id)")
+            app.terminate()
+            if id != ids.last { app = openTipSheet() }
+        }
+    }
+}
