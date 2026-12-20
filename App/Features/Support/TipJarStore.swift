@@ -62,10 +62,23 @@ final class TipJarStore: ObservableObject {
 
     func startTransactionListener() {
         guard updates == nil else { return }
-        updates = Task.detached(priority: .background) { [weak self] in
+        updates = Task.detached(priority: .utility) { [weak self] in
             for await result in Transaction.updates {
                 await self?.handleUpdate(result)
             }
+        }
+    }
+
+    /// Local sweep (no request): finishes tip transactions that are still unfinished, e.g. after the app was killed mid-purchase.
+    /// Called when the sheet opens, as a backstop to the listener.
+    func finishUnfinishedTips() async {
+        for await result in Transaction.unfinished {
+            let transaction: Transaction
+            switch result {
+            case .verified(let t): transaction = t
+            case .unverified(let t, _): transaction = t
+            }
+            if TipTier.productIDs.contains(transaction.productID) { await transaction.finish() }
         }
     }
 

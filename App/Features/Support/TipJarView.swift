@@ -14,7 +14,7 @@ struct TipJarView: View {
         NavigationStack {
             List {
                 Section {
-                    Text("EMA Lightning herkes için ücretsiz ve reklamsız kalır. Bu bahşişler tamamen isteğe bağlıdır; hiçbir özelliği açmaz, ayrıcalık ya da abonelik sağlamaz.")
+                    Text("EMA Lightning herkes için ücretsiz ve reklamsız kalır. Bu bahşişler tamamen isteğe bağlıdır; hiçbir özelliği açmaz, ayrıcalık ya da abonelik sağlamaz. Her bahşiş tek seferlik bir ödemedir ve Apple üzerinden alınır.")
                         .font(.subheadline).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("tipIntro")
@@ -29,8 +29,11 @@ struct TipJarView: View {
                             Task { await store.purchase(product) { try await purchase($0) } }
                         }
                     }
-                } footer: {
-                    footer
+                }
+                // Status lives in ordinary rows, not in a section footer: Apple's Dynamic Type audit flags footer text as
+                // "partially unsupported" in this list (CI, iPhone and iPad), while row text passes.
+                if store.loadState != .loaded || !store.canMakePayments {
+                    Section { status }
                 }
             }
             .listStyle(.insetGrouped)
@@ -49,6 +52,7 @@ struct TipJarView: View {
             store.isPresented = true
             store.clearNotice()
             await store.loadProducts()
+            await store.finishUnfinishedTips()
         }
         .onDisappear { store.isPresented = false }
         .onChange(of: store.notice) { _, notice in
@@ -56,28 +60,25 @@ struct TipJarView: View {
         }
     }
 
-    @ViewBuilder private var footer: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            switch store.loadState {
-            case .idle, .loading:
-                HStack(spacing: 8) { ProgressView(); Text("Fiyatlar App Store’dan alınıyor…") }
-                    .accessibilityElement(children: .combine)
-            case .failed(let failure):
-                Text(failure == .offline
-                     ? "İnternet bağlantısı yok gibi görünüyor. Destek seçenekleri bağlantı gelince yüklenir."
-                     : "Destek seçenekleri şu an yüklenemedi.")
-                    .accessibilityIdentifier("tipLoadError")
-                Button("Tekrar dene") { Task { await store.loadProducts() } }
-                    .font(.footnote.weight(.semibold)).accessibilityIdentifier("tipRetry")
-            case .loaded:
-                EmptyView()
-            }
-            if !store.canMakePayments {
-                Text("Bu cihazda uygulama içi satın almalar kapalı.")
-            }
-            Text("Tek seferlik ödemedir, abonelik değildir. Ödeme Apple üzerinden alınır.")
+    @ViewBuilder private var status: some View {
+        switch store.loadState {
+        case .idle, .loading:
+            HStack(spacing: 8) { ProgressView(); Text("Fiyatlar App Store’dan alınıyor…").font(.subheadline) }
+                .accessibilityElement(children: .combine)
+        case .failed(let failure):
+            Text(failure == .offline
+                 ? "İnternet bağlantısı yok gibi görünüyor. Destek seçenekleri bağlantı gelince yüklenir."
+                 : "Destek seçenekleri şu an yüklenemedi.")
+                .font(.subheadline).foregroundStyle(.secondary)
+                .accessibilityIdentifier("tipLoadError")
+            Button("Tekrar dene") { Task { await store.loadProducts() } }
+                .accessibilityIdentifier("tipRetry")
+        case .loaded:
+            EmptyView()
         }
-        .fixedSize(horizontal: false, vertical: true)
+        if !store.canMakePayments {
+            Text("Bu cihazda uygulama içi satın almalar kapalı.").font(.subheadline).foregroundStyle(.secondary)
+        }
     }
 }
 
