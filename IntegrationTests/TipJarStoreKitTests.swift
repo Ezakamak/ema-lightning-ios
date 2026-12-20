@@ -102,7 +102,8 @@ final class TipJarStoreKitTests: XCTestCase {
         while store.purchasingID == nil { await Task.yield() }
         // Second and third taps while the first purchase is in flight, on the same and on another product.
         await store.purchase(product) { _ in calls.value += 1; return .userCancelled }
-        await store.purchase(try XCTUnwrap(store.product(for: TipTier.all[0]))) { _ in calls.value += 1; return .userCancelled }
+        let other = try XCTUnwrap(store.product(for: TipTier.all[0]))
+        await store.purchase(other) { _ in calls.value += 1; return .userCancelled }
         XCTAssertEqual(calls.value, 1)
         gate.continuation.yield(); gate.continuation.finish()
         await first.value
