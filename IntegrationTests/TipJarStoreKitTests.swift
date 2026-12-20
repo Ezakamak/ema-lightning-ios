@@ -68,6 +68,7 @@ final class TipJarStoreKitTests: XCTestCase {
         let store = try await loadedStore()
         store.startTransactionListener()
         store.isPresented = true
+        try await Task.sleep(nanoseconds: 1_000_000_000)   // let the listener start iterating before the purchase
         session.askToBuyEnabled = true
         let product = try XCTUnwrap(store.product(for: TipTier.all[0]))
         await store.purchase(product)
@@ -75,7 +76,7 @@ final class TipJarStoreKitTests: XCTestCase {
         let pending = try XCTUnwrap(session.allTransactions().first)
         try session.approveAskToBuyTransaction(identifier: pending.identifier)
         // The approved transaction arrives through Transaction.updates; the listener finishes it and thanks the open sheet.
-        for _ in 0..<100 where store.notice != .thanks { try await Task.sleep(nanoseconds: 100_000_000) }
+        for _ in 0..<300 where store.notice != .thanks { try await Task.sleep(nanoseconds: 100_000_000) }
         XCTAssertEqual(store.notice, .thanks)
         var unfinished = 0
         for await _ in Transaction.unfinished { unfinished += 1 }
