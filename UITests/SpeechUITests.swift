@@ -465,7 +465,10 @@ final class AccessibilityUITests: XCTestCase {
         }
         try auditWholeScreen(app)
         app.buttons["tipClose"].tap()
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        // The sheet is gone and Settings is back (the row itself may be scrolled out of the lazy list, so it is not queried).
+        let intro = app.descendants(matching: .any)["tipIntro"]
+        XCTAssertTrue(NSPredicate(format: "exists == false").evaluate(with: intro) || XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: intro)], timeout: 5) == .completed)
+        XCTAssertTrue(app.navigationBars["Ayarlar"].waitForExistence(timeout: 5))
     }
 
     func testHistorySettingsAndPronunciationScreensPassAccessibilityAudit() throws {
