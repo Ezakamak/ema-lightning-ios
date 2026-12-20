@@ -17,8 +17,7 @@ struct SettingsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var confirmDeleteAll = false
     @State private var error: String?
-    /// Kreosus creator page, taken from the ekatech-corporate repository (docs/kreosus-entegrasyon.md). Plain page link, no tracking parameters.
-    private static let supportURL = URL(string: "https://kreosus.com/ekatech")!
+    @State private var showTipJar = false
     var body: some View {
         NavigationStack {
             Form {
@@ -87,15 +86,16 @@ struct SettingsView: View {
                 }
                 if let error { Section { Text(error).foregroundStyle(.red) } }
                 Section {
-                    Link(destination: Self.supportURL) {
-                        Label("Bize Destek Ol", systemImage: "heart")
+                    Button { showTipJar = true } label: {
+                        Label("EMA Lightning’i Destekle", systemImage: "heart")
                     }
-                    .accessibilityHint("Kreosus sayfamızı tarayıcıda açar. Destek isteğe bağlıdır.")
-                    .accessibilityIdentifier("supportLink")
+                    .accessibilityHint("Destek seçeneklerini açar. Destek isteğe bağlıdır.")
+                    .accessibilityIdentifier("supportRow")
                 } footer: {
-                    Text("EMA Lightning ücretsiz ve reklamsız kalır. Destek isteğe bağlıdır; ödeme uygulamanın dışında, Kreosus sayfasında tamamlanır.")
+                    Text("EMA Lightning herkes için ücretsiz ve reklamsız kalır. Destek tamamen isteğe bağlıdır ve hiçbir özelliği değiştirmez.")
                 }
             }.navigationTitle("Ayarlar")
+                .sheet(isPresented: $showTipJar) { TipJarView(store: .shared) }
                 .confirmationDialog("Tüm kayıtlar kalıcı olarak silinsin mi?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
                     Button("Tümünü sil", role: .destructive) {
                         playback.stop()
