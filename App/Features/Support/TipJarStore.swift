@@ -93,7 +93,8 @@ final class TipJarStore: ObservableObject {
         defer { purchasingID = nil }
         notice = nil
         do {
-            let result = try await (purchaser ?? { try await $0.purchase() })(product)
+            let result: Product.PurchaseResult
+            if let purchaser { result = try await purchaser(product) } else { result = try await product.purchase() }
             notice = await Self.handle(result)
         } catch {
             notice = Self.notice(for: error)
