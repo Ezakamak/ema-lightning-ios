@@ -1,0 +1,72 @@
+{
+  "appPolicies": {
+    "eula": "",
+    "policies": [
+      {
+        "locale": "en_US",
+        "policyText": "",
+        "policyURL": ""
+      }
+    ]
+  },
+  "identifier": "5E1A7C3B",
+  "nonRenewingSubscriptions": [],
+  "products": [
+    {
+      "displayPrice": "29.99",
+      "familyShareable": false,
+      "internalID": "6E4D00000001",
+      "localizations": [
+        {
+          "description": "Eka bugün de seninle ders çalışmaktan yoruldu",
+          "displayName": "Eka’ya Çay Ismarla",
+          "locale": "tr"
+        }
+      ],
+      "productID": "com.ekatech.emalightning.tip.small",
+      "referenceName": "Tip small",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "149.99",
+      "familyShareable": false,
+      "internalID": "6E4D00000002",
+      "localizations": [
+        {
+          "description": "Eka’nın söyleyecek çok şeyi var. EMA Lightnin",
+          "displayName": "Eka’ya Ses Ver",
+          "locale": "tr"
+        }
+      ],
+      "productID": "com.ekatech.emalightning.tip.medium",
+      "referenceName": "Tip medium",
+      "type": "Consumable"
+    },
+    {
+      "displayPrice": "499.99",
+      "familyShareable": false,
+      "internalID": "6E4D00000003",
+      "localizations": [
+        {
+          "description": "Eka’nın anıları Obsidian’ın derinliklerinde k",
+          "displayName": "Eka’nın Anılarını Ölümsüzleştir",
+          "locale": "tr"
+        }
+      ],
+      "productID": "com.ekatech.emalightning.tip.large",
+      "referenceName": "Tip large",
+      "type": "Consumable"
+    }
+  ],
+  "settings": {
+    "_failTransactionsEnabled": false,
+    "_locale": "tr",
+    "_storefront": "TUR",
+    "_storeKitErrors": []
+  },
+  "subscriptionGroups": [],
+  "version": {
+    "major": 4,
+    "minor": 0
+  }
+}
