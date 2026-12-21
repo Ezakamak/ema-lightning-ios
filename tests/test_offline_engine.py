@@ -73,6 +73,20 @@ try:
         }''')
         recovered = page.evaluate("() => window.synthesize('Yeniden merhaba.')")
         assert recovered['samples'] > 4800
+        # Every finished piece reports progress (text-free), which keeps the app's synthesis watchdog alive on a slow device.
+        progress = [e for e in events if e.get('kind') == 'progress']
+        assert progress and all(e.get('stage') == 'synthesis' for e in progress), progress[:3]
+        assert all('parça' in e.get('detail', '') for e in progress), progress[:3]
+        # Lockdown Mode removes WebAssembly from app web views: both entry points must refuse at once with the coded error
+        # (EngineFailureAdvice.wasmUnavailableCode) instead of a bare ReferenceError from inside the Worker.
+        no_wasm = context.new_page()
+        no_wasm.add_init_script('delete globalThis.WebAssembly;')
+        no_wasm.goto(origin + '/index.html')
+        no_wasm.wait_for_function('window.emaReady === true')
+        for call in ["window.synthesize('Merhaba.', crypto.randomUUID())", "window.openSession(crypto.randomUUID())"]:
+            error = no_wasm.evaluate(f"async () => {{ try {{ await {call}; return ''; }} catch (e) {{ return String(e.message); }} }}")
+            assert error.startswith('EMA_WASM_UNAVAILABLE:') and 'WebAssembly' in error, (call, error)
+        no_wasm.close()
         assert not external, external
         (out / 'results.json').write_text(json.dumps({'external_requests': external, 'cases': results, 'cancellation_recovery': True}, indent=2, ensure_ascii=False))
         browser.close()

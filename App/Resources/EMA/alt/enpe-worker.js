@@ -19,6 +19,7 @@ const stage = (name, status, detail = '') => {
   if (status === 'running') currentStage = name;
   self.postMessage({ type: 'event', requestID, stage: name, status, detail });
 };
+const progress = (name, detail) => self.postMessage({ type: 'event', requestID, kind: 'progress', stage: name, detail });
 const fail = (error, partID) => self.postMessage({ type: 'error', requestID, partID, stage: currentStage,
   error: String(error?.message || error), stack: error?.stack || '' });
 let enginePromise = null;
@@ -54,7 +55,9 @@ self.onmessage = async ({ data }) => {
     if (!sentences.length) throw new Error('Metinde okunabilir Türkçe sözcük bulunamadı.');
     stage('normalization', 'success', `${sentences.length} cümle hazır; metin loglanmadı`);
     stage('synthesis', 'running');
-    const audio = await engine.synthesize(sentences, voice, { speed: 1, seed: 42 });
+    let done = 0;
+    const onSentence = () => progress('synthesis', `cümle ${++done}/${sentences.length}`);
+    const audio = await engine.synthesize(sentences, voice, { speed: 1, seed: 42, onSentence });
     let energy = 0, peak = 0;
     for (const x of audio) {
       if (!Number.isFinite(x)) throw new Error('Model returned non-finite audio');

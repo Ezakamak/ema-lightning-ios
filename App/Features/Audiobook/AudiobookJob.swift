@@ -301,7 +301,9 @@ final class AudiobookJob: ObservableObject {
 
     private static func message(for error: Error) -> String {
         if (error as? CocoaError)?.code == .fileWriteOutOfSpace || (error as NSError).code == NSFileWriteOutOfSpaceError { return AudiobookError.lowDisk.errorDescription ?? error.localizedDescription }
-        return (error as? AudiobookError)?.errorDescription ?? error.localizedDescription
+        if let known = (error as? AudiobookError)?.errorDescription { return known }
+        // Engine failures (no WebAssembly, WebContent killed, blocked loopback, time limit) get the same advice as the Create tab.
+        return EngineFailureAdvice.userMessage(forDetail: error.localizedDescription)
     }
 
     // MARK: Output (streamed; no whole-book buffers)

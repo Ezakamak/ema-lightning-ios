@@ -2,6 +2,23 @@
 // Every callback belongs to one request and one worker instance. Stale callbacks are ignored.
 let pending = null;
 const emit = (data) => window.emaEmit?.(data);
+// Every in-app engine (EMA, Enpe, Antalia) runs ONNX Runtime Web's SIMD WebAssembly build. Lockdown Mode removes
+// WebAssembly from app web views (WebKit bug 273824: since iOS 17.4 even when the app is excluded), and the bare
+// ReferenceError that followed told the user nothing. Check before a Worker is started and fail with a stable code.
+// Must stay in step with EngineFailureAdvice.wasmUnavailableCode (SpeechCore).
+const WASM_UNAVAILABLE = 'EMA_WASM_UNAVAILABLE';
+const SIMD_PROBE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]);
+function webAssemblyProblem() {
+  try {
+    if (typeof WebAssembly !== 'object' || WebAssembly === null || typeof WebAssembly.instantiate !== 'function') return 'WebAssembly tanımlı değil';
+    if (!WebAssembly.validate(SIMD_PROBE)) return 'WebAssembly SIMD desteklenmiyor';
+    return null;
+  } catch (error) { return String(error?.message || error); }
+}
+function assertWebAssembly() {
+  const problem = webAssemblyProblem();
+  if (problem) throw new Error(`${WASM_UNAVAILABLE}: Uygulama içi ses motoru bu cihazda WebAssembly kullanamıyor (${problem}).`);
+}
 function settle(state, error, result) {
   if (pending !== state) return;
   pending = null;
@@ -28,6 +45,7 @@ window.synthesize = (text, requestID = crypto.randomUUID(), options = {}) => {
     };
     report({ stage: 'worker', status: 'running', detail: 'Worker constructor çağrılıyor' });
     try {
+      assertWebAssembly();
       const url = new URL(options.workerFile || 'worker.js', import.meta.url);
       if (url.origin !== location.origin) throw new Error('Worker must be bundled on the local origin');
       url.searchParams.set('request', requestID);
@@ -89,6 +107,7 @@ window.openSession = (requestID, options = {}) => new Promise((resolve, reject) 
   };
   report({ stage: 'worker', status: 'running', detail: 'Worker constructor çağrılıyor (oturum)' });
   try {
+    assertWebAssembly();
     const url = new URL(options.workerFile || 'worker.js', import.meta.url);
     if (url.origin !== location.origin) throw new Error('Worker must be bundled on the local origin');
     url.searchParams.set('request', requestID);

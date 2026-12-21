@@ -27,13 +27,13 @@
     },
     {
       "path": "alt/antalia-pipeline.js",
-      "bytes": 4500,
-      "sha256": "4fe8d84943d180312bc9bf1b07e29ca423cf36d4693421db9b9e8830536abb1a"
+      "bytes": 4670,
+      "sha256": "a22ab43c8698382f04e95bb15eac79a40ab6afdea067f91f5e9c6588a12a1498"
     },
     {
       "path": "alt/antalia-worker.js",
-      "bytes": 4236,
-      "sha256": "9d05dab4e5ecd500001133096aa259581beaa8b25adeabb42f929ac130ffd42a"
+      "bytes": 4830,
+      "sha256": "b8d855d7f093fee0393249e35e80e563e61920b0b361ab4801270738ff84aa1f"
     },
     {
       "path": "alt/enpe-engine.js",
@@ -42,13 +42,13 @@
     },
     {
       "path": "alt/enpe-worker.js",
-      "bytes": 4432,
-      "sha256": "b8d382895a09053aa1ce76587ac95b8077ed1e75e8965a81a2a8c85a4a10307b"
+      "bytes": 4676,
+      "sha256": "cec30f36f819395cd5e21e4e5f4f6882a0685e167c7658380f2daf2562b02f37"
     },
     {
       "path": "bridge.js",
-      "bytes": 7692,
-      "sha256": "133565e70fefecc979c9f9710181cc62610e179a4f94fded3bc346ee92c18466"
+      "bytes": 8930,
+      "sha256": "a7095a5afb25fda6a26dee869b06e6ff0f678db5238c12096cf22c3be366d383"
     },
     {
       "path": "index.html",
@@ -457,8 +457,8 @@
     },
     {
       "path": "worker.js",
-      "bytes": 3378,
-      "sha256": "ebcb611503b492f3485bdeb991a2d886f30cb20b38d10747845fb905121b767d"
+      "bytes": 3714,
+      "sha256": "319bebc333deba150199978b9a7817a62ac1d70c79967dd6882b6b8eb4fb4319"
     }
   ]
 }

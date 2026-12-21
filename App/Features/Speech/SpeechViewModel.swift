@@ -216,7 +216,9 @@ final class SpeechViewModel: ObservableObject {
             catch {
                 guard self.requestID == id, !Task.isCancelled else { return }
                 let detail = self.diagnostics.trace?.firstFailure.flatMap { self.diagnostics.trace?.records[$0]?.detail } ?? self.diagnostics.clean(error.localizedDescription)
-                self.errorMessage = detail
+                // A recognised failure (no WebAssembly, WebContent killed, blocked loopback, time limit) gets one actionable
+                // sentence; the technical detail stays in the diagnostics report.
+                self.errorMessage = EngineFailureAdvice.userMessage(forDetail: detail)
                 if self.diagnostics.trace?.firstFailure == nil {
                     self.diagnostics.fail(self.diagnostics.currentStage ?? .engine, error: detail, id: id)
                 }

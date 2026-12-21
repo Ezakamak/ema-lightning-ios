@@ -20,6 +20,7 @@ const stage = (name, status, detail = '') => {
   if (status === 'running') currentStage = name;
   self.postMessage({ type: 'event', requestID, stage: name, status, detail });
 };
+const progress = (name, detail) => self.postMessage({ type: 'event', requestID, kind: 'progress', stage: name, detail });
 const fail = (error, partID) => self.postMessage({ type: 'error', requestID, partID, stage: currentStage,
   error: String(error?.message || error), stack: error?.stack || '' });
 let enginePromise = null;
@@ -48,10 +49,18 @@ self.onmessage = async ({ data }) => {
       throw new Error('Invalid text (maximum 1000 user-visible characters)');
     const antalia = await (enginePromise ??= load());
     stage('normalization', 'running');
-    const rendered = await renderAntalia(antalia, data.text, { pronunciations: data.pronunciations ?? [] });
+    // The text frontend and the synthesis run inside one call; report them as separate stages so the synthesis is not
+    // timed by the normalisation watchdog, and send progress per chunk so a long text on a slow device is not cut off.
+    const rendered = await renderAntalia(antalia, data.text, {
+      pronunciations: data.pronunciations ?? [],
+      onModelText: (modelText) => {
+        if (!modelText.trim()) throw new Error('Metinde okunabilir Türkçe sözcük bulunamadı.');
+        stage('normalization', 'success', 'Model metni hazır; metin loglanmadı');
+        stage('synthesis', 'running');
+      },
+      onChunk: (done, total) => progress('synthesis', `parça ${done}/${total}`),
+    });
     if (!rendered.modelText.trim() || !rendered.chunks) throw new Error('Metinde okunabilir Türkçe sözcük bulunamadı.');
-    stage('normalization', 'success', `${rendered.chunks} parça hazır; metin loglanmadı`);
-    stage('synthesis', 'running');
     const audio = rendered.audio;
     let energy = 0, peak = 0;
     for (const x of audio) {

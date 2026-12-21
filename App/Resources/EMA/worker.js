@@ -14,6 +14,8 @@ const stage = (name, status, detail = '') => {
   if (status === 'running') currentStage = name;
   self.postMessage({ type: 'event', requestID, stage: name, status, detail });
 };
+// Keeps the app's per-stage watchdog alive while a long text is still producing pieces (text-free).
+const progress = (name, detail) => self.postMessage({ type: 'event', requestID, kind: 'progress', stage: name, detail });
 const fail = (error, partID) => self.postMessage({ type: 'error', requestID, partID, stage: currentStage,
   error: String(error?.message || error), stack: error?.stack || '' });
 // One Worker may serve several parts (render session): the three ONNX sessions are created once and reused.
@@ -35,7 +37,9 @@ self.onmessage = async ({ data }) => {
     let count = 0, energy = 0, peak = 0;
     const stats = {};
     stage('synthesis', 'running');
-    for await (const chunk of engine.stream(data.text, { speed: 1, seed: 42, stats, preparedPieces: pieces })) {
+    let done = 0;
+    const onPiece = () => progress('synthesis', `parça ${++done}/${pieces.length}`);
+    for await (const chunk of engine.stream(data.text, { speed: 1, seed: 42, stats, preparedPieces: pieces, onPiece })) {
       for (const x of chunk) {
         if (!Number.isFinite(x)) throw new Error('Model returned non-finite audio');
         energy += x * x; peak = Math.max(peak, Math.abs(x));

@@ -170,7 +170,8 @@ private struct VoicePackSections: View {
                 Button("EMA Lightning’e dön") { model.choice = .ema }.disabled(model.isGenerating)
             }
         } header: { Text("Ses seç · \(pack.engineName)") } footer: {
-            Text("Seçtiğin ses Oluştur ekranında ve yeni sesli kitaplarda kullanılır.")
+            // Users expected the downloaded voices in VoiceOver's voice list (support report); say plainly where they work.
+            Text("Seçtiğin ses Oluştur ekranında ve yeni sesli kitaplarda kullanılır. Bu sesler şimdilik yalnızca uygulamanın içinde çalışır; VoiceOver ve Seslendirilen İçerik’te seçilebilen sistem sesi “EMA Lightning – Türkçe”dir.")
         }
     }
 }

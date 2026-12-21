@@ -100,5 +100,15 @@ assert.ok(peak > 0.1 && peak < 1, `peak ${peak}`);
 const bytes = pcm16Wav(a.audio), view = new DataView(bytes.buffer);
 assert.equal(bytes.length, 44 + 2 * a.audio.length); assert.equal(view.getUint32(24, true), 48000); assert.equal(view.getUint16(22, true), 1);
 
+// 7) Progress hooks used by the Worker: the model text arrives once before any audio, then one call per chunk, and the
+// audio is the same as without hooks (the hooks only observe).
+const seen = [];
+const hooked = await renderAntalia(antalia, 'Merhaba, bugün hava çok güzel.', {
+  onModelText: (t) => seen.push(['text', t]), onChunk: (done, total) => seen.push(['chunk', done, total]) });
+assert.equal(seen[0][0], 'text'); assert.equal(seen[0][1], hooked.modelText);
+assert.equal(seen.filter(([k]) => k === 'chunk').length, hooked.chunks);
+assert.deepEqual(seen.at(-1), ['chunk', hooked.chunks, hooked.chunks]);
+assert.deepEqual(Array.from(hooked.audio), Array.from(a.audio));
+
 console.log(report.join('\n'));
 console.log(`Antalia ardışık düzeni: ${reference.samples.length} referans örnek geçti; model yükleme ${loadMs.toFixed(0)} ms; RSS ${(process.memoryUsage().rss / 1048576).toFixed(0)} MB (Node, tek iş parçacığı WASM — cihaz DEĞİL)`);
