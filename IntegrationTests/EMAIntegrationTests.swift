@@ -130,6 +130,9 @@ final class EMAIntegrationTests: XCTestCase {
             called = true
             throw EMASpeechEngine.Failure(message: "TEST_ASYNC_ERROR")
         })
+        // The example text is filled in only on the very first launch (UserDefaults); on a used simulator the box is empty
+        // and the request stopped at validation, so this test never reached the engine. Set the text explicitly.
+        model.text = "Merhaba."
         model.speak()
         XCTAssertTrue(model.diagnostics.tapAcknowledged)
         XCTAssertEqual(model.diagnostics.trace?.records[.validation]?.status, .success)
@@ -170,6 +173,7 @@ final class EMAIntegrationTests: XCTestCase {
         let model = SpeechViewModel(action: { _, _ in
             throw EMASpeechEngine.Failure(message: "JavaScript / Worker: EMA_WASM_UNAVAILABLE: Uygulama içi ses motoru bu cihazda WebAssembly kullanamıyor (WebAssembly tanımlı değil).")
         })
+        model.text = "Merhaba."
         model.speak()
         for _ in 0..<200 where model.isGenerating { try await Task.sleep(for: .milliseconds(10)) }
         XCTAssertTrue(model.errorMessage?.contains("Kilitleme Modu") == true, model.errorMessage ?? "nil")
