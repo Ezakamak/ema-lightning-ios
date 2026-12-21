@@ -145,6 +145,36 @@ final class EMAIntegrationTests: XCTestCase {
         XCTAssertFalse(model.isGenerating)
     }
 
+    /// Support report: no in-app voice worked on one device. Without WebAssembly (Lockdown Mode) the request used to end
+    /// in a bare ReferenceError; it must fail at once with the coded error, and the error card must say what to do.
+    @MainActor
+    func testMissingWebAssemblyFailsFastWithLockdownAdvice() async throws {
+        let engine = EMASpeechEngine(timing: EMATiming(overall: 60), fault: .webAssemblyUnavailable)
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        let controller = UIViewController(); window.rootViewController = controller; window.makeKeyAndVisible()
+        let host = InferenceHostView(engine: engine); controller.view.addSubview(host)
+        host.frame = CGRect(x: 0, y: 0, width: 32, height: 24); host.layoutIfNeeded()
+        defer { engine.stop(); window.isHidden = true }
+        let started = Date()
+        do { _ = try await engine.render(SpeechRequest(text: "Merhaba.")); XCTFail("No audio without WebAssembly") }
+        catch {
+            let report = engine.diagnostics.report()
+            XCTAssertTrue(report.contains(EngineFailureAdvice.wasmUnavailableCode), report)
+            XCTAssertEqual(EngineFailureAdvice.kind(forDetail: error.localizedDescription), .webAssemblyUnavailable, error.localizedDescription)
+            XCTAssertLessThan(Date().timeIntervalSince(started), 20, "must not wait for a stage watchdog")
+        }
+    }
+
+    @MainActor
+    func testErrorCardShowsAdviceForARecognisedEngineFailure() async throws {
+        let model = SpeechViewModel(action: { _, _ in
+            throw EMASpeechEngine.Failure(message: "JavaScript / Worker: EMA_WASM_UNAVAILABLE: Uygulama içi ses motoru bu cihazda WebAssembly kullanamıyor (WebAssembly tanımlı değil).")
+        })
+        model.speak()
+        for _ in 0..<200 where model.isGenerating { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(model.errorMessage?.contains("Kilitleme Modu") == true, model.errorMessage ?? "nil")
+    }
+
     @MainActor
     func testUnmountedWebViewTimesOutAndReturnsControl() async throws {
         let engine = EMASpeechEngine(timing: EMATiming(overall: 10, overrides: [.webView: 0.2]))

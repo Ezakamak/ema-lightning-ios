@@ -32,6 +32,8 @@ struct EMATiming {
 /// Faults are explicit test inputs. Production always uses the real bundled worker/models.
 enum EMATestFault: String {
     case none, missingWorker, thrownWorker, stalledWorker, unresolvedPromise, bridgeNeverReady
+    /// The page runs without WebAssembly, as in Lockdown Mode (WebKit removes it from app web views).
+    case webAssemblyUnavailable
     var workerFile: String {
         switch self {
         case .missingWorker: return "missing-worker.js"
@@ -604,7 +606,8 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         stage(.page, .running, op: op)
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
-        let script = "window.__EMA_REQUEST_ID__ = '\(op.id.uuidString)'; window.__EMA_HIDE_READY__ = \(fault == .bridgeNeverReady ? "true" : "false");"
+        var script = "window.__EMA_REQUEST_ID__ = '\(op.id.uuidString)'; window.__EMA_HIDE_READY__ = \(fault == .bridgeNeverReady ? "true" : "false");"
+        if fault == .webAssemblyUnavailable { script += " delete globalThis.WebAssembly;" }
         controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         try await withCheckedThrowingContinuation { continuation in
             op.load = continuation
