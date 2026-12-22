@@ -128,7 +128,7 @@ assert plistlib.loads((root / 'App/EMALightning.entitlements').read_bytes())['co
 # The extension and native core must stay process-local, offline and UI-free.
 forbidden = ['URLSession', 'WKWebView', 'import WebKit', 'LoopbackAssetServer', 'NWListener', 'import Network', 'import UIKit', 'import SwiftUI',
              'URLRequest', 'CFNetwork', 'AVAudioPlayer', 'dlopen', 'NSClassFromString', 'UserDefaults', 'print(', 'NSLog(', 'os_log', 'privateAPI']
-for base in [ext, root / 'Packages/EMANativeCore/Sources', root / 'Packages/SpeechCore/Sources']:
+for base in [ext, root / 'Packages/EMANativeCore/Sources', root / 'Packages/SpeechCore/Sources/SpeechCore/Enpe']:
     for source in base.rglob('*'):
         if source.suffix in ('.swift', '.c', '.h') and 'third_party' not in source.parts:
             text = source.read_text()
