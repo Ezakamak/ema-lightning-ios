@@ -49,6 +49,30 @@ int32_t ema_ort_decode(ema_ort_runtime *runtime, ema_ort_run *run, const float *
                        char *error, size_t error_len);
 void ema_ort_tensor_release(ema_ort_tensor *tensor);
 
+// ---------------- Generic sessions (optional voice packs) ----------------
+/// One ONNX graph with named inputs and outputs. The EMA functions above are unchanged; the optional voices (Enpe,
+/// Antalia) use this instead of a fixed signature per model.
+typedef struct ema_onnx_session ema_onnx_session;
+enum { EMA_ONNX_FLOAT = 1, EMA_ONNX_INT64 = 7 };
+enum { EMA_ONNX_MAX_VALUES = 8, EMA_ONNX_MAX_RANK = 8 };
+
+int32_t ema_onnx_create(const char *model, const ema_ort_config *config, ema_onnx_session **out, char *error, size_t error_len);
+void ema_onnx_destroy(ema_onnx_session *session);
+/// A run handle that belongs to no particular session, so one cancellation covers a multi-model pipeline.
+ema_ort_run *ema_onnx_run_create(void);
+/// Copies `data` (product of shape elements) into a tensor owned by ONNX Runtime; the caller's buffer may go away at once.
+int32_t ema_onnx_tensor_create(int32_t type, const void *data, const int64_t *shape, size_t rank, ema_ort_tensor **out,
+                               char *error, size_t error_len);
+/// Runs the graph. `outputs[i]` receives a tensor to release with ema_ort_tensor_release; on failure all are NULL.
+int32_t ema_onnx_run(ema_onnx_session *session, ema_ort_run *run,
+                     const char *const *input_names, ema_ort_tensor *const *inputs, size_t input_count,
+                     const char *const *output_names, size_t output_count, ema_ort_tensor **outputs,
+                     char *error, size_t error_len);
+/// Element type, shape and element count of a tensor. `shape` must have room for EMA_ONNX_MAX_RANK values.
+int32_t ema_onnx_tensor_info(const ema_ort_tensor *tensor, int32_t *type, int64_t *shape, size_t *rank, size_t *count);
+/// Read-only elements, valid until the tensor is released. NULL on failure.
+const void *ema_onnx_tensor_data(const ema_ort_tensor *tensor);
+
 // ---------------- Render-safe PCM stream ----------------
 /// A small pool of per-request single-producer/single-consumer float rings. Each request owns a
 /// slot, so late output of a cancelled request can only ever land in a slot the renderer no

@@ -9,8 +9,10 @@ public struct NativeSpeechRequest: Sendable {
     public var rate: Double          // host rate multiplier (1 = normal)
     public var volume: Double
     public var seed: Int
-    public init(text: String, isSSML: Bool = false, rate: Double = 1, volume: Double = 1, seed: Int = 42) {
-        self.text = text; self.isSSML = isSSML; self.rate = rate; self.volume = volume; self.seed = seed
+    /// System identifier of an optional voice (see SystemVoiceCatalog); nil or unknown = the built-in EMA voice.
+    public var voiceIdentifier: String?
+    public init(text: String, isSSML: Bool = false, rate: Double = 1, volume: Double = 1, seed: Int = 42, voiceIdentifier: String? = nil) {
+        self.text = text; self.isSSML = isSSML; self.rate = rate; self.volume = volume; self.seed = seed; self.voiceIdentifier = voiceIdentifier
     }
 }
 
@@ -33,6 +35,11 @@ public struct NativeSpeechDiagnostics: Sendable, Equatable {
     public var degradations = Set<String>()
     public var stream = ema_stream_stats()
     public var dictionaryStatus = "none"
+    /// Kind of the engine that spoke last: "ema", "enpe" or "antalia".
+    public var engine = "ema"
+    /// Requests for an optional voice that the built-in voice spoke instead, and why the last one did.
+    public var voiceFallbacks = 0
+    public var lastVoiceFallback: String?
 }
 extension ema_stream_stats: @retroactive Equatable {
     public static func == (a: ema_stream_stats, b: ema_stream_stats) -> Bool {
@@ -61,6 +68,11 @@ public final class NativeSpeechService: @unchecked Sendable {
         /// played), which matches the device report of speech stopping before the end.
         public var consumerStallTimeout: TimeInterval = 300
         public var synthesizer = EMASynthesizer.Configuration()
+        /// Optional voices: the catalog the app publishes and the folder with the packs. Unset = built-in voice only.
+        public var voiceCatalogURL: URL?
+        public var voicesDirectory: URL?
+        /// Memory the process may still use, in bytes (0 = unknown). Asked before an optional voice is loaded.
+        public var availableMemory: @Sendable () -> Int = { 0 }
         public init(modelDirectory: URL) { self.modelDirectory = modelDirectory }
     }
 
@@ -69,6 +81,8 @@ public final class NativeSpeechService: @unchecked Sendable {
     private let queue = DispatchQueue(label: "net.ekatech.ema.synthesis", qos: .userInitiated)
     private let state = NSLock()
     private var synthesizer: EMASynthesizer?
+    /// The loaded optional voice pack. It and `synthesizer` are never in memory together.
+    private var optional: (pack: SystemVoiceCatalog.Pack, engine: VoiceEngine)?
     private var matcher: PronunciationMatcher = .empty
     private var matcherSignature = ""
     private var token: EMACancellation?
@@ -122,7 +136,7 @@ public final class NativeSpeechService: @unchecked Sendable {
 
     /// Drops the loaded sessions (memory pressure). They are recreated on the next request.
     public func releaseModels() {
-        queue.async { [self] in state.lock(); let s = synthesizer; synthesizer = nil; state.unlock(); s?.release() }
+        queue.async { [self] in dropModels() }
     }
 
     // MARK: Render thread
@@ -151,8 +165,45 @@ public final class NativeSpeechService: @unchecked Sendable {
         state.lock(); diag.failures += 1; diag.lastError = category; state.unlock()
     }
 
+    private func dropModels() { state.lock(); let s = synthesizer; synthesizer = nil; optional = nil; state.unlock(); s?.release() }
+
+    /// Free memory needed on top of the files: the networks keep their weights and working buffers in RAM.
+    static func requiredMemory(_ pack: SystemVoiceCatalog.Pack) -> Int { Int(pack.bytes) * 2 + 40 * 1_048_576 }
+
+    private func fallBack(_ reason: String) {
+        state.lock(); diag.voiceFallbacks += 1; diag.lastVoiceFallback = reason; optional = nil; state.unlock()
+    }
+
+    /// The engine and voice for an optional voice, or nil when the built-in voice must speak instead. A screen-reader user
+    /// must never be left without speech, so a deleted, damaged or too large pack falls back rather than failing.
+    private func optionalVoice(_ identifier: String?) -> (engine: VoiceEngine, voice: String)? {
+        guard let identifier, let catalogURL = config.voiceCatalogURL, let root = config.voicesDirectory,
+              identifier.hasPrefix(SystemVoiceCatalog.identifierPrefix) else { return nil }
+        let name = String(identifier.dropFirst(SystemVoiceCatalog.identifierPrefix.count))
+        guard name.contains(".") else { return nil }   // the built-in voice
+        guard let match = SystemVoiceCatalog.read(from: catalogURL).available(in: root).first(where: { $0.identifier == identifier }) else {
+            fallBack("voice-not-installed"); return nil
+        }
+        state.lock(); let loaded = optional; state.unlock()
+        if let loaded, loaded.pack == match.pack { state.lock(); diag.sessionReuses += 1; state.unlock(); return (loaded.engine, match.voice.id) }
+        dropModels()
+        let free = config.availableMemory()
+        guard free <= 0 || free >= Self.requiredMemory(match.pack) else { fallBack("low-memory"); return nil }
+        let folder = root.appendingPathComponent(match.pack.id, isDirectory: true)
+        let start = DispatchTime.now()
+        do {
+            let engine: VoiceEngine
+            switch match.pack.kind {
+            case .enpe: engine = try EnpeEngine(directory: folder, configuration: config.synthesizer)
+            case .antalia: engine = try AntaliaEngine(directory: folder, configuration: config.synthesizer)
+            }
+            state.lock(); optional = (match.pack, engine); diag.modelInitializationMs = VoiceProgress.ms(since: start); state.unlock()
+            return (engine, match.voice.id)
+        } catch { fallBack("load-" + Self.category(error)); return nil }
+    }
+
     private func ensureSynthesizer() -> EMASynthesizer? {
-        state.lock(); let existing = synthesizer; state.unlock()
+        state.lock(); let existing = synthesizer; optional = nil; state.unlock()
         if let existing { state.lock(); diag.sessionReuses += 1; state.unlock(); return existing }
         do {
             let s = try EMASynthesizer(modelDirectory: config.modelDirectory, configuration: config.synthesizer)
@@ -189,7 +240,9 @@ public final class NativeSpeechService: @unchecked Sendable {
         let stream = streamPointer
         defer { if ema_stream_is_current(stream, generation) != 0 { ema_stream_finish(stream, slot, generation) } }
         guard ema_stream_is_current(stream, generation) != 0 else { return }
-        guard let synth = ensureSynthesizer() else { return }
+        var chosen = optionalVoice(request.voiceIdentifier)
+        // Loaded before parsing, as before, so a missing model fails the request without any output.
+        if chosen == nil, ensureSynthesizer() == nil { return }
         let matcher = currentMatcher()
         let resampler = StreamingResampler(inputRate: 48_000, outputRate: outputRate)
         var outputSamples = 0
@@ -227,6 +280,25 @@ public final class NativeSpeechService: @unchecked Sendable {
         if !parsed.degradations.isEmpty { state.lock(); diag.degradations.formUnion(parsed.degradations); state.unlock() }
 
         var combined = EMASynthesisStats()
+        func setEngine(_ name: String) { state.lock(); diag.engine = name; state.unlock() }
+        /// Speaks one section and returns the timing. `onStart` runs before an engine begins, a second time after a fallback.
+        func speak(_ spoken: String, options: EMASynthesisOptions, endPause: Bool, onStart: () -> Void,
+                   onPiece: (EMAPieceInfo) -> Void) throws -> EMASynthesisStats {
+            onStart()
+            if let voice = chosen {
+                setEngine(voice.engine is EnpeEngine ? "enpe" : "antalia")
+                do {
+                    return try voice.engine.speak(matcher.apply(spoken), voice: voice.voice, options: options, endPause: endPause, cancellation: cancellation,
+                                                  onPiece: onPiece, emit: { write($0) })
+                } catch EMAError.cancelled { throw EMAError.cancelled }
+                // The built-in voice reads the section from its start: a repeated sentence is better than a missing one.
+                catch { fallBack("synthesis-" + Self.category(error)); chosen = nil; onStart() }
+            }
+            guard let synth = ensureSynthesizer() else { throw EMAError.modelMissing("ema") }
+            setEngine("ema")
+            return try synth.stream(pieces: try synth.pieces(spoken, speed: options.speed, matcher: matcher), options: options, cancellation: cancellation,
+                                    onPiece: onPiece, emit: { write($0) })
+        }
         do {
             for item in parsed.items {
                 switch item.kind {
@@ -236,17 +308,17 @@ public final class NativeSpeechService: @unchecked Sendable {
                     gain = Float(request.volume * item.volume)
                     let speed = min(max(request.rate * item.rate, 0.5), 2.0)
                     let base = item.sourceRange?.lowerBound ?? 0
-                    for section in TextSplitter.split(text, maximum: config.maximumSectionCharacters) {
-                        let spoken = Self.spokenForm(section.text)
-                        let pieces = try synth.pieces(spoken, speed: speed, matcher: matcher)
+                    let sections = TextSplitter.split(text, maximum: config.maximumSectionCharacters)
+                    for (index, section) in sections.enumerated() {
                         var wordStarts: [Int] = []          // output sample offsets of spoken words
-                        let sectionStart = outputSamples
+                        var sectionStart = outputSamples
                         var pieceOffset = 0.0
-                        let stats = try synth.stream(pieces: pieces, options: EMASynthesisOptions(speed: speed, seed: request.seed), cancellation: cancellation,
-                                                     onPiece: { info in
+                        let stats = try speak(Self.spokenForm(section.text), options: EMASynthesisOptions(speed: speed, seed: request.seed),
+                                              endPause: index < sections.count - 1,
+                                              onStart: { sectionStart = outputSamples; pieceOffset = 0; wordStarts = [] }) { info in
                             for s in info.startsSeconds { wordStarts.append(sectionStart + Int((pieceOffset + s) * outputRate)) }
                             pieceOffset += info.seconds
-                        }, emit: { write($0) })
+                        }
                         if item.sourceRange != nil {
                             for (range, start) in Self.alignWords(section: section, base: base, starts: wordStarts) { markers(SpeechMarker(kind: .word, sampleOffset: start, range: range)) }
                         }
