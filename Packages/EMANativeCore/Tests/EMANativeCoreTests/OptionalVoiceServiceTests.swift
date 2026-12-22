@@ -113,6 +113,18 @@ final class OptionalVoiceServiceTests: XCTestCase {
         XCTAssertEqual(s.diagnostics.cancelled, 1); XCTAssertEqual(s.diagnostics.voiceFallbacks, 0)
     }
 
+    func testLongTextIsNotCutAfterATitleOrAnOrdinal() {
+        for phrase in ["Dr. Ayşe geldi", "3. katta durdu", "vb. şeyler aldı"] {
+            for padding in 20..<60 {
+                let text = "Bir cümle bitti. " + String(repeating: "a", count: padding) + " " + phrase + " sonra " + String(repeating: "uzun ", count: 30)
+                let sections = TextSplitter.split(text, maximum: 70)
+                let cut = phrase.components(separatedBy: " ")[0]
+                XCTAssertFalse(sections.dropLast().contains { $0.text.hasSuffix(cut) && !$0.text.contains(phrase) && $0.text.utf16.count < 60 }, "\(phrase) \(padding)")
+                XCTAssertEqual(sections.map(\.text).joined().filter { !$0.isWhitespace }, text.filter { !$0.isWhitespace })
+            }
+        }
+    }
+
     func testCatalogRejectsDamageUnknownSchemaAndPathTraversal() throws {
         let url = temporary.appendingPathComponent("c.json")
         XCTAssertEqual(SystemVoiceCatalog.read(from: url).packs, [])

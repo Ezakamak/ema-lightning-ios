@@ -73,7 +73,12 @@ B
 Birinci bölüm, ikinci bölüm, üçüncü bölüm; dördüncü bölüm: beşinci bölüm, altıncı bölüm, yedinci bölüm, sekizinci bölüm, dokuzuncu bölüm, onuncu bölüm, on birinci bölüm, on ikinci bölüm, on üçüncü bölüm, on dördüncü bölüm, on beşinci bölüm, on altıncı bölüm, on yedinci bölüm, on sekizinci bölüm, on dokuzuncu bölüm, yirminci bölüm.
 Bildirim: Ahmet'ten 3 yeni mesaj, 2 dk önce. Pil %87, şarj oluyor
 Düğme, Gönder. Seçmek için çift dokunun.
-Ayarlar, sekme, 4/5, seçili`.split('\n');
+Ayarlar, sekme, 4/5, seçili
+Toplam 1.250,75 TL ödedim. 1.000.000 kişi geldi; 1,250.75 ve 1,000,000 da yazılır.
+Elma, armut vb. aldık. Kalem vb. Sonra gittik. Kod 1234567890123. Hepsi vb.
+Saat 14.30'da, saat 9:05, 12.05.2026'da, 2. Dünya Savaşı, yıl 2020. Sonra 21'inci
+5kg elma, 1,5L su, 10,00 TL, 5 milyon TL'ye, 100 TL'lik, $25.99'a, 1.2.3, 192.168.1.1, 1,2,3
+T.C. Ankara, M.Ö. 300, M. S. 5, Öğr. Gör. Can, Dr. Öğr. Üyesi Ali, 5 sn. bekle, 10 dk. Bitti, Sınav. Geldi`.split('\n');
 
 /** Seeded sentences that mix the constructs above, so the ports are compared on combinations nobody wrote by hand. */
 function generated(count) {
@@ -102,8 +107,7 @@ function textCases() {
   const warn = console.warn; console.warn = () => {};
   const cases = [...handwritten, ...samples, ...generated(1200)].map((text) => {
     const model = frontend.modelText(text);
-    // Numbers of 13+ digits: the Swift port reads them, the JavaScript does not (see EnpeText).
-    return { text, enpe: /\d{13,}/.test(text) ? null : enpe.EnpeEngine.prototype.prepare.call({}, text, []), antalia: model, chunks: splitModelText(model) };
+    return { text, enpe: enpe.EnpeEngine.prototype.prepare.call({}, text, []), antalia: model, chunks: splitModelText(model) };
   });
   console.warn = warn;
   return '{"cases":[\n' + cases.map((c) => JSON.stringify(c)).join(',\n') + '\n]}\n';

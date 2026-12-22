@@ -36,7 +36,7 @@ jobs:
       - run: npm test
       - name: Text preparation and large dictionary regression
         working-directory: .
-        run: node --test tests/test-text-preparation.mjs tests/test-pronunciation-scale.mjs
+        run: node --test tests/test-text-preparation.mjs tests/test-pronunciation-scale.mjs tests/test-enpe-text.mjs
       - name: Reproduce pinned candidate data
         working-directory: .
         run: |

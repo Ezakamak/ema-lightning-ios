@@ -8,7 +8,7 @@ import Foundation
 /// The packs are optional downloads and not part of the repository, so tests that need them skip when they are absent;
 /// CI sets EMA_REQUIRE_PACKS=1, which turns an absent pack into a failure.
 final class AlternativeVoiceParityTests: XCTestCase {
-    struct TextCase: Decodable { let text: String; let enpe: [String]?; let antalia: String; let chunks: [String] }
+    struct TextCase: Decodable { let text: String; let enpe: [String]; let antalia: String; let chunks: [String] }
     static var root: URL { ServiceTests.root }
     static func pack(_ name: String) throws -> URL {
         let url = root.appendingPathComponent("build/\(name)-pack")
@@ -31,8 +31,7 @@ final class AlternativeVoiceParityTests: XCTestCase {
         let cases = try textCases()
         XCTAssertGreaterThan(cases.count, 1000)
         report(cases.compactMap { c in
-            guard let wanted = c.enpe else { return nil }
-            let got = EnpeText.prepare(c.text)
+            let wanted = c.enpe, got = EnpeText.prepare(c.text)
             return got == wanted ? nil : "TEXT \(c.text)\n  js    \(wanted)\n  swift \(got)"
         }, of: cases.count)
     }
@@ -104,8 +103,5 @@ final class AlternativeVoiceParityTests: XCTestCase {
         data[data.count / 2] ^= 0x55
         XCTAssertThrowsError(try Gunzip.decode(data))
         XCTAssertThrowsError(try AntaliaFrontend(data: Data("{}".utf8)))
-    }
-    func testNumbersTooLongForTheReferenceAreReadDigitByDigit() {
-        XCTAssertEqual(EnpeText.prepare("Kod 1234567890123."), ["kod bir iki üç dört beş altı yedi sekiz dokuz sıfır bir iki üç."])
     }
 }

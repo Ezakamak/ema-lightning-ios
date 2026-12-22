@@ -3,7 +3,7 @@
 //
 // Adapted from the reference browser demo of Enpeai/enpe-ai-tts (HF Space Enpeai/enpe-ai-tts-demo, Apache-2.0):
 // text normalisation, sentence splitting, duration expansion, sway-sampled Euler flow matching, Vocos ISTFT.
-// Modified for EMA Lightning iOS: no CDN / cache / download code (models are served from the local loopback server),
+// Modified for EMA Lightning iOS: numbers, dates, amounts and abbreviations are written out before sentences are split, no CDN / cache / download code (models are served from the local loopback server),
 // the onnxruntime module is injected (so the same code is tested in Node), a seeded random generator makes renders
 // reproducible, user pronunciations are applied before normalisation, and the 24 kHz output is converted to 48 kHz
 // (the rate every EMA recording, stitcher and exporter in this app uses).
@@ -60,7 +60,6 @@ const HAT = {
 };
 const HAT_RE = new RegExp(
   `(^|[^a-zçğıöşüâîû])(${Object.keys(HAT).sort((a, b) => b.length - a.length).join("|")})(?=[^a-zçğıöşüâîû]|$)`, "g");
-const ABBR = { dr: "doktor", prof: "profesör", doç: "doçent", av: "avukat", vb: "ve benzeri", vs: "vesaire", örn: "örneğin", no: "numara" };
 
 function below1000(n) {
   const parts = [], h = Math.floor(n / 100), r = n % 100;
@@ -70,12 +69,11 @@ function below1000(n) {
   if (o) parts.push(ONES[o]);
   return parts.join(" ");
 }
-export function numberToWords(n) {
-  if (!Number.isFinite(n) || n === 0) return "sıfır";
-  const scales = [[1e9, "milyar"], [1e6, "milyon"], [1e3, "bin"], [1, ""]];
+function smallNumber(n) {
+  if (!n) return "sıfır";
   const parts = [];
-  let rem = Math.floor(Math.abs(n));
-  for (const [scale, name] of scales) {
+  let rem = n;
+  for (const [scale, name] of [[1e9, "milyar"], [1e6, "milyon"], [1e3, "bin"], [1, ""]]) {
     const q = Math.floor(rem / scale);
     rem %= scale;
     if (!q) continue;
@@ -83,20 +81,98 @@ export function numberToWords(n) {
   }
   return parts.join(" ");
 }
-function fractionToWords(f) {
-  let zeros = 0;
-  while (zeros < f.length && f[zeros] === "0") zeros++;
-  if (zeros === f.length) return "sıfır";
-  return ("sıfır ".repeat(zeros) + numberToWords(Number(f.slice(zeros)))).trim();
+/// A string of digits of any length. No digit is lost: leading zeros are spoken ("0532") and more than 12 digits are read one by one.
+export function numberToWords(digits) {
+  const rest = digits.replace(/^0+/, "");
+  if (rest.length > 12) return [...digits].map((d) => (d === "0" ? "sıfır" : ONES[Number(d)])).join(" ");
+  const zeros = Array(digits.length - rest.length).fill("sıfır");
+  return [...zeros, ...(rest ? [smallNumber(Number(rest))] : [])].join(" ");
 }
+const fractionToWords = (f) => (/^0+$/.test(f) ? "sıfır" : numberToWords(f));
+const decimalToWords = (whole, separator, fraction) =>
+  numberToWords(whole) + (fraction === undefined ? "" : (separator === "." ? " nokta " : " virgül ") + fractionToWords(fraction));
+
+const ORDINAL = {
+  sıfır: "sıfırıncı", bir: "birinci", iki: "ikinci", üç: "üçüncü", dört: "dördüncü", beş: "beşinci", altı: "altıncı", yedi: "yedinci",
+  sekiz: "sekizinci", dokuz: "dokuzuncu", on: "onuncu", yirmi: "yirminci", otuz: "otuzuncu", kırk: "kırkıncı", elli: "ellinci",
+  altmış: "altmışıncı", yetmiş: "yetmişinci", seksen: "sekseninci", doksan: "doksanıncı", yüz: "yüzüncü", bin: "bininci",
+  milyon: "milyonuncu", milyar: "milyarıncı",
+};
+const ordinalToWords = (digits) => numberToWords(digits).replace(/\S+$/, (last) => ORDINAL[last]);
+
+const MONTHS = ["ocak", "şubat", "mart", "nisan", "mayıs", "haziran", "temmuz", "ağustos", "eylül", "ekim", "kasım", "aralık"];
+function dateToWords(original, day, month, year) {
+  const d = Number(day), m = Number(month);
+  return d >= 1 && d <= 31 && m >= 1 && m <= 12 ? `${smallNumber(d)} ${MONTHS[m - 1]} ${numberToWords(year)}` : original;
+}
+
+const TITLES = {
+  dr: "doktor", prof: "profesör", doç: "doçent", yrd: "yardımcı", av: "avukat", örn: "örneğin", no: "numara", bkz: "bakınız",
+  mah: "mahallesi", cad: "caddesi",
+};
+const CURRENCY = { "₺": ["lira", "kuruş"], TL: ["lira", "kuruş"], $: ["dolar", "sent"], USD: ["dolar", "sent"], "€": ["avro", "sent"],
+  EUR: ["avro", "sent"], "£": ["sterlin", "peni"], GBP: ["sterlin", "peni"] };
+/// "TL'ye" is written for "te le"; the word read here is "lira", which takes back vowels: "lira'ya".
+const liraSuffix = (suffix) => (suffix ? "'" + suffix.replace(/[eiüö]/g, (c) => ({ e: "a", i: "ı", ü: "u", ö: "o" })[c]) : "");
+function moneyToWords(whole, separator, fraction, code, suffix) {
+  const [unit, subunit] = CURRENCY[code];
+  const ending = code === "TL" ? liraSuffix(suffix) : suffix ? "'" + suffix : "";
+  if (fraction !== undefined && fraction.length <= 2 && !ending) {
+    const cents = Number(fraction.padEnd(2, "0"));
+    return `${numberToWords(whole)} ${unit}${cents ? ` ${smallNumber(cents)} ${subunit}` : ""}`;
+  }
+  return `${decimalToWords(whole, separator, fraction)} ${unit}${ending}`;
+}
+
+/// Writes numbers, dates, amounts and abbreviations as words. This runs on the whole text BEFORE punctuation is added and
+/// sentences are split: the dots in "1.250,75", "12.05.2026", "3. kat" and "Dr." do not end a sentence.
+/// The rules and their order are mirrored by EnpeText.swift (the speech extension); change both together.
+export function spellOutTr(raw) {
+  let s = String(raw || "").normalize("NFC").replace(/[’‘]/g, "'").replace(/−/g, "-");
+  // Abbreviations. A title never ends a sentence; "vb." and "vs." do when a capital letter or nothing follows.
+  s = s.replace(/(?<![\p{L}\p{N}])T\.\s?C\./gu, "te ce");
+  s = s.replace(/(?<![\p{L}\p{N}])M\.\s?Ö\.\s*/gu, "milattan önce ").replace(/(?<![\p{L}\p{N}])M\.\s?S\.\s*/gu, "milattan sonra ");
+  s = s.replace(/(?<![\p{L}\p{N}])[öÖ]ğr\.\s*[gG]ör\.\s*/gu, "öğretim görevlisi ").replace(/(?<![\p{L}\p{N}])[öÖ]ğr\.\s*(?=[üÜ]ye)/gu, "öğretim ");
+  s = s.replace(/(?<![\p{L}\p{N}])Sn\.\s*(?=\p{Lu})/gu, "sayın ");
+  s = s.replace(/(?<![\p{L}\p{N}])(dr|prof|doç|yrd|av|örn|no|bkz|mah|cad)\.[ \t]*/giu, (_, a) => TITLES[a.toLowerCase()] + " ");
+  s = s.replace(/(?<![\p{L}\p{N}])[nN]o(?=\s*:?\s*[0-9])/gu, "numara");
+  const etc = (a) => (/s$/i.test(a) ? "vesaire" : "ve benzeri");
+  s = s.replace(/(?<![\p{L}\p{N}])([vV][bsBS])\.(?=\s*(?:$|\n)|\s+\p{Lu})/gu, (_, a) => etc(a) + ".");
+  s = s.replace(/(?<![\p{L}\p{N}])([vV][bsBS])\.(?=[\p{L}\p{N}])/gu, (_, a) => etc(a) + " ");
+  s = s.replace(/(?<![\p{L}\p{N}])([vV][bsBS])\./gu, (_, a) => etc(a));
+  // Numbers written together with a word: "5'inci", "3üncü", then "5kg", "A4".
+  s = s.replace(/(?<![0-9.,])([0-9]+)'?(?:[iıuü]nc|nc)[iıuü]/g, (_, n) => ordinalToWords(n));
+  s = s.replace(/(?<=\p{L})(?=[0-9])|(?<=[0-9])(?=\p{L})/gu, " ");
+  s = s.replace(/([0-9])\s*(sn|dk)(?!\p{L})(?:\.(?=\s+\p{Ll}))?/gu, (_, digit, unit) => digit + (unit === "sn" ? " saniye" : " dakika"));
+  // Dates and times.
+  s = s.replace(/(?<![0-9.,])([0-9]{1,2})([./-])([0-9]{1,2})\2([0-9]{4})(?![0-9]|[.,][0-9])/g, (all, d, _, m, y) => dateToWords(all, d, m, y));
+  s = s.replace(/(?<![0-9.,-])([0-9]{4})-([0-9]{2})-([0-9]{2})(?![0-9]|[.,-][0-9])/g, (all, y, m, d) => dateToWords(all, d, m, y));
+  s = s.replace(/(?<!\p{L})([sS]aat\s+)([01]?[0-9]|2[0-3])\.([0-5][0-9])(?![0-9]|[.,][0-9])/gu, "$1$2:$3");
+  s = s.replace(/(?<![0-9])([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?(?![0-9])/g, (_, h, m, sec) =>
+    smallNumber(Number(h)) + (m === "00" && !sec ? "" : " " + numberToWords(m)) + (sec ? " " + numberToWords(sec) : ""));
+  // Grouping separators: 1.250,75 (Turkish), 1,250.75 (English); then lists and versions such as 1,2,3 and 1.2.3.
+  s = s.replace(/(?<![0-9.,])[1-9][0-9]{0,2}(?:\.[0-9]{3})+(?![0-9]|\.[0-9])/g, (m) => m.replace(/\./g, ""));
+  s = s.replace(/(?<![0-9.,])[1-9][0-9]{0,2}(?:(?:,[0-9]{3})+(?=\.[0-9])|(?:,[0-9]{3}){2,}(?![0-9]|,[0-9]))/g, (m) => m.replace(/,/g, ""));
+  s = s.replace(/(?<![0-9.,])[0-9]+(?:,[0-9]+){2,}/g, (m) => m.replace(/,/g, ", "));
+  s = s.replace(/(?<![0-9.,])[0-9]+(?:\.[0-9]+){2,}/g, (m) => m.split(".").map((n) => numberToWords(n)).join(" nokta "));
+  // Amounts, percentages, negative numbers.
+  s = s.replace(/([₺$€£])\s*([0-9]+(?:[.,][0-9]+)?)/g, "$2 $1");
+  s = s.replace(/([0-9]+)(?:([.,])([0-9]+))?\s*([₺$€£]|(?:TL|USD|EUR|GBP)(?!\p{L}))(?:'(\p{L}+))?/gu,
+    (_, whole, separator, fraction, code, suffix) => moneyToWords(whole, separator, fraction, code, suffix));
+  s = s.replace(/(?<![\p{L}\p{N}])TL(?!\p{L})(?:'(\p{L}+))?/gu, (_, suffix) => "lira" + liraSuffix(suffix)).replace(/₺/g, " lira ");
+  const percent = (_, whole, separator, fraction) => "yüzde " + decimalToWords(whole, separator, fraction);
+  s = s.replace(/%\s*([0-9]+)(?:([.,])([0-9]+))?/g, percent).replace(/([0-9]+)(?:([.,])([0-9]+))?\s*%/g, percent);
+  s = s.replace(/(^|[\s(])-(?=[0-9])/g, "$1eksi ");
+  // "3. kat" is an ordinal; "Yıl 2020. Sonra" ends a sentence.
+  s = s.replace(/(?<![0-9.,])([0-9]{1,4})\.(?=\s+(?:\p{Ll}|(?:Dünya|Cadde|Sokak|Kat|Sınıf|Bölüm|Madde|Yıl|Yüzyıl|Ordu|Lig|Cilt|Kısım|Ünite|Gün|Hafta)(?!\p{L})))/gu,
+    (_, n) => ordinalToWords(n));
+  s = s.replace(/([0-9]+)([.,])([0-9]+)/g, (_, whole, separator, fraction) => decimalToWords(whole, separator, fraction));
+  return s.replace(/[0-9]+/g, (n) => numberToWords(n));
+}
+
+/// The characters the model knows, lower-cased, with circumflexes. Numbers and abbreviations are words already (`spellOutTr`).
 export function normalizeTr(text) {
   let s = String(text || "").trim().replace(/’/g, "'").replace(/[–—]/g, "-").replace(/…/g, "...");
-  s = s.replace(/\b(dr|prof|doç|av|vb|vs|örn|no)\./gi, (_, a) => (ABBR[a.toLowerCase()] || a) + " ");
-  s = s.replace(/\b(\d{1,3})(?:\.(\d{3}))+\b/g, (m) => m.replace(/\./g, ""));
-  s = s.replace(/\b(\d{1,2}):(\d{2})\b/g, (_, a, b) => numberToWords(Number(a)) + (b === "00" ? "" : " " + fractionToWords(b)));
-  s = s.replace(/%\s*(\d+)(?:[.,](\d+))?/g, (_, a, b) => "yüzde " + numberToWords(Number(a)) + (b ? " virgül " + fractionToWords(b) : ""));
-  s = s.replace(/\b(\d+)([,.])(\d+)\b/g, (_, a, sep, b) => numberToWords(Number(a)) + (sep === "." ? " nokta " : " virgül ") + fractionToWords(b));
-  s = s.replace(/\b\d{1,12}\b/g, (m) => numberToWords(Number(m)));
   s = s.replace(/İ/g, "i").replace(/I/g, "ı").replace(/Â/g, "â").replace(/Î/g, "î").replace(/Û/g, "û").toLowerCase();
   s = s.replace(HAT_RE, (_, p, w) => p + (HAT[w] || w));
   return s.replace(/[^a-zçğıöşüâîû .,!?;:\-']/g, " ").replace(/\s+/g, " ").trim();
@@ -268,7 +344,7 @@ export class EnpeEngine {
 
   /// Normalised sentences the model will actually read (also what the app logs as "normalized", never the raw text).
   prepare(text, pronunciations = []) {
-    const prepared = autoPunctuateTr(applyPronunciations(text, pronunciations));
+    const prepared = autoPunctuateTr(spellOutTr(applyPronunciations(text, pronunciations)));
     return splitSentences(prepared, MAX_SENTENCE).map((sentence) => {
       let norm = normalizeTr(sentence);
       const letters = norm.replace(/[^a-zçğıöşüâîû ]/g, "").trim();

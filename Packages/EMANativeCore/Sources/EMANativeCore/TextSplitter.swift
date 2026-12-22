@@ -6,6 +6,17 @@ import Foundation
 public enum TextSplitter {
     public struct Section: Equatable, Sendable { public let text: String; public let range: Range<Int> }
 
+    private static let titles: Set<String> = ["dr", "prof", "doç", "yrd", "av", "sn", "öğr", "gör", "no", "bkz", "örn", "mah", "cad", "sok"]
+
+    /// "Dr. Ayşe", "3. kat", "vb. şeyler": the period does not end a sentence, so a section must not end there.
+    private static func isInsidePhrase(_ units: [UInt16], period: Int) -> Bool {
+        var s = period, n = period + 1
+        while s > 0, !(units[s - 1] <= 0x20) { s -= 1 }
+        while n < units.count, units[n] <= 0x20 { n += 1 }
+        if titles.contains(String(decoding: units[s..<period], as: UTF16.self).lowercased()) { return true }
+        return n < units.count && Unicode.Scalar(units[n])?.properties.isLowercase == true
+    }
+
     public static func split(_ text: String, maximum: Int = 600) -> [Section] {
         let units = Array(text.utf16)
         var sections: [Section] = []
@@ -19,7 +30,8 @@ public enum TextSplitter {
                 var cut = end
                 // Prefer the last sentence end, then the last whitespace, inside the window.
                 var k = end - 1
-                while k > start + maximum / 3 { if (units[k] == 0x2E || units[k] == 0x21 || units[k] == 0x3F || units[k] == 0x0A) && isSpace(units[k + 1 < units.count ? k + 1 : k]) { cut = k + 1; break }; k -= 1 }
+                while k > start + maximum / 3 { if (units[k] == 0x2E || units[k] == 0x21 || units[k] == 0x3F || units[k] == 0x0A) && isSpace(units[k + 1 < units.count ? k + 1 : k])
+                    && !(units[k] == 0x2E && isInsidePhrase(units, period: k)) { cut = k + 1; break }; k -= 1 }
                 if cut == end { k = end - 1; while k > start { if isSpace(units[k]) { cut = k; break }; k -= 1 } }
                 if cut > start { end = cut }
                 // Never split a surrogate pair.

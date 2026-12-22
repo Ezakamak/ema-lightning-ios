@@ -36,7 +36,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - name: Existing Studio engine regression (JS pipeline, text preparation, scale)
-        run: node --test tests/test-text-preparation.mjs tests/test-pronunciation-scale.mjs
+        run: node --test tests/test-text-preparation.mjs tests/test-pronunciation-scale.mjs tests/test-enpe-text.mjs
 
   webkit-engines:
     name: In-app engines in Chromium (EMA, Enpe, Antalia; WebAssembly preflight, progress watchdog)
