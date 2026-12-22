@@ -146,7 +146,7 @@ jobs:
         run: swift test --package-path Packages/SpeechCore 2>&1 | tee build/speechcore-test.log
       - name: Optional voice packs (pinned, SHA-256 verified) and their JavaScript reference output
         run: |
-          python3 scripts/voicepack/fetch_antalia.py
+          python3 scripts/voicepack/fetch_antalia.py --samples
           python3 scripts/voicepack/fetch_enpe.py
           npm install --prefix build/ort-node --ignore-scripts --no-audit --no-fund onnxruntime-node@1.30.0
           node scripts/voicepack/make-parity-reference.mjs --check
