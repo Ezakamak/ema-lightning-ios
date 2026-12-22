@@ -13,6 +13,9 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
     public static let voiceIdentifier = "net.ekatech.ema-lightning-ios.voice.tr-TR.ema"
     static let appGroup = "group.net.ekatech.ema-lightning-ios.627Y9N4Q6P"
     static let nativeRate = 48_000.0
+    private static var sharedFolder: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?.appendingPathComponent("Library/Application Support/EMA", isDirectory: true)
+    }
     private static let log = Logger(subsystem: "net.ekatech.ema-lightning-ios.speechprovider", category: "provider")
 
     private let service: NativeSpeechService
@@ -44,6 +47,11 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
         configuration.dictionarySnapshotURL = FileManager.default
             .containerURL(forSecurityApplicationGroupIdentifier: Self.appGroup)?
             .appendingPathComponent("Library/Application Support/EMA/\(DictionarySnapshot.fileName)")
+        // Optional voices: the app publishes which downloaded packs the user offers to iOS. Without a shared container, or
+        // while the option is off, only the built-in voice exists.
+        configuration.voiceCatalogURL = Self.sharedFolder?.appendingPathComponent(SystemVoiceCatalog.fileName)
+        configuration.voicesDirectory = Self.sharedFolder?.appendingPathComponent("Voices", isDirectory: true)
+        configuration.availableMemory = { Int(os_proc_available_memory()) }
         service = try NativeSpeechService(configuration: configuration)
         try super.init(componentDescription: componentDescription, options: options)
         _outputBusses = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [outputBus])
@@ -61,9 +69,23 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
                                                        primaryLanguages: ["tr-TR"], supportedLanguages: ["tr-TR"])
             voice.version = Bundle(for: EMASpeechProviderAudioUnit.self).object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.0"
             voice.voiceSize = 36_000_000
-            return [voice]
+            return [voice] + optionalVoices(version: voice.version)
         }
         set {}
+    }
+
+    /// Downloaded voices the user switched on in the app, only while every file of their pack is present. EMA stays first.
+    private func optionalVoices(version: String) -> [AVSpeechSynthesisProviderVoice] {
+        guard let folder = Self.sharedFolder else { return [] }
+        let catalog = SystemVoiceCatalog.read(from: folder.appendingPathComponent(SystemVoiceCatalog.fileName))
+        return catalog.available(in: folder.appendingPathComponent("Voices", isDirectory: true)).map { item in
+            let voice = AVSpeechSynthesisProviderVoice(name: item.voice.title, identifier: item.identifier,
+                                                       primaryLanguages: ["tr-TR"], supportedLanguages: ["tr-TR"])
+            voice.version = version
+            voice.voiceSize = item.pack.bytes
+            voice.gender = item.voice.isFemale ? .female : .male
+            return voice
+        }
     }
 
     public override func allocateRenderResources() throws {
@@ -109,7 +131,7 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
         diagnostics.begin(service: service, state: "running", trace: renderTrace)
         let sink = speechSynthesisOutputMetadataBlock
         // The system's text is processed in memory only; nothing about it is logged or stored.
-        service.speak(NativeSpeechRequest(text: speechRequest.ssmlRepresentation, isSSML: true)) { [weak speechRequest] marker in
+        service.speak(NativeSpeechRequest(text: speechRequest.ssmlRepresentation, isSSML: true, voiceIdentifier: speechRequest.voice.identifier)) { [weak speechRequest] marker in
             guard let sink, let request = speechRequest else { return }
             let byteOffset = marker.sampleOffset * MemoryLayout<Float>.size   // mono Float32; offsets are already in the output rate
             switch marker.kind {
@@ -231,6 +253,7 @@ final class ProviderDiagnosticsWriter: @unchecked Sendable {
             "underrunSeconds": Double(d.stream.underrun_frames) / 48_000,
             "droppedSeconds": Double(d.stream.dropped_samples) / 48_000,
             "dictionary": d.dictionaryStatus,
+            "engine": d.engine, "voiceFallbacks": d.voiceFallbacks, "lastVoiceFallback": d.lastVoiceFallback ?? "",
             "events": events,
             "render": trace?.summary() ?? "",
         ]

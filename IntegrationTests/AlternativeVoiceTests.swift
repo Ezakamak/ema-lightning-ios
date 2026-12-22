@@ -3,6 +3,7 @@ import XCTest
 import AVFoundation
 import CryptoKit
 import SpeechCore
+import EMATextPipeline
 @testable import EMALightning
 
 /// Download, verification and deletion of an optional voice pack, using local file:// fixtures (no network).
@@ -44,6 +45,109 @@ final class VoicePackStoreTests: XCTestCase {
         XCTAssertEqual(store.state, .notInstalled)
         XCTAssertNil(store.installedDirectory)
         XCTAssertFalse(FileManager.default.fileExists(atPath: installed.path))
+    }
+
+    // MARK: Shared folder (App Group) and system voices
+
+    /// A sparse file has the right size without using disk space; `isComplete` looks at sizes only.
+    private func fill(_ folder: URL, with pack: VoicePack) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for file in pack.files {
+            let url = folder.appendingPathComponent(file.name)
+            XCTAssertTrue(FileManager.default.createFile(atPath: url.path, contents: nil))
+            let handle = try FileHandle(forWritingTo: url); try handle.truncate(atOffset: UInt64(file.bytes)); try handle.close()
+        }
+    }
+
+    @MainActor
+    func testCompletePackMovesFromThePrivateFolderToTheSharedOneOnce() throws {
+        let pack = makePack(["a.bin": Data(repeating: 1, count: 4_000)]), (remote, root) = try directories()
+        let base = remote.deletingLastPathComponent(), legacy = base.appendingPathComponent("legacy", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try fill(legacy.appendingPathComponent(pack.id), with: pack)
+        let store = VoicePackStore(pack: pack, rootDirectory: root, legacyRoot: legacy, baseURL: remote)
+        XCTAssertEqual(store.state, .installed, "an update must not ask for the download again")
+        XCTAssertEqual(store.installedDirectory, root.appendingPathComponent(pack.id, isDirectory: true))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: legacy.appendingPathComponent(pack.id).path))
+        XCTAssertEqual(VoicePackStore(pack: pack, rootDirectory: root, legacyRoot: legacy, baseURL: remote).state, .installed)
+        store.delete()
+        XCTAssertEqual(VoicePackStore(pack: pack, rootDirectory: root, legacyRoot: legacy, baseURL: remote).state, .notInstalled)
+    }
+
+    @MainActor
+    func testIncompletePrivatePackIsNotMovedAndDeleteRemovesIt() throws {
+        let pack = makePack(["a.bin": Data(repeating: 1, count: 4_000)]), (remote, root) = try directories()
+        let base = remote.deletingLastPathComponent(), old = base.appendingPathComponent("legacy/\(pack.id)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try FileManager.default.createDirectory(at: old, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 100).write(to: old.appendingPathComponent("a.bin"))
+        let store = VoicePackStore(pack: pack, rootDirectory: root, legacyRoot: old.deletingLastPathComponent(), baseURL: remote)
+        XCTAssertEqual(store.state, .notInstalled); XCTAssertNil(store.installedDirectory)
+        store.delete()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: old.path))
+    }
+
+    @MainActor
+    func testPackStaysUsableWhenItCannotBeMovedAndIsNotOfferedToTheSystem() throws {
+        let (remote, _) = try directories(), base = remote.deletingLastPathComponent(), legacy = base.appendingPathComponent("legacy", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: base) }
+        try fill(legacy.appendingPathComponent(VoicePack.antalia2Mini.id), with: .antalia2Mini)
+        // A file where the shared folder should be makes the move fail.
+        let folder = base.appendingPathComponent("shared", isDirectory: true)
+        try Data().write(to: folder)
+        let root = folder.appendingPathComponent("Voices", isDirectory: true)
+        let store = VoicePackStore(pack: .antalia2Mini, rootDirectory: root, legacyRoot: legacy)
+        XCTAssertEqual(store.state, .installed)
+        XCTAssertEqual(store.installedDirectory?.standardizedFileURL.path, legacy.appendingPathComponent(VoicePack.antalia2Mini.id).standardizedFileURL.path)
+        let catalog = VoicePackCatalog(root: root); catalog.adopt(store)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "system-voices-\(UUID().uuidString)"))
+        let publisher = SystemVoicePublisher(folder: folder, packs: catalog, defaults: defaults, announce: {})
+        publisher.isEnabled = true
+        XCTAssertEqual(publisher.catalog.packs, [], "the extension cannot read the app's private folder")
+    }
+
+    @MainActor
+    func testSystemVoicesAreOffByDefaultAndFollowToggleAndDeletion() async throws {
+        let (remote, _) = try directories(), base = remote.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let folder = base.appendingPathComponent("shared", isDirectory: true), voices = folder.appendingPathComponent("Voices", isDirectory: true)
+        for pack in VoicePack.all { try fill(voices.appendingPathComponent(pack.id), with: pack) }
+        let catalog = VoicePackCatalog(root: voices), url = folder.appendingPathComponent(SystemVoiceCatalog.fileName)
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "system-voices-\(UUID().uuidString)"))
+        var announced = 0
+        let publisher = SystemVoicePublisher(folder: folder, packs: catalog, defaults: defaults, announce: { announced += 1 })
+        publisher.start()
+        func offered() -> [String] { SystemVoiceCatalog.read(from: url).available(in: voices).map(\.identifier) }
+        func settle() async throws { try await Task.sleep(nanoseconds: 200_000_000) }
+        try await settle()
+        XCTAssertFalse(publisher.isEnabled); XCTAssertEqual(offered(), []); XCTAssertEqual(announced, 0)
+
+        publisher.isEnabled = true
+        let prefix = "net.ekatech.ema-lightning-ios.voice.tr-TR."
+        XCTAssertEqual(offered(), ["enpe.kadin_1", "enpe.kadin_2", "enpe.kadin_3", "enpe.kadin_4", "enpe.erkek_1", "enpe.erkek_2", "enpe.erkek_3",
+                                   "enpe.erkek_4", "enpe.erkek_5", "antalia.antalia_erkek"].map { prefix + $0 }, "identifiers must never change")
+        XCTAssertEqual(publisher.offeredVoices, 10); XCTAssertEqual(announced, 1)
+
+        catalog.store(for: .enpeTurbo6).delete()
+        try await settle()
+        XCTAssertEqual(offered(), [prefix + "antalia.antalia_erkek"]); XCTAssertEqual(announced, 2)
+        XCTAssertTrue(SystemVoicePublisher(folder: folder, packs: catalog, defaults: defaults, announce: {}).isEnabled, "the choice is remembered")
+
+        publisher.isEnabled = false
+        XCTAssertEqual(offered(), []); XCTAssertEqual(announced, 3)
+        XCTAssertFalse(SystemVoicePublisher(folder: nil, packs: catalog, defaults: defaults, announce: {}).isSupported)
+    }
+
+    func testProviderReportExplainsAFallbackAndReadsOlderReports() throws {
+        var json: [String: Any] = ["state": "finished", "updatedAt": 1, "footprintMB": 1, "peakFootprintMB": 1, "availableMB": 1, "requests": 1, "completed": 1,
+                                   "cancelled": 0, "failures": 0, "lastError": "", "modelInitMs": 1, "timeToFirstPCMMs": 1, "audioSeconds": 1, "realTimeFactor": 1,
+                                   "renderedSeconds": 1, "underrunSeconds": 0, "droppedSeconds": 0]
+        func report() throws -> ProviderReport { try JSONDecoder().decode(ProviderReport.self, from: JSONSerialization.data(withJSONObject: json)) }
+        XCTAssertNil(try report().voiceText)
+        json["engine"] = "antalia"; json["voiceFallbacks"] = 0; json["lastVoiceFallback"] = ""
+        XCTAssertEqual(try report().voiceText, "Okuyan ses: Antalia-2 Mini.")
+        json["engine"] = "ema"; json["voiceFallbacks"] = 2; json["lastVoiceFallback"] = "low-memory"
+        XCTAssertTrue(try XCTUnwrap(report().voiceText).contains("bellek yetmedi"))
     }
 
     @MainActor

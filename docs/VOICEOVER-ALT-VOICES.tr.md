@@ -29,3 +29,19 @@ Bütün işlem extension içinde ve native yapılacak. Metin ön yüzü ile DSP 
 | P8 | **Cihaz kapısı:** bellek, ilk-ses süresi, RTF, VoiceOver dinleme testi | BLOCKED: cihaz gerekiyor; TestFlight ile sahip yapacak |
 
 Cihaz ölçümü yapılmadan alternatif sesler sistem sesi olarak yayınlanmaz.
+
+## Durum (2026-12-22)
+
+P0–P7 kodda. P8 yapılmadı: hiçbir iPhone'da bellek, ilk ses süresi veya VoiceOver dinlemesi ölçülmedi. Bu yüzden seçenek **varsayılan kapalı** ve "Deneysel" etiketli (Ayarlar > Alternatif sesler > "İndirilen sesleri VoiceOver'da göster").
+
+- **Doğruluk (Linux):** 1.259 metinde iki ön yüzün çıktısı JavaScript ile aynı. Antalia sesi JS'e karşı 87–91 dB SNR. Enpe INT8 grafikleri WebAssembly ve yerel çekirdekte farklı yuvarlandığı için JS de yerel ONNX Runtime'da çalıştırılıp karşılaştırıldı: dört örneğin üçü 113 dB üstü, biri 31 dB. Son basamaktaki fark JS'in kendisini de 8 dB'ye düşürebiliyor, yani düşük değer tek başına hata göstermez.
+- **Bilerek farklı:** Enpe'de 13 ve daha uzun haneli sayılar rakam rakam okunur; JS bunları atlıyor.
+- **Bellek:** aynı anda tek model yüklü. Yüklemeden önce kalan pay `2 × paket boyutu + 40 MB` değilse EMA okur (Enpe ≈ 207 MB, Antalia ≈ 100 MB). Linux'ta yalnız model yükleme: Enpe 118 MB, Antalia 52 MB. Eşik tahmindir; P8'de ölçümle düzeltilecek.
+- **Sessizlik koruması:** paket silinmiş, bozuk, sığmıyor veya üretim hata veriyorsa metni EMA okur. Neden, "Son okuma ölçümü"nde yazar.
+- **Kimlikler:** `net.ekatech.ema-lightning-ios.voice.tr-TR.enpe.<ses>` ve `….antalia.antalia_erkek`. Değişirse kullanıcının VoiceOver seçimi sıfırlanır.
+
+### P8 için cihazda bakılacaklar
+
+1. Seçeneği aç; seslerin VoiceOver > Konuşma listesinde çıktığını doğrula.
+2. Her iki sesle kısa ve uzun metin okut; ardından Sistem Sesi ekranındaki "Son okuma ölçümü"nü kaydet: okuyan ses, tepe bellek, ilk ses, üretim hızı çarpanı (1'in altında olmalı), kesinti.
+3. Hızlı kaydırırken iptal, cihaz kilitliyken okuma, ses seçiliyken paketi silme.

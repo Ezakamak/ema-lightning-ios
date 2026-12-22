@@ -64,6 +64,21 @@ struct ProviderReport: Decodable {
     var audioSeconds: Double, realTimeFactor: Double
     var renderedSeconds: Double, underrunSeconds: Double, droppedSeconds: Double
     var events: [String]?, render: String?
+    var engine: String?, voiceFallbacks: Int?, lastVoiceFallback: String?
+
+    /// Which voice spoke last and why a downloaded voice was replaced by EMA (nil when there is nothing to say).
+    var voiceText: String? {
+        guard let engine else { return nil }
+        let name = ["enpe": "Enpe AI", "antalia": "Antalia-2 Mini"][engine] ?? "EMA Lightning"
+        guard let count = voiceFallbacks, count > 0 else { return "Okuyan ses: \(name)." }
+        let reason: String
+        switch lastVoiceFallback ?? "" {
+        case "low-memory": reason = "iOS’un verdiği bellek yetmedi"
+        case "voice-not-installed": reason = "ses paketi silinmiş veya kapatılmış"
+        case let other: reason = "ses çalıştırılamadı (\(other))"
+        }
+        return "Okuyan ses: \(name). İndirilen ses yerine \(count) kez EMA okudu; son neden: \(reason)."
+    }
 
     static func load() -> ProviderReport? {
         guard let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: PronunciationSnapshotPublisher.appGroup)?
@@ -124,6 +139,7 @@ struct SystemVoiceSettingsView: View {
                         "Sesler’e girin ve Türkçe’yi seçin.",
                         "EMA Lightning – Türkçe sesini işaretleyin.",
                     ])
+                    note("İndirdiğiniz alternatif sesler bu listede ancak Alternatif sesler ekranındaki deneysel seçeneği açarsanız görünür.")
                     note("Menü adları iOS sürümüne göre biraz değişebilir. iOS, uygulamaların doğrudan bu ayar sayfalarını açmasına izin vermez; aşağıdaki düğme yalnızca bu uygulamanın ayarlarını açar.")
                     Button("Bu uygulamanın ayarlarını aç") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -178,6 +194,7 @@ struct SystemVoiceSettingsView: View {
         case "failed": lines.append("Son okuma hata verdi: \(r.lastError).")
         default: lines.append("Eklenti boşta.")
         }
+        if let voice = r.voiceText { lines.append(voice) }
         lines.append(String(format: "Bellek: %.0f MB (tepe %.0f MB), iOS’un verdiği kalan pay: %.0f MB.", r.footprintMB, r.peakFootprintMB, r.availableMB))
         lines.append(String(format: "İlk ses: %.0f ms. Üretilen ses: %.1f sn. Üretim hızı çarpanı: %.2f.", r.timeToFirstPCMMs, r.audioSeconds, r.realTimeFactor))
         lines.append(String(format: "Çalınan: %.1f sn. Kesinti (boşluk): %.1f sn. Atılan: %.1f sn.", r.renderedSeconds, r.underrunSeconds, r.droppedSeconds))

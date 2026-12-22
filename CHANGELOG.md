@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased — downloaded voices in VoiceOver (experimental)
+
+### Added
+* **Enpe AI and Antalia-2 Mini as system voices**, off by default: Settings ▸ Alternatif sesler ▸ "İndirilen sesleri VoiceOver'da göster". Both run natively in the speech extension, offline. If a pack is deleted, damaged or does not fit in memory, EMA Lightning reads the text instead.
+* "Son okuma ölçümü" names the voice that spoke and why a downloaded voice was replaced.
+
+### Changed
+* Downloaded packs move once from the app's private folder to the App Group folder the extension can read; nothing is downloaded again.
+
+### Not verified (device)
+* Memory, time to first sound and speed of these voices inside the extension, and listening with VoiceOver. No iPhone has run them yet.
+
 ## Unreleased — audiobook workflow (branch claude/adoring-franklin-fidz3s)
 
 ### Added (2026-12-19 session)

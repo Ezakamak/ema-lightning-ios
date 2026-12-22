@@ -115,10 +115,20 @@ for path in ['Extensions/EMASpeechProvider/EMASpeechProviderAudioUnit.swift', 'A
 assert 'primaryLanguages: ["tr-TR"]' in (ext / 'EMASpeechProviderAudioUnit.swift').read_text()
 assert 'EMA Lightning – Türkçe' in (ext / 'EMASpeechProviderAudioUnit.swift').read_text()
 
+# Optional system voices: stable identifiers, off by default, and the extension only through the published catalog.
+_catalog = (root / 'Packages/EMANativeCore/Sources/EMATextPipeline/SystemVoiceCatalog.swift').read_text()
+assert 'identifierPrefix = "net.ekatech.ema-lightning-ios.voice.tr-TR."' in _catalog, 'Optional voice identifiers must not change'
+assert 'case enpe, antalia' in _catalog, 'The engine kind is part of the voice identifier'
+_publisher = (root / 'App/Infrastructure/SystemVoicePublisher.swift').read_text()
+assert 'isEnabled = defaults.bool(forKey: Self.enabledKey)' in _publisher and 'register(defaults' not in _publisher, 'Optional system voices must stay off by default'
+_unit = (ext / 'EMASpeechProviderAudioUnit.swift').read_text()
+assert 'return [voice] + optionalVoices(' in _unit, 'The built-in EMA voice must always be offered, first'
+assert plistlib.loads((root / 'App/EMALightning.entitlements').read_bytes())['com.apple.security.application-groups'] == [group], 'App and extension share the voice folder'
+
 # The extension and native core must stay process-local, offline and UI-free.
 forbidden = ['URLSession', 'WKWebView', 'import WebKit', 'LoopbackAssetServer', 'NWListener', 'import Network', 'import UIKit', 'import SwiftUI',
              'URLRequest', 'CFNetwork', 'AVAudioPlayer', 'dlopen', 'NSClassFromString', 'UserDefaults', 'print(', 'NSLog(', 'os_log', 'privateAPI']
-for base in [ext, root / 'Packages/EMANativeCore/Sources']:
+for base in [ext, root / 'Packages/EMANativeCore/Sources', root / 'Packages/SpeechCore/Sources']:
     for source in base.rglob('*'):
         if source.suffix in ('.swift', '.c', '.h') and 'third_party' not in source.parts:
             text = source.read_text()

@@ -24,7 +24,7 @@ struct VoicePackFile: Sendable, Equatable {
 }
 
 /// An optional, user-downloaded voice pack: pinned Hugging Face revision, exact file sizes and SHA-256 hashes.
-/// The weights are never modified and never leave the app sandbox; synthesis stays offline after the download.
+/// The weights are never modified and never leave the app and its speech extension; synthesis stays offline after the download.
 struct VoicePack: Sendable, Identifiable, Equatable {
     let id: String
     let title: String
@@ -171,7 +171,8 @@ enum VoicePackError: LocalizedError, Equatable {
     }
 }
 
-/// Download, verify, list and delete an optional voice pack. Files live in Application Support (excluded from backups)
+/// Download, verify, list and delete an optional voice pack. Files live in the App Group container, where the speech extension
+/// can read them, or in the app's Application Support when the build has no App Group (excluded from backups either way),
 /// and are installed only as a complete, hash-verified set; a failed or cancelled download leaves nothing behind.
 @MainActor
 final class VoicePackStore: ObservableObject {
@@ -188,17 +189,47 @@ final class VoicePackStore: ObservableObject {
     private let fallbackURLs: [URL]
     private let session: URLSession
     private var task: Task<Void, Never>?
+    /// Folder of the pack that is in use: below `rootDirectory`, or the older private folder while that copy could not be moved.
+    private(set) var directory: URL
+    private let legacyDirectory: URL?
 
-    nonisolated static var defaultRoot: URL {
+    nonisolated static var defaultRoot: URL { SystemVoicePublisher.sharedVoicesDirectory ?? legacyRoot }
+    /// Where packs lived before the speech extension could read them.
+    nonisolated static var legacyRoot: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("EMA/Voices", isDirectory: true)
     }
 
-    init(pack: VoicePack = .enpeTurbo6, rootDirectory: URL = VoicePackStore.defaultRoot, baseURL: URL? = nil, session: URLSession = .shared) {
+    init(pack: VoicePack = .enpeTurbo6, rootDirectory: URL = VoicePackStore.defaultRoot, legacyRoot: URL? = nil, baseURL: URL? = nil, session: URLSession = .shared) {
         self.pack = pack; self.rootDirectory = rootDirectory; self.baseURL = baseURL ?? pack.remoteFolder; self.fallbackURLs = baseURL == nil ? pack.fallbackFolders : []; self.session = session
+        let old = legacyRoot ?? (rootDirectory == Self.defaultRoot ? Self.legacyRoot : nil)
+        legacyDirectory = old == rootDirectory ? nil : old?.appendingPathComponent(pack.id, isDirectory: true)
+        directory = rootDirectory.appendingPathComponent(pack.id, isDirectory: true)
+        adoptLegacyPack()
         refresh()
     }
 
-    var directory: URL { rootDirectory.appendingPathComponent(pack.id, isDirectory: true) }
+    /// Moves a complete pack from the old folder, so an update never asks for the download again. Both folders are on the same
+    /// volume, so this is a rename. If it fails the old copy stays in use inside the app.
+    private func adoptLegacyPack() {
+        guard let old = legacyDirectory, !Self.isComplete(directory, pack: pack), Self.isComplete(old, pack: pack) else { return }
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
+            if fm.fileExists(atPath: directory.path) { try fm.removeItem(at: directory) }   // an incomplete set, never usable
+            try fm.moveItem(at: old, to: directory)
+            Self.prepareInstalled(directory)
+        } catch { directory = old }
+    }
+    /// Not part of backups, and readable on a locked phone after the first unlock (VoiceOver speaks there).
+    private static func prepareInstalled(_ directory: URL) {
+        var excluded = URLResourceValues(); excluded.isExcludedFromBackup = true
+        var folder = directory
+        try? folder.setResourceValues(excluded)
+        for item in [directory] + ((try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []) {
+            try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: item.path)
+        }
+    }
+
     var isInstalled: Bool { state == .installed }
     var isDownloading: Bool { if case .downloading = state { return true } else { return false } }
     /// The folder the engine may serve, only while every file is present with its exact size.
@@ -243,7 +274,8 @@ final class VoicePackStore: ObservableObject {
 
     func delete() {
         task?.cancel(); task = nil
-        try? FileManager.default.removeItem(at: directory)
+        for folder in [directory, legacyDirectory].compactMap({ $0 }) { try? FileManager.default.removeItem(at: folder) }
+        directory = rootDirectory.appendingPathComponent(pack.id, isDirectory: true)
         state = .notInstalled
     }
 
@@ -294,11 +326,12 @@ final class VoicePackStore: ObservableObject {
             finished += file.bytes
         }
         try Task.checkCancellation()
-        try? fm.removeItem(at: directory)
-        try fm.moveItem(at: staging, to: directory)
-        var excluded = URLResourceValues(); excluded.isExcludedFromBackup = true
-        var mutableDirectory = directory
-        try? mutableDirectory.setResourceValues(excluded)
+        let target = rootDirectory.appendingPathComponent(pack.id, isDirectory: true)
+        try? fm.removeItem(at: target)
+        try fm.moveItem(at: staging, to: target)
+        directory = target
+        if let legacyDirectory { try? fm.removeItem(at: legacyDirectory) }
+        Self.prepareInstalled(target)
     }
 
     nonisolated static func sha256(of url: URL) throws -> String {

@@ -144,8 +144,16 @@ jobs:
         with: { swift-version: '6.1' }
       - name: SpeechCore tests on Linux (engine failure advice, time budget, audiobook, pronunciation)
         run: swift test --package-path Packages/SpeechCore 2>&1 | tee build/speechcore-test.log
-      - name: Swift tests (parity vs recorded Studio reference, stream, SSML, snapshot)
+      - name: Optional voice packs (pinned, SHA-256 verified) and their JavaScript reference output
+        run: |
+          python3 scripts/voicepack/fetch_antalia.py
+          python3 scripts/voicepack/fetch_enpe.py
+          npm install --prefix build/ort-node --ignore-scripts --no-audit --no-fund onnxruntime-node@1.30.0
+          node scripts/voicepack/make-parity-reference.mjs --check
+          node scripts/voicepack/make-parity-reference.mjs --audio
+      - name: Swift tests (parity vs recorded Studio reference and optional voices, stream, SSML, snapshot)
         env:
+          EMA_REQUIRE_PACKS: '1'
           EMA_REPO_ROOT: ${{ github.workspace }}
           LD_LIBRARY_PATH: ${{ github.workspace }}/build/ort-linux
         run: |

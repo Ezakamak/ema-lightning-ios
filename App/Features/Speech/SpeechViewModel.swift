@@ -143,6 +143,7 @@ final class SpeechViewModel: ObservableObject {
         let packs = voicePacks ?? VoicePackStore()
         self.voicePacks = packs
         VoicePackCatalog.shared.adopt(packs)
+        SystemVoicePublisher.shared.start()
         alternativeVoiceID = defaults.string(forKey: Self.voiceKey).flatMap { id in VoicePack.pack(forVoice: id) != nil ? id : nil } ?? packs.pack.voices[0].id
         ema.voiceDirectory = { VoicePackCatalog.shared.installedDirectory(forVoice: $0) }
         acceleration = defaults.string(forKey: Self.accelerationKey).flatMap(Acceleration.init(rawValue:)) ?? .automatic
