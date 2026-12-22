@@ -2,6 +2,10 @@
 
 ## Unreleased — audiobook workflow (branch claude/adoring-franklin-fidz3s)
 
+### Changed (2026-12-22)
+* **Pronunciation rules apply to words with Turkish endings and no apostrophe** (`maillerime`, `podcastleri`, `PDFler`) in the EMA Studio engine and the system voice. Shared cases: `tests/fixtures/pronunciation-suffix-cases.json`. Optional Enpe/Antalia voices are unchanged.
+* Corrected readings: `PostgreSQL` → `post gres kyu el`, `RAM` → `ram`. Published to the central dictionary as version 2 on 2026-12-22. Not listened to.
+
 ### Added (2026-12-19 session)
 * **Dynamic Type on all Studio screens**: adaptive stacks instead of text caps (no `dynamicTypeSize` limits, no `minimumScaleFactor`); the tab bar is a real sibling under the content so "Oku" can no longer hide behind it; voice title and "Çevrimdışı" badge stack at accessibility sizes; the audiobook action bar is a bottom `safeAreaInset`. New `DynamicTypeLayoutUITests`.
 * **Antalia-2 Mini optional voice pack** (see TASKS.md), consent screen, delete, offline.

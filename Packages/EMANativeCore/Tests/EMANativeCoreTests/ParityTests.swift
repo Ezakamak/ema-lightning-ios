@@ -55,6 +55,15 @@ final class ParityTests: XCTestCase {
         }
     }
 
+    /// Same cases as tests/test-pronunciation-scale.mjs, so both engines read bare Turkish endings alike.
+    func testBareSuffixesMatchStudio() throws {
+        let cases = try JSONDecoder().decode([[String]].self, from: Data(contentsOf: Self.root.appendingPathComponent("tests/fixtures/pronunciation-suffix-cases.json")))
+        XCTAssertFalse(cases.isEmpty)
+        let matcher = try loadMatcher()
+        for c in cases { XCTAssertEqual(matcher.apply(c[0]), c[1], c[0]) }
+        XCTAssertEqual(try PronunciationMatcher(rules: [.init(word: "Can", pronunciation: "con")]).apply("Can canlı candan"), "con canlı candan")
+    }
+
     func testEndToEndAgainstStudioReference() throws {
         let ref = try loadReference(), matcher = try loadMatcher()
         let synth = try EMASynthesizer(modelDirectory: models)
