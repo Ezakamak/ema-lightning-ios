@@ -34,7 +34,7 @@ Cihaz ölçümü yapılmadan alternatif sesler sistem sesi olarak yayınlanmaz.
 
 P0–P7 kodda. P8 yapılmadı: hiçbir iPhone'da bellek, ilk ses süresi veya VoiceOver dinlemesi ölçülmedi. Bu yüzden seçenek **varsayılan kapalı** ve "Deneysel" etiketli (Ayarlar > Alternatif sesler > "İndirilen sesleri VoiceOver'da göster").
 
-- **Doğruluk (Linux):** 1.264 metinde iki ön yüzün çıktısı JavaScript ile aynı. Antalia sesi JS'e karşı 87–91 dB SNR. Enpe INT8 grafikleri WebAssembly ve yerel çekirdekte farklı yuvarlandığı için JS de yerel ONNX Runtime'da çalıştırılıp karşılaştırıldı: dört örneğin üçü 113 dB üstü, biri 31 dB. Son basamaktaki fark JS'in kendisini de 8 dB'ye düşürebiliyor, yani düşük değer tek başına hata göstermez.
+- **Doğruluk (Linux):** 1.271 metinde iki ön yüzün çıktısı JavaScript ile aynı. Antalia sesi JS'e karşı 87–91 dB SNR. Enpe INT8 grafikleri WebAssembly ve yerel çekirdekte farklı yuvarlandığı için JS de yerel ONNX Runtime'da çalıştırılıp karşılaştırıldı: dört örneğin üçü 113 dB üstü, biri 31 dB. Son basamaktaki fark JS'in kendisini de 8 dB'ye düşürebiliyor, yani düşük değer tek başına hata göstermez.
 - **Sayılar:** Enpe sayı ve kısaltmaları cümle bölmeden önce açar (`spellOutTr` / `EnpeText.spellOut`); iki dosyadaki kurallar birlikte değişmeli.
 - **Bellek:** aynı anda tek model yüklü. Yüklemeden önce kalan pay `2 × paket boyutu + 40 MB` değilse EMA okur (Enpe ≈ 207 MB, Antalia ≈ 100 MB). Linux'ta yalnız model yükleme: Enpe 118 MB, Antalia 52 MB. Eşik tahmindir; P8'de ölçümle düzeltilecek.
 - **Sessizlik koruması:** paket silinmiş, bozuk, sığmıyor veya üretim hata veriyorsa metni EMA okur. Neden, "Son okuma ölçümü"nde yazar.

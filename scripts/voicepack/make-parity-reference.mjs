@@ -78,7 +78,14 @@ Toplam 1.250,75 TL ödedim. 1.000.000 kişi geldi; 1,250.75 ve 1,000,000 da yaz�
 Elma, armut vb. aldık. Kalem vb. Sonra gittik. Kod 1234567890123. Hepsi vb.
 Saat 14.30'da, saat 9:05, 12.05.2026'da, 2. Dünya Savaşı, yıl 2020. Sonra 21'inci
 5kg elma, 1,5L su, 10,00 TL, 5 milyon TL'ye, 100 TL'lik, $25.99'a, 1.2.3, 192.168.1.1, 1,2,3
-T.C. Ankara, M.Ö. 300, M. S. 5, Öğr. Gör. Can, Dr. Öğr. Üyesi Ali, 5 sn. bekle, 10 dk. Bitti, Sınav. Geldi`.split('\n');
+T.C. Ankara, M.Ö. 300, M. S. 5, Öğr. Gör. Can, Dr. Öğr. Üyesi Ali, 5 sn. bekle, 10 dk. Bitti, Sınav. Geldi
+1453. Sok. No: 5, Gül sok. no:3, Fişi sok. Sonra, Atatürk Bulv. Lale Apt. Kat 2, M.Kemal, A.B.D. gitti, A.Ş. kuruldu, E. coli, Dr. H. Can
+II. Selim, IV. Murat, XXIX. madde, V. Murat, V. Hugo, X. bölüm, XXXVIII. Olimpiyat, Bölüm III. Bitti II.
+2 x 3x4, 5 cm x 10 cm, 1920×1080, a × b, 3 kg. aldı, 3 kg. Aldı, 5 µg/kg/dk, 100 TL/kg, ₺50/m², 10 m/s, 100 km/sa'e, 80–90 km/h, -5 km/sa, 12,5 km/saat, 5 kg/Ankara
+kaç km/sa, m2 fiyatı, kaç GB'lık, 220V, 1.500 W, 45°, 98,6 °F, 5 m, 5 l, 3 gr, 5 mm², 2 dk/gün, 5 kgx
+0 Rh +, AB Rh(-), Rh-negatif, Rh faktörü, A+ sınıf, C++ dili, 18+, a + b, x=5, Ali & Veli, R&B
+Ali.Veli+test@Mail-Site.com.tr'ye yaz! @kullanici_1 için INFO@ORNEK.COM. http://a.xyz/b?c=1&d=2#e, www.site.org/. Trendyol.com'dan, geldi.com.trx, ornek.io? s. 5-7, Tel. 0532
+Uzun   boşluk  5   kg ve 12345678901234567890123456789012345678901234567890 sayı`.split('\n');
 
 /** Seeded sentences that mix the constructs above, so the ports are compared on combinations nobody wrote by hand. */
 function generated(count) {

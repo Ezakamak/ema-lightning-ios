@@ -114,7 +114,7 @@ final class OptionalVoiceServiceTests: XCTestCase {
     }
 
     func testLongTextIsNotCutAfterATitleOrAnOrdinal() {
-        for phrase in ["Dr. Ayşe geldi", "3. katta durdu", "vb. şeyler aldı"] {
+        for phrase in ["Dr. Ayşe geldi", "3. katta durdu", "vb. şeyler aldı", "M. Kemal geldi", "II. Selim geldi"] {
             for padding in 20..<60 {
                 let text = "Bir cümle bitti. " + String(repeating: "a", count: padding) + " " + phrase + " sonra " + String(repeating: "uzun ", count: 30)
                 let sections = TextSplitter.split(text, maximum: 70)

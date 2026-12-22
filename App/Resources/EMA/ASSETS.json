@@ -37,8 +37,8 @@
     },
     {
       "path": "alt/enpe-engine.js",
-      "bytes": 24446,
-      "sha256": "8c118d8eaa63f5e302279ebffe09a1432f50c84c7f326a30557fd19e45fd265b"
+      "bytes": 30176,
+      "sha256": "05a87c7ad8b3547f7bba9838902554f7d4f622d3fc5b8ab2f13137b8dd9b5cd7"
     },
     {
       "path": "alt/enpe-worker.js",

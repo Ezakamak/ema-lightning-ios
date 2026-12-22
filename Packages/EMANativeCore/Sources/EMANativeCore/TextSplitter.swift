@@ -6,14 +6,17 @@ import Foundation
 public enum TextSplitter {
     public struct Section: Equatable, Sendable { public let text: String; public let range: Range<Int> }
 
-    private static let titles: Set<String> = ["dr", "prof", "doç", "yrd", "av", "sn", "öğr", "gör", "no", "bkz", "örn", "mah", "cad", "sok"]
+    private static let titles: Set<String> = ["dr", "prof", "doç", "yrd", "av", "sn", "öğr", "gör", "no", "bkz", "örn", "mah", "cad", "sok", "bulv", "apt"]
 
     /// "Dr. Ayşe", "3. kat", "vb. şeyler": the period does not end a sentence, so a section must not end there.
     private static func isInsidePhrase(_ units: [UInt16], period: Int) -> Bool {
         var s = period, n = period + 1
         while s > 0, !(units[s - 1] <= 0x20) { s -= 1 }
         while n < units.count, units[n] <= 0x20 { n += 1 }
-        if titles.contains(String(decoding: units[s..<period], as: UTF16.self).lowercased()) { return true }
+        let word = String(decoding: units[s..<period], as: UTF16.self)
+        if titles.contains(word.lowercased()) { return true }
+        // Initials and Roman numerals: "M. Kemal", "H. pylori", "II. Selim".
+        if n < units.count, !word.isEmpty, word.count == 1 && word.first!.isUppercase || word.allSatisfy({ "IVX".contains($0) }) { return true }
         return n < units.count && Unicode.Scalar(units[n])?.properties.isLowercase == true
     }
 

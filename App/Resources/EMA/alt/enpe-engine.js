@@ -108,7 +108,7 @@ function dateToWords(original, day, month, year) {
 
 const TITLES = {
   dr: "doktor", prof: "profesör", doç: "doçent", yrd: "yardımcı", av: "avukat", örn: "örneğin", no: "numara", bkz: "bakınız",
-  mah: "mahallesi", cad: "caddesi",
+  mah: "mahallesi", cad: "caddesi", bulv: "bulvarı", apt: "apartmanı",
 };
 const CURRENCY = { "₺": ["lira", "kuruş"], TL: ["lira", "kuruş"], $: ["dolar", "sent"], USD: ["dolar", "sent"], "€": ["avro", "sent"],
   EUR: ["avro", "sent"], "£": ["sterlin", "peni"], GBP: ["sterlin", "peni"] };
@@ -124,26 +124,82 @@ function moneyToWords(whole, separator, fraction, code, suffix) {
   return `${decimalToWords(whole, separator, fraction)} ${unit}${ending}`;
 }
 
+const UNITS = {
+  "mmHg": "milimetre cıva", "kcal": "kilokalori", "cal": "kalori", "mcg": "mikrogram", "µg": "mikrogram", "μg": "mikrogram",
+  "mg": "miligram", "kg": "kilogram", "gr": "gram", "g": "gram", "ml": "mililitre", "mL": "mililitre",
+  "cl": "santilitre", "cL": "santilitre", "dl": "desilitre", "dL": "desilitre", "lt": "litre", "Lt": "litre",
+  "l": "litre", "L": "litre", "km2": "kilometrekare", "km²": "kilometrekare", "cm2": "santimetrekare", "cm²": "santimetrekare",
+  "cm3": "santimetreküp", "cm³": "santimetreküp", "mm2": "milimetrekare", "mm²": "milimetrekare", "m2": "metrekare", "m²": "metrekare",
+  "m3": "metreküp", "m³": "metreküp", "mm": "milimetre", "cm": "santimetre", "km": "kilometre", "m": "metre",
+  "cc": "cece", "KB": "kilobayt", "MB": "megabayt", "GB": "gigabayt", "TB": "terabayt", "kWh": "kilovatsaat",
+  "kW": "kilovat", "W": "vat", "mV": "milivolt", "V": "volt", "mAh": "miliampersaat", "kHz": "kilohertz",
+  "MHz": "megahertz", "GHz": "gigahertz", "Hz": "hertz", "dB": "desibel", "IU": "ünite", "°C": "santigrat derece",
+  "°F": "fahrenhayt derece", "°": "derece", "ms": "milisaniye", "sn": "saniye", "dk": "dakika", "sa": "saat",
+};
+/// Units that are only read as such after a slash: "m/s", "mg/gün".
+const PER_UNITS = { ...UNITS, saat: "saat", gün: "gün", h: "saat", s: "saniye", min: "dakika" };
+const byLength = (list) => list.sort((a, b) => b.length - a.length).join("|");
+const PER = `(?:${byLength(Object.keys(PER_UNITS))})`;
+const UNIT_RE = new RegExp(`([0-9])[ \\t\u00a0]*(${byLength(Object.keys(UNITS))})((?:/${PER})*)(?![\\p{L}\\p{N}])(?:\\.(?=\\s+\\p{Ll}))?`, "gu");
+/// Without a number ("kaç kg", "m2 fiyatı") only the units that cannot be another word.
+const FREE_UNIT_RE = new RegExp(`(?<![\\p{L}\\p{N}])(km2|km²|cm2|cm²|cm3|cm³|m2|m²|m3|m³|mmHg|kcal|mcg|mg|kg|ml|mL|cm|km|GB|kWh|kW|kHz|MHz|GHz|°C)((?:/${PER})*)(?![\\p{L}\\p{N}])(?:\\.(?=\\s+\\p{Ll}))?`, "gu");
+const PRICE_PER_RE = new RegExp(`(TL|[₺$€£](?:[ \\t]*[0-9]+(?:[.,][0-9]+)*)?)/(${PER})(?![\\p{L}\\p{N}])`, "gu");
+const unitToWords = (unit, per) => UNITS[unit] + per.split("/").slice(1).map((u) => " bölü " + PER_UNITS[u]).join("");
+
+const ADDRESS_SIGNS = { ".": " nokta ", "/": " bölü ", "-": " tire ", "_": " alt çizgi ", "@": " et işareti ", "+": " artı ", "=": " eşittir ",
+  "&": " ve ", "?": " soru işareti ", "#": " diyez ", ":": " " };
+/// E-mail and web addresses are one word: their dots do not end a sentence. Punctuation after the address stays outside.
+function addressToWords(address) {
+  const [, body, end] = address.match(/^(.*?)([.:?…]*)$/su);
+  return body.replace(/^https?:\/\//, "").replace(/\/$/, "").toLowerCase().replace(/[./\-_@+=&?#:]/g, (c) => ADDRESS_SIGNS[c]) + end;
+}
+
+const ROMAN = { I: 1, V: 5, X: 10 };
+const romanValue = (roman) => [...roman].reduce((sum, c, i) => sum + (ROMAN[c] < (ROMAN[roman[i + 1]] ?? 0) ? -ROMAN[c] : ROMAN[c]), 0);
+
 /// Writes numbers, dates, amounts and abbreviations as words. This runs on the whole text BEFORE punctuation is added and
 /// sentences are split: the dots in "1.250,75", "12.05.2026", "3. kat" and "Dr." do not end a sentence.
 /// The rules and their order are mirrored by EnpeText.swift (the speech extension); change both together.
 export function spellOutTr(raw) {
   let s = String(raw || "").normalize("NFC").replace(/[’‘]/g, "'").replace(/−/g, "-");
+  // Long runs of blanks or digits would make the patterns below slow.
+  s = s.replace(/[ \t\u00a0]{2,}/g, " ").replace(/[0-9]{40,}/g, (n) => ` ${numberToWords(n)} `);
+  // Addresses.
+  s = s.replace(/(?<![\p{L}\p{N}._+-])[\p{L}\p{N}._+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/gu, addressToWords);
+  s = s.replace(/(?<![\p{L}\p{N}@._-])(?:(?:https?:\/\/|www\.)[^\s,;!()"'<>]+|(?:[\p{L}\p{N}-]+\.)+(?:com|net|org|edu|gov|tr|io|ai)(?![\p{L}\p{N}-])(?:\/[^\s,;!()"'<>]*)?)/gu, addressToWords);
+  s = s.replace(/@(?=[\p{L}\p{N}])/gu, " et işareti ");
   // Abbreviations. A title never ends a sentence; "vb." and "vs." do when a capital letter or nothing follows.
   s = s.replace(/(?<![\p{L}\p{N}])T\.\s?C\./gu, "te ce");
   s = s.replace(/(?<![\p{L}\p{N}])M\.\s?Ö\.\s*/gu, "milattan önce ").replace(/(?<![\p{L}\p{N}])M\.\s?S\.\s*/gu, "milattan sonra ");
   s = s.replace(/(?<![\p{L}\p{N}])[öÖ]ğr\.\s*[gG]ör\.\s*/gu, "öğretim görevlisi ").replace(/(?<![\p{L}\p{N}])[öÖ]ğr\.\s*(?=[üÜ]ye)/gu, "öğretim ");
-  s = s.replace(/(?<![\p{L}\p{N}])Sn\.\s*(?=\p{Lu})/gu, "sayın ");
-  s = s.replace(/(?<![\p{L}\p{N}])(dr|prof|doç|yrd|av|örn|no|bkz|mah|cad)\.[ \t]*/giu, (_, a) => TITLES[a.toLowerCase()] + " ");
+  s = s.replace(/(?<![\p{L}\p{N}])(?:Sn|(?<![0-9][ \t]{0,3})sn)\.\s*(?=\p{Lu})/gu, "sayın ");
+  s = s.replace(/(?<=[0-9]\.?[ \t]?)(?:([sS]ok|SOK)|[cC]ad|CAD)\.[ \t]*/g, (_, street) => (street ? " sokak " : " cadde "));
+  s = s.replace(/(?<![\p{L}\p{N}])(dr|prof|doç|yrd|av|örn|no|bkz|mah|cad|bulv|apt)\.[ \t]*/giu, (_, a) => TITLES[a.toLowerCase()] + " ");
   s = s.replace(/(?<![\p{L}\p{N}])[nN]o(?=\s*:?\s*[0-9])/gu, "numara");
+  // "Gül Sok. No: 5" is a street; "Fişi prize sok." is a verb.
+  s = s.replace(/(?<=[\p{L}\p{N}][.)]?[ \t])(?:Sok|SOK)\.[ \t]*|(?<![\p{L}\p{N}])sok\.[ \t]*(?=(?:[nN]umara|[0-9]))/gu, "sokağı ");
+  s = s.replace(/(?<![\p{L}\p{N}])[tT]el\.?(?=\s*:?\s*[0-9])/gu, "telefon").replace(/(?<![\p{L}\p{N}'])s\.[ \t]*(?=[0-9])/gu, "sayfa ");
+  // "II. Selim", "XX. yüzyıl" are ordinals. A single I, V or X is one only before a word that is counted; else it is an initial.
+  s = s.replace(/(?<![\p{L}\p{N}.])(?:(X{1,3}(?:IX|IV|VI{0,3}|I{1,3})|X{2,3}|IX|IV|VI{1,3}|I{2,3})\.(?=\s+\p{L})|([IVX])\.(?=\s+(?:\p{Ll}|(?:Dünya|Cadde|Sokak|Kat|Sınıf|Bölüm|Madde|Yıl|Yüzyıl|Ordu|Lig|Cilt|Kısım|Ünite|Murat|Mehmet|Mahmut|Selim|Ahmet|Osman|Mustafa|Süleyman|Bayezid|Beyazıt)(?!\p{L}))))/gu,
+    (_, many, one) => ordinalToWords(String(romanValue(many ?? one))));
+  // Initials: "M. Kemal", "H. pylori", "A.B.D. gitti".
+  s = s.replace(/(?<![\p{L}\p{N}'])(\p{Lu})\.[ \t]*(?=\p{L})/gu, "$1 ");
+  s = s.replace(/(?<![\p{L}\p{N}])Rh[ \t]*(?:\(([+-])\)|([+-])(?![\p{L}\p{N}]))/gu, (_, a, b) => "re he " + ((a ?? b) === "+" ? "pozitif" : "negatif"));
+  s = s.replace(/(?<![\p{L}\p{N}])Rh(?!\p{L})/gu, "re he");
   const etc = (a) => (/s$/i.test(a) ? "vesaire" : "ve benzeri");
   s = s.replace(/(?<![\p{L}\p{N}])([vV][bsBS])\.(?=\s*(?:$|\n)|\s+\p{Lu})/gu, (_, a) => etc(a) + ".");
   s = s.replace(/(?<![\p{L}\p{N}])([vV][bsBS])\.(?=[\p{L}\p{N}])/gu, (_, a) => etc(a) + " ");
   s = s.replace(/(?<![\p{L}\p{N}])([vV][bsBS])\./gu, (_, a) => etc(a));
   // Numbers written together with a word: "5'inci", "3üncü", then "5kg", "A4".
   s = s.replace(/(?<![0-9.,])([0-9]+)'?(?:[iıuü]nc|nc)[iıuü]/g, (_, n) => ordinalToWords(n));
+  // Units, "2x1", "3 + 4 = 7".
+  s = s.replace(/([0-9][ \t\u00a0]*(?:[mck]?m)?)[ \t\u00a0]*[xX×][ \t\u00a0]*(?=[0-9])/g, "$1 çarpı ").replace(/×/g, " çarpı ");
+  s = s.replace(/(?<![0-9.,–-])([0-9]+(?:[.,][0-9]+)*(?:[ \t]*[–-][ \t]*[0-9]+(?:[.,][0-9]+)*)?)[ \t\u00a0]*(?:(km\/(?:saat|sa|h))|m\/(?:sn|s))(?![\p{L}\p{N}'\/])/gu,
+    (_, number, hourly) => (hourly ? `saatte ${number} kilometre` : `saniyede ${number} metre`));
+  s = s.replace(PRICE_PER_RE, (_, price, unit) => `${price} bölü ${PER_UNITS[unit]}`);
+  s = s.replace(UNIT_RE, (_, digit, unit, per) => `${digit} ${unitToWords(unit, per)}`).replace(FREE_UNIT_RE, (_, unit, per) => unitToWords(unit, per));
+  s = s.replace(/\+(?=[ \t]*[0-9])|(?<=[\p{L}\p{N}][ \t]?)\+(?!\+)/gu, " artı ").replace(/=(?=[ \t]*[0-9])/g, " eşittir ").replace(/(?<=[ \t])&(?=[ \t])/g, "ve");
   s = s.replace(/(?<=\p{L})(?=[0-9])|(?<=[0-9])(?=\p{L})/gu, " ");
-  s = s.replace(/([0-9])\s*(sn|dk)(?!\p{L})(?:\.(?=\s+\p{Ll}))?/gu, (_, digit, unit) => digit + (unit === "sn" ? " saniye" : " dakika"));
   // Dates and times.
   s = s.replace(/(?<![0-9.,])([0-9]{1,2})([./-])([0-9]{1,2})\2([0-9]{4})(?![0-9]|[.,][0-9])/g, (all, d, _, m, y) => dateToWords(all, d, m, y));
   s = s.replace(/(?<![0-9.,-])([0-9]{4})-([0-9]{2})-([0-9]{2})(?![0-9]|[.,-][0-9])/g, (all, y, m, d) => dateToWords(all, d, m, y));
@@ -163,6 +219,7 @@ export function spellOutTr(raw) {
   const percent = (_, whole, separator, fraction) => "yüzde " + decimalToWords(whole, separator, fraction);
   s = s.replace(/%\s*([0-9]+)(?:([.,])([0-9]+))?/g, percent).replace(/([0-9]+)(?:([.,])([0-9]+))?\s*%/g, percent);
   s = s.replace(/(^|[\s(])-(?=[0-9])/g, "$1eksi ");
+  s = s.replace(/(?<![0-9.,])([0-9]{1,4})\.(?=(l[iıuü]k)?\p{Ll}*)(?=\p{Ll})/gu, (_, n, suffix) => ordinalToWords(n) + (suffix ? "" : " "));
   // "3. kat" is an ordinal; "Yıl 2020. Sonra" ends a sentence.
   s = s.replace(/(?<![0-9.,])([0-9]{1,4})\.(?=\s+(?:\p{Ll}|(?:Dünya|Cadde|Sokak|Kat|Sınıf|Bölüm|Madde|Yıl|Yüzyıl|Ordu|Lig|Cilt|Kısım|Ünite|Gün|Hafta)(?!\p{L})))/gu,
     (_, n) => ordinalToWords(n));

@@ -11,7 +11,8 @@
 
 ### Fixed
 * **Enpe AI read numbers and abbreviations wrongly**: "1.250,75 TL" became "bir. iki yüz elli…", "Dr." and "3. kat" ended the sentence, "5kg" lost its number, "0532" its zero, and numbers of 13 or more digits were dropped. Numbers, amounts, dates, times, ordinals and abbreviations are now written out before sentences are split, in the app and in the speech extension.
-* The speech extension no longer ends a section of a long text after "Dr.", "3." or "vb.".
+* Enpe AI also reads these correctly now: "Sok.", initials ("H. pylori", "M. Kemal"), Roman numerals ("II. Selim"), "2x1", units (mg, ml, GB, km/sa, m², °C), "Rh+", "3 + 4 = 7", and e-mail and web addresses, whose dots no longer end a sentence.
+* The speech extension no longer ends a section of a long text after "Dr.", "3.", "vb." or an initial.
 
 ### Not verified (device)
 * Memory, time to first sound and speed of these voices inside the extension, and listening with VoiceOver. No iPhone has run them yet.
