@@ -13,6 +13,7 @@ final class PronunciationRuleTests: XCTestCase {
         XCTAssertTrue(index.candidates(in: "Merhaba dünya").isEmpty)
         XCTAssertEqual(index.candidates(in: "Google&nbsp;Drive"), [rules[0]])
         XCTAssertEqual(index.candidates(in: "iPho\u{2060}ne"), [rules[1]])
+        XCTAssertEqual(index.candidates(in: "iPhonelar"), [rules[1]]) // endings without an apostrophe
         let apostrophe = PronunciationRule(word: "O'Reilly", pronunciation: "orayli")
         XCTAssertEqual(PronunciationIndex(rules: [apostrophe]).candidates(in: "O’Reilly"), [apostrophe])
     }

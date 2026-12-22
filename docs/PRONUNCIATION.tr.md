@@ -31,6 +31,18 @@ kuralı geçersiz kılar. Yeni okunuş başka kurallardan tekrar geçirilmez. AS
 markalar `iPhone`, `IPHONE`, `İphone` yazımlarını karşılar; Türkçe kelimelerde
 `i` ve `ı` ayrımı korunur. `iPhone'um` gibi kesmeyle ayrılmış ekler sürdürülür.
 
+Kesmesiz yazılan çekim ekleri de tanınır: `maillerime` → `meyllerime`, `PDFler` →
+`pi di efler`. Yalnızca ünlü uyumuna uyan tam bir ek zinciri kabul edilir. Türkçe
+kelimelerle karışmaması için:
+
+- İki harfli kurallar (`AI`) kesmesiz ek için büyük harf ister; `aile` değişmez.
+- Üç harfli kurallar kısaltma değilse yalnızca büyük harfle yazıldığında ek alır.
+- `Gemini` ve `WAV` her zaman kesme ister (`geminin`, `wave` başka kelimelerdir).
+- `-lık` ve fiil çekimleri (`mailleşmek`, `googlelıyorum`) kapsam dışıdır.
+
+Bu davranış EMA sesi ve sistem sesinde aynıdır. İsteğe bağlı Enpe ve Antalia sesleri
+kendi basit eşleştirmesini kullanır ve kesmesiz ekleri tanımaz.
+
 En fazla 300 kişisel kural, kaynakta 64 ve okunuşta 128 karakter desteklenir.
 Okunuş rakam/HTML/regex yerine Türkçe harflerle yazılır. Uzun açılımlar 8.000
 karakter sınırına tabidir; mevcut ses süresi ve işlem sınırları da korunur.
