@@ -19,6 +19,36 @@ const compiled = new WeakMap();
 const boundary = ch => ch !== undefined && /[\p{L}\p{N}_]/u.test(ch);
 const fold = (ch, tr) => /[ \t]/u.test(ch) ? ' ' :
   (!tr && /[iIİ]/u.test(ch) ? 'i' : ch.toLocaleLowerCase('tr'));
+// Turkish inflection written without an apostrophe (maillerime, podcastleri, PDFler). Mirrored exactly by
+// EMANativeCore BareSuffix. Only a complete chain of nominal endings that keeps vowel harmony is accepted, so
+// "AppleStore", "pineapple" or "officer" never match. Verb building (googlelamak) and -lık are out of scope.
+const ENDING = '(?:[yn]?[ıiuüae]|n?[dt][ae]n?|n?[ıiuü]n|y?l[ae]|n?c[ae])';
+const BARE_SUFFIX = new RegExp('^(?:l[ıiuü]|s[ıiuü]z|[cç][ıiuü])?(?:l[ae]r)?(?:s?[ıiuü]|[ıiuü]?[mn](?:[ıiuü]z)?)?' +
+  ENDING + '?(?:ki(?:ler)?(?:n?[ıiae]|n?den?|n?in|yle|le)?)?(?:y?[dt][ıiuü](?:m|n|k|l[ae]r)?|y?m[ıiuü]ş|y?s[ae][mnk]?|[dt][ıiuü]r)?$', 'u');
+// These stems plus an ending are other real words (geminin = "of the ship", wave); they need an apostrophe.
+const APOSTROPHE_ONLY = new Set(['gemini', 'wav']);
+const FRONT = /[eiöü]/u, BACK = /[aıou]/u, VOWEL = /[aeıioöuü]/gu;
+const isUpper = s => s !== s.toLocaleLowerCase('tr') && s === s.toLocaleUpperCase('tr');
+function bareSuffixEnd(chars, start, end, rule) {
+  let stop = end;
+  while (stop < chars.length && stop - end <= 16 && /\p{L}/u.test(chars[stop])) stop++;
+  if (stop === end || stop - end > 16 || boundary(chars[stop]) || !/[\p{L}\p{N}]/u.test(chars[end - 1])) return 0;
+  const stem = chars.slice(start, end).join(''), typed = chars.slice(end, stop).join('');
+  const suffix = typed.toLocaleLowerCase('tr'), length = [...rule.key].length, loud = isUpper(stem);
+  if (APOSTROPHE_ONLY.has(rule.key)) return 0;
+  // Short stems collide with Turkish words (ai + le): two letters must be typed as capitals, three letters
+  // as capitals unless the rule itself is an acronym (pdfler).
+  if (length <= 2 && !loud || length === 3 && !loud && !isUpper(rule.word)) return 0;
+  if (typed !== suffix && !(loud && length > 3 && isUpper(typed))) return 0;
+  if (!BARE_SUFFIX.test(suffix)) return 0;
+  const vowels = suffix.replace(/ki.*$/u, '').match(VOWEL) ?? [];
+  if (vowels.some(v => FRONT.test(v)) && vowels.some(v => BACK.test(v))) return 0;
+  if (vowels.length) {
+    const last = [rule.key, rule.reading.toLocaleLowerCase('tr')].map(s => (s.match(VOWEL) ?? []).pop()).filter(Boolean);
+    if (!last.some(v => FRONT.test(v) === FRONT.test(vowels[0]))) return 0;
+  }
+  return stop;
+}
 export function compilePronunciations(rules) {
   if (!Array.isArray(rules) || rules.length > 100300) throw Error('Telaffuz sözlüğü sınırı aşıldı.');
   const roots = [new Map(), new Map()];
@@ -27,14 +57,15 @@ export function compilePronunciations(rules) {
         !r.word.trim() || r.word.length > 128 || !r.pronunciation.trim() || r.pronunciation.length > 256)
       throw Error('Geçersiz telaffuz kuralı.');
     const word = r.word.normalize('NFC'), tr = turkishLetters.test(word);
-    let node = roots[Number(tr)];
+    let node = roots[Number(tr)], key = '';
     for (const ch of word) {
       const c = fold(ch, tr);
+      key += c;
       if (!node.has(c)) node.set(c, new Map());
       node = node.get(c);
     }
     const old = node.get(null);
-    if (!old) node.set(null, {reading:r.pronunciation, length:r.word.length, order});
+    if (!old) node.set(null, {word, key, reading:r.pronunciation, length:r.word.length, order});
   });
   return text => {
     const chars = [...text]; let output = '';
@@ -48,13 +79,14 @@ export function compilePronunciations(rules) {
           // A literal space in a rule accepts one or more horizontal spaces.
           if (c===' ') while (/[ \t]/u.test(chars[j+1] ?? '') && !node.has(' ')) j++;
           const hit=node.get(null);
-          if(hit && !boundary(chars[j+1]) && (!best || hit.length>best.length ||
-              (hit.length===best.length && hit.order<best.order))) best={...hit,end:j+1};
+          if(!hit || (best && (hit.length<best.length || (hit.length===best.length && hit.order>=best.order)))) continue;
+          const stop=boundary(chars[j+1]) ? bareSuffixEnd(chars,i,j+1,hit) : j+1;
+          if(stop) best={...hit,end:j+1,stop};
         }
       }
       if (!best) { output+=chars[i++]; continue; }
-      let end=best.end, suffix='';
-      if (/[’']/u.test(chars[end] ?? '')) {
+      let end=best.stop, suffix=chars.slice(best.end,end).join('').toLocaleLowerCase('tr');
+      if (!suffix && /[’']/u.test(chars[end] ?? '')) {
         let j=end+1; while(j<chars.length && /\p{L}/u.test(chars[j])) j++;
         if(j>end+1 && j-end-1<=12 && !boundary(chars[j])) {suffix=chars.slice(end+1,j).join('');end=j;}
       }

@@ -11,6 +11,12 @@ test('all 158 seeds, case, suffixes and phrase boundaries',()=>{
  assert.equal(applyPronunciations("GOOGLE\t Drive’a İPHONE'un IŞIK Googlex",rules),'gugıl drayva ayfonun ışık Googlex');
  assert.equal(applyPronunciations('Google',[{word:'Google',pronunciation:'iPhone'},{word:'iPhone',pronunciation:'ayfon'}]),'iPhone');
 });
+test('Turkish endings without an apostrophe (shared with the native engine)',()=>{
+ const cases=JSON.parse(readFileSync(new URL('./fixtures/pronunciation-suffix-cases.json',import.meta.url)));
+ for(const [input,output] of cases) assert.equal(applyPronunciations(input,seeds),output,input);
+ // Short personal rules keep whole-word behaviour, so "Can" never rewrites canlı or candan.
+ assert.equal(applyPronunciations('Can canlı candan',[{word:'Can',pronunciation:'con'}]),'con canlı candan');
+});
 test('100k matcher capacity; no rule scan during matching',()=>{
  const rules=Array.from({length:100000},(_,i)=>({word:'Term'+i,pronunciation:'terim'}));
  const start=performance.now(),match=compilePronunciations(rules),built=performance.now();
