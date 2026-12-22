@@ -26,10 +26,10 @@ final class SystemVoicePublisher: ObservableObject {
     private let folder: URL?
     private let packs: VoicePackCatalog
     private let defaults: UserDefaults
-    private let announce: () -> Void
+    private let announce: @MainActor () -> Void
     private var observation: AnyCancellable?
 
-    init(folder: URL?, packs: VoicePackCatalog, defaults: UserDefaults = .standard, announce: @escaping () -> Void = { SystemVoiceProbe.announceVoices() }) {
+    init(folder: URL?, packs: VoicePackCatalog, defaults: UserDefaults = .standard, announce: @escaping @MainActor () -> Void = { SystemVoiceProbe.announceVoices() }) {
         self.folder = folder; self.packs = packs; self.defaults = defaults; self.announce = announce
         isEnabled = defaults.bool(forKey: Self.enabledKey)
     }
