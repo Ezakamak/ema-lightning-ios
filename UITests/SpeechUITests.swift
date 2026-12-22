@@ -421,22 +421,54 @@ final class AccessibilityUITests: XCTestCase {
         if audit { try auditWholeScreen(app) } else { assertButtonsInsideWindow(app) }
     }
 
-    /// The support link is the last item of Settings, reachable by scrolling and exposed with a label, a hint and the link trait.
-    func testSupportLinkIsAtTheBottomOfSettingsAndAccessible() throws {
+    /// The support row is the last item of Settings, reachable by scrolling, exposed with a label and a hint, and the tip sheet
+    /// opens only from it. Without the scheme's StoreKit configuration the products cannot load: then no price and no buy button
+    /// may appear. With it, three prices from StoreKit appear. Either way the sheet audits clean and closes.
+    func testSupportRowIsAtTheBottomOfSettingsAndOpensAnAccessibleTipSheet() throws {
         let app = XCUIApplication()
         app.launchArguments = ["--uitest-clean", "-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR"]
         app.launch()
         XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 30))
+        // Nothing about support on the main screen or at launch.
+        XCTAssertFalse(app.descendants(matching: .any)["tipIntro"].exists)
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Eka’ya Çay Ismarla")).firstMatch.exists)
         app.buttons["tab-2"].tap()
         XCTAssertTrue(app.navigationBars["Ayarlar"].waitForExistence(timeout: 10))
-        let link = app.descendants(matching: .any)["supportLink"]
+        let row = app.descendants(matching: .any)["supportRow"]
         var attempts = 0
-        while !(link.exists && link.isHittable) && attempts < 14 { app.swipeUp(); attempts += 1 }
-        XCTAssertTrue(link.exists && link.isHittable, "support link not reachable")
-        XCTAssertEqual(link.label, "Bize Destek Ol")
-        XCTAssertTrue(link.elementType == .link || link.elementType == .button, "unexpected element type \(link.elementType.rawValue)")
-        // Nothing is below it except its footer: one more swipe must not reveal another row.
-        XCTAssertFalse(app.buttons["Tüm kayıtları sil"].isHittable && app.buttons["Tüm kayıtları sil"].frame.minY > link.frame.minY)
+        while !(row.exists && row.isHittable) && attempts < 14 { app.swipeUp(); attempts += 1 }
+        XCTAssertTrue(row.exists && row.isHittable, "support row not reachable")
+        XCTAssertEqual(row.label, "EMA Lightning’i Destekle")
+        XCTAssertEqual(row.elementType, .button)
+        XCTAssertFalse(app.buttons["Tüm kayıtları sil"].isHittable && app.buttons["Tüm kayıtları sil"].frame.minY > row.frame.minY)
+        row.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["tipIntro"].waitForExistence(timeout: 10))
+        for title in ["Eka’ya Çay Ismarla", "Eka’ya Ses Ver", "Eka’nın Anılarını Ölümsüzleştir"] {
+            XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch.waitForExistence(timeout: 5), title)
+        }
+        let ids = ["small", "medium", "large"].map { "tipBuy-com.ekatech.emalightning.tip.\($0)" }
+        let error = app.descendants(matching: .any)["tipLoadError"]
+        let firstBuy = app.buttons[ids[0]]
+        let deadline = Date().addingTimeInterval(20)
+        while !error.exists && !firstBuy.exists && Date() < deadline { _ = firstBuy.waitForExistence(timeout: 1) }
+        if error.exists {
+            print("TIPJAR-UI products unavailable in this run: error state shown")
+            for id in ids { XCTAssertFalse(app.buttons[id].exists, "no buy button without a StoreKit product") }
+            XCTAssertTrue(app.buttons["tipRetry"].exists)
+        } else {
+            for id in ids {
+                let buy = app.buttons[id]
+                XCTAssertTrue(buy.waitForExistence(timeout: 5), id)
+                XCTAssertFalse(buy.label.isEmpty)
+            }
+            print("TIPJAR-UI products loaded: \(ids.map { app.buttons[$0].label })")
+        }
+        try auditWholeScreen(app)
+        app.buttons["tipClose"].tap()
+        // The sheet is gone and Settings is back (the row itself may be scrolled out of the lazy list, so it is not queried).
+        let intro = app.descendants(matching: .any)["tipIntro"]
+        XCTAssertTrue(NSPredicate(format: "exists == false").evaluate(with: intro) || XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: intro)], timeout: 5) == .completed)
+        XCTAssertTrue(app.navigationBars["Ayarlar"].waitForExistence(timeout: 5))
     }
 
     func testHistorySettingsAndPronunciationScreensPassAccessibilityAudit() throws {
@@ -546,4 +578,50 @@ final class AuditProbeUITests: XCTestCase {
     func testFormWithCombinedHeaderPassesDynamicTypeAudit() throws { try audit("form-combine") }
     func testLongListWithBottomBarPassesDynamicTypeAudit() throws { try audit("list-long-inset") }
     func testRealReviewScreenWithoutBottomBarPassesDynamicTypeAudit() throws { try audit("review-real", extra: ["--probe-no-review-bar"]) }
+}
+
+/// Opt-in (workflow input `tip_screenshots`): App Store Connect review screenshots for the three tip products. Runs with the
+/// scheme's local StoreKit configuration, so the prices shown are the configuration's test prices, not App Store prices.
+/// PNGs go to $TIPJAR_SCREENSHOT_DIR (host path; the simulator shares the host file system).
+final class TipJarReviewScreenshotTests: XCTestCase {
+    override func setUpWithError() throws { continueAfterFailure = false }
+    private let ids = ["small", "medium", "large"]
+
+    private func openTipSheet() -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = ["--uitest-clean", "-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR"]
+        app.launch()
+        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 30))
+        app.buttons["tab-2"].tap()
+        XCTAssertTrue(app.navigationBars["Ayarlar"].waitForExistence(timeout: 10))
+        let row = app.descendants(matching: .any)["supportRow"]
+        var attempts = 0
+        while !(row.exists && row.isHittable) && attempts < 14 { app.swipeUp(); attempts += 1 }
+        row.tap()
+        for id in ids { XCTAssertTrue(app.buttons["tipBuy-com.ekatech.emalightning.tip.\(id)"].waitForExistence(timeout: 20), id) }
+        Thread.sleep(forTimeInterval: 1.5)
+        return app
+    }
+
+    private func save(_ name: String) throws {
+        let png = XCUIScreen.main.screenshot().pngRepresentation
+        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+        attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
+        let dir = ProcessInfo.processInfo.environment["TIPJAR_SCREENSHOT_DIR"] ?? NSTemporaryDirectory()
+        try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        print("TIPJAR-SHOT \(name).png")
+    }
+
+    func testCaptureTipSheetAndPurchaseSheets() throws {
+        var app = openTipSheet()
+        try save("tip-sheet")
+        for id in ids {
+            app.buttons["tipBuy-com.ekatech.emalightning.tip.\(id)"].tap()
+            Thread.sleep(forTimeInterval: 5)   // Apple's purchase sheet (out of process) slides up
+            try save("purchase-\(id)")
+            app.terminate()
+            if id != ids.last { app = openTipSheet() }
+        }
+    }
 }

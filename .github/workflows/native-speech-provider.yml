@@ -14,6 +14,10 @@ on:
       audit_probe_iterations:
         description: Iterations per test for the audit probe
         default: '3'
+      tip_screenshots:
+        description: Only capture App Store Connect review screenshots of the tip sheet and the three purchase sheets (local StoreKit configuration) and skip every other job.
+        type: boolean
+        default: false
 concurrency:
   group: native-speech-${{ github.ref }}
   cancel-in-progress: true
@@ -27,7 +31,7 @@ env:
 jobs:
   repository:
     name: Repository validation
-    if: ${{ !inputs.audit_probe }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -40,7 +44,7 @@ jobs:
 
   enpe-coreml:
     name: Enpe Core ML conversion + file manifest (runner timing only on request)
-    if: ${{ !inputs.audit_probe }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -89,7 +93,7 @@ jobs:
 
   native-linux:
     name: Native core on Linux (real ONNX models)
-    if: ${{ !inputs.audit_probe }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -149,7 +153,7 @@ jobs:
 
   ios:
     name: iOS build, extension embedding, simulator tests
-    if: ${{ !inputs.audit_probe }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -192,7 +196,7 @@ jobs:
 
   simulator-tests:
     name: Simulator speech provider and accessibility tests
-    if: ${{ !inputs.audit_probe }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
     runs-on: macos-26
     timeout-minutes: 60
     needs: enpe-coreml
@@ -226,11 +230,11 @@ jobs:
           python3 scripts/boot-sync-simulator.py 2>&1 | tee build/simulator-boot.log
           device=$(cat build/simulator-id)
           xcodebuild test -project EMALightning.xcodeproj -scheme EMALightning -destination "platform=iOS Simulator,id=$device" \
-            -only-testing:EMAIntegrationTests/AudiobookIntegrationTests -only-testing:EMAIntegrationTests/DocumentImportFixtureTests -only-testing:EMAIntegrationTests/RenderCostMeasurementTests -only-testing:EMAIntegrationTests/LongTextQuickModeTests -only-testing:EMAIntegrationTests/VoicePackStoreTests -only-testing:EMAIntegrationTests/StreamingPlaybackTests -only-testing:EMAIntegrationTests/EnpeCoreMLTests -only-testing:EMAIntegrationTests/EnpeCoreMLProductionTests -only-testing:EMAIntegrationTests/OptionalVoiceEndToEndTests -only-testing:EMAIntegrationTests/SpeechProviderTests -only-testing:EMAIntegrationTests/SystemSpeechPathTests -only-testing:SpeechUITests/AccessibilityUITests \
+            -only-testing:EMAIntegrationTests/AudiobookIntegrationTests -only-testing:EMAIntegrationTests/DocumentImportFixtureTests -only-testing:EMAIntegrationTests/RenderCostMeasurementTests -only-testing:EMAIntegrationTests/LongTextQuickModeTests -only-testing:EMAIntegrationTests/VoicePackStoreTests -only-testing:EMAIntegrationTests/StreamingPlaybackTests -only-testing:EMAIntegrationTests/EnpeCoreMLTests -only-testing:EMAIntegrationTests/EnpeCoreMLProductionTests -only-testing:EMAIntegrationTests/OptionalVoiceEndToEndTests -only-testing:EMAIntegrationTests/SpeechProviderTests -only-testing:EMAIntegrationTests/SystemSpeechPathTests -only-testing:EMAIntegrationTests/TipJarStoreKitTests -only-testing:SpeechUITests/AccessibilityUITests \
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO -resultBundlePath build/NativeSimulator.xcresult 2>&1 | tee build/simulator-tests.log
           grep -E "Test Case .*(passed|failed|skipped)" build/simulator-tests.log || true
-          grep -E "IMPORT-FIXTURE|PDFKIT-RAW|RENDER-COST|ENPE-|STREAM-|COREML-" build/simulator-tests.log || true
+          grep -E "IMPORT-FIXTURE|PDFKIT-RAW|RENDER-COST|ENPE-|STREAM-|COREML-|TIPJAR-" build/simulator-tests.log || true
           grep -q "COREML-PARITY" build/simulator-tests.log || { echo "::error::the Core ML parity test did not run (skipped or missing)"; exit 1; }
       - name: Collect provider and system speech logs
         if: always()
@@ -254,7 +258,7 @@ jobs:
 
   ipad-accessibility:
     name: iPad simulator accessibility and layout tests
-    if: ${{ !inputs.audit_probe }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -298,7 +302,7 @@ jobs:
 
   ipa:
     name: Unsigned device IPA with embedded extension
-    if: ${{ !inputs.audit_probe }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -325,7 +329,7 @@ jobs:
 
   speech-extension-probe:
     name: Apple speech extension declarations
-    if: ${{ !inputs.audit_probe }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
     runs-on: macos-26
     timeout-minutes: 20
     defaults:
@@ -372,7 +376,7 @@ jobs:
 
   audit-probe:
     name: Dynamic Type audit probe (diagnostic)
-    if: ${{ inputs.audit_probe }}
+    if: ${{ inputs.audit_probe && !inputs.tip_screenshots }}
     runs-on: macos-26
     timeout-minutes: 75
     steps:
@@ -414,3 +418,48 @@ jobs:
         with:
           name: audit-probe-${{ github.run_attempt }}
           path: build/probe-tests.log
+
+  tip-screenshots:
+    name: Tip jar review screenshots (simulator, local StoreKit configuration)
+    if: ${{ inputs.tip_screenshots }}
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - run: sudo xcode-select -s /Applications/Xcode_26.5.app/Contents/Developer
+      - name: Cache native frameworks (shared key)
+        id: native-cache
+        uses: actions/cache@v4
+        with:
+          path: Packages/EMANativeCore/Vendor
+          key: native-vendor-${{ runner.os }}-${{ hashFiles('scripts/fetch-onnxruntime.sh', 'scripts/build-normalizer-xcframework.sh', 'Native/EMANormalizerFFI/Cargo.lock', 'Native/EMANormalizerFFI/Cargo.toml', 'Native/EMANormalizerFFI/src/**', 'Native/EMANormalizerFFI/rust-toolchain.toml') }}
+      - name: Native dependencies
+        run: |
+          scripts/prepare-assets.sh
+          if [ '${{ steps.native-cache.outputs.cache-hit }}' != 'true' ]; then
+            scripts/fetch-onnxruntime.sh
+            scripts/build-normalizer-xcframework.sh
+          fi
+      - name: Capture screenshots
+        env:
+          EMA_SIMULATOR_RUNTIME: iOS-26-2
+          TEST_RUNNER_TIPJAR_SCREENSHOT_DIR: ${{ github.workspace }}/build/tip-screenshots
+        run: |
+          mkdir -p build/tip-screenshots
+          python3 scripts/boot-sync-simulator.py 2>&1 | tee build/tip-boot.log
+          device=$(cat build/simulator-id)
+          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+          xcodebuild test -project EMALightning.xcodeproj -scheme EMALightning -destination "platform=iOS Simulator,id=$device" \
+            -only-testing:SpeechUITests/TipJarReviewScreenshotTests \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 400 -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO -resultBundlePath build/TipScreenshots.xcresult 2>&1 | tee build/tip-tests.log
+          grep -E "TIPJAR-SHOT|Test Case .*(passed|failed)" build/tip-tests.log || true
+          ls -la build/tip-screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tip-review-screenshots
+          path: |
+            build/tip-screenshots
+            build/tip-tests.log

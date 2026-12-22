@@ -156,6 +156,8 @@ struct EMALightningApp: App {
         #else
         _model = StateObject(wrappedValue: SpeechViewModel())
         #endif
+        // Local listener only (no product request): finishes tips completed outside the support sheet, e.g. Ask to Buy.
+        TipJarStore.shared.startTransactionListener()
     }
     var body: some Scene {
         WindowGroup {

@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — voluntary tips (StoreKit 2)
+
+### Changed
+* Settings: the last row **EMA Lightning’i Destekle** replaces the external Kreosus link. It opens a native sheet with the three
+  corporate-site support cards (same titles, texts and Eka artwork, 64 pt thumbnails from the asset catalog) and their
+  App Store prices (`Product.displayPrice`). Consumable tips `com.ekatech.emalightning.tip.small|medium|large`; Apple's own
+  purchase sheet; success, pending (Ask to Buy), cancelled, failed and offline handled; every transaction verified and
+  finished, also from `Transaction.updates`; one purchase at a time; repeatable. Nothing is unlocked, nothing is shown
+  unasked, products are requested only while the sheet is open. Local `StoreKit/EMALightning.storekit` for the scheme and
+  `TipJarStoreKitTests`.
+
 ## Unreleased — audiobook workflow (branch claude/adoring-franklin-fidz3s)
 
 ### Changed (2026-12-22)
@@ -20,7 +31,6 @@
 * **Enpe: streamed playback + native Core ML path.** Owner measured ≈2 min before the first sound for 2,713 characters (iPhone 15 Pro). Long texts now start playing after the first short part (`StreamingPlayback`, first part ≤160 characters of whole sentences, remaining parts queued as they finish; the joined recording is only saved). On iOS 18+ the Enpe networks can run through Core ML instead of WebView/WASM (`EnpeCoreMLEngine`; Settings ▸ Alternatif sesler ▸ Hızlandırma: Otomatik / CPU / CPU+GPU / CPU+Neural Engine / ONNX, plus an on-device "Hız ölçümü yap" comparison). Owner device numbers (iPhone 15 Pro, 392 characters = 29 s of speech): Core ML 0.7 s (40× real time, automatic ≈ Neural Engine), CPU only 1.0 s, GPU 1.4 s. Conversion tooling in `scripts/coreml/` (dequantised INT8 weights, padding masks, float16 multi-function packages ≈84 MB). The Core ML packages are **not** in store builds and not hosted anywhere yet: only preview TestFlight builds (`ios-testflight.yml`, `bundle_coreml=true`) carry them; older iOS and builds without packages keep the ONNX path. Not verified: Neural Engine placement on device, ONNX↔Core ML quality by structured listening, battery/heat.
 * **Audiobook: direct play button.** The finished screen offered only share/export items. It now leads with **Dinle** (adds the single-file book to Geçmiş once, then plays; button toggles Duraklat / Devam ettir; position readout; VoiceOver label/hint; id `audiobookPlay`). The library entry is created once, so repeated taps never duplicate it.
 * **Optional alternative voices (Enpe AI TTS Turbo6, Apache-2.0)**: Settings ▸ Alternatif sesler downloads a pinned, SHA-256-verified 84 MB pack from Hugging Face after an explicit consent (licence + AI-generated-speech notice), offers 4 female and 5 male voices, and deletes it again. Runs offline on the existing WKWebView/onnxruntime-web path (`alt/enpe-engine.js`, `alt/enpe-worker.js`, output converted 24 → 48 kHz); an audiobook keeps the voice stored in its manifest (`AudiobookManifest.voice`, optional, old manifests unaffected). EMA Lightning stays the default and bundled engine; the system-voice extension is untouched. Not listened to; device RAM/battery pending.
-* Settings: last section **Bize Destek Ol** opens the Kreosus page (optional support; app stays free and ad-free; VoiceOver label + hint; UI test).
 * **Create box without a visible character limit**: text beyond the engine's safe 1,000-character request limit is split automatically (`SpeechPlan`), rendered in the background with "Parça n / m" progress, joined into one recording and played. Audiobook mode remains for import and chapter management.
 * **Single M4A with chapter markers** written as a real QuickTime text chapter track (`MP4ChapterTrack`, streaming, byte-compared with ffmpeg fixtures); AVFoundation reads the chapters back in the simulator test.
 * Supertonic-3 offline measurements (size/RAM/speed) in `docs/MODEL-EVALUATION.tr.md`; nothing added to the app.
