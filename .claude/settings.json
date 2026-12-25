@@ -1,3 +1,13 @@
 {
-  "attribution": { "commit": "", "pr": "", "sessionUrl": false }
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  },
+  "env": {
+    "GIT_AUTHOR_NAME": "Emir Aksu",
+    "GIT_AUTHOR_EMAIL": "116961300+Ezakamak@users.noreply.github.com",
+    "GIT_COMMITTER_NAME": "Emir Aksu",
+    "GIT_COMMITTER_EMAIL": "116961300+Ezakamak@users.noreply.github.com"
+  }
 }
