@@ -24,3 +24,9 @@
 - Keep an attached, visible WebKit viewport; it currently occupies the Create
   tab icon. Do not remove the host or hide it in a 1×1 background when editing UI.
 - Do not weaken `scripts/check-repository.py` or `scripts/verify-ipa.py`.
+
+## Commit attribution
+
+- Author and commit as `Emir Aksu <116961300+Ezakamak@users.noreply.github.com>`, also in cloud sessions.
+  Set both author and committer before committing.
+- Do not add `Co-Authored-By`, `Claude-Session` or "Generated with" lines to commits or pull requests.
