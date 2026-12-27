@@ -152,6 +152,17 @@ final class SpeechUITests: XCTestCase {
         XCTAssertTrue((driver.page.value as? String ?? "").hasPrefix("Merhaba!"))
     }
 
+    /// The page has a button with a name instead of the system's arrow; the swipe from the edge must work all the same.
+    func testSwipingFromTheEdgeLeadsToTheLibrary() {
+        driver.launch()
+        XCTAssertTrue(app.buttons["libraryButton"].waitForExistence(timeout: 15))
+        XCTAssertEqual(app.buttons["libraryButton"].label, "Kitaplık")
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.5)).press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        XCTAssertTrue(app.navigationBars["Kitaplık"].waitForExistence(timeout: 5), "the swipe back is gone")
+        XCTAssertFalse(app.buttons["libraryButton"].exists)
+    }
+
     // MARK: Nothing gets lost
 
     func testTheDraftSurvivesALaunchAndClearingCanBeUndone() {

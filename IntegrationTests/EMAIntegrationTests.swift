@@ -9,7 +9,7 @@ import SpeechCore
 final class EMAIntegrationTests: XCTestCase {
     @MainActor
     func testBundledEMAInferenceAndTurkishNormalization() async throws {
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)   // the web engine alone
         let window = UIWindow(frame: UIScreen.main.bounds)
         let controller = UIViewController()
         window.rootViewController = controller
@@ -102,7 +102,7 @@ final class EMAIntegrationTests: XCTestCase {
 
     @MainActor
     func testCancelledInferenceCanRestart() async throws {
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         let window = UIWindow(frame: UIScreen.main.bounds)
         let controller = UIViewController()
         window.rootViewController = controller

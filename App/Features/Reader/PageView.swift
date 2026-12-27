@@ -36,6 +36,8 @@ struct PageView: View {
         .animation(.easeInOut(duration: 0.2), value: isAway)
         .background(Color(uiColor: .systemBackground))
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+        // The page is where the app begins, so what lies behind it is named; the arrow of the system would not say it.
+        .navigationBarBackButtonHidden().background(SwipeBack()).accessibilityAction(.escape) { page.path = [] }
         .toolbar { toolbar }
         .onChange(of: player.track?.source) { isAway = false }
         .onChange(of: player.chapter) { isAway = false }
@@ -75,6 +77,7 @@ struct PageView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) { Button("Kitaplık") { page.isWriting = false; page.path = [] }.accessibilityIdentifier("libraryButton") }
         if shown == .track, player.chapters.count > 1 {
             ToolbarItem(placement: .principal) { ChapterTitle(player: player) { page.sheet = .chapters } }
         }
@@ -92,6 +95,25 @@ struct PageView: View {
                 PageMenu(model: model, player: player, page: page, library: library, settings: settings, actions: actions)
             }
         }
+    }
+}
+
+/// With a button of its own in the place of the arrow the system switches the swipe from the edge off. This keeps it.
+private struct SwipeBack: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Host { Host() }
+    func updateUIViewController(_ controller: Host, context: Context) { }
+    final class Host: UIViewController, UIGestureRecognizerDelegate {
+        private weak var usual: UIGestureRecognizerDelegate?
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            guard let swipe = navigationController?.interactivePopGestureRecognizer, swipe.delegate !== self else { return }
+            usual = swipe.delegate; swipe.delegate = self; swipe.isEnabled = true
+        }
+        override func viewWillDisappear(_ animated: Bool) {
+            super.viewWillDisappear(animated)
+            if let swipe = navigationController?.interactivePopGestureRecognizer, swipe.delegate === self { swipe.delegate = usual }
+        }
+        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool { (navigationController?.viewControllers.count ?? 0) > 1 }
     }
 }
 

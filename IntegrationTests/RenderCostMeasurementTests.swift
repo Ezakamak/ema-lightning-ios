@@ -32,7 +32,7 @@ final class RenderCostMeasurementTests: XCTestCase {
 
     @MainActor
     func testPerPartRenderCostBreakdown() async throws {
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         let window = Self.makeHost(engine)
         defer { engine.stop(); window.isHidden = true }
         let parts = Self.parts
@@ -63,7 +63,7 @@ final class RenderCostMeasurementTests: XCTestCase {
     /// byte-identical to separate requests, it must be measurably faster, and cancel/close must leave the engine usable.
     @MainActor
     func testRenderSessionIsIdenticalFasterAndRecoversFromCancel() async throws {
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         let window = Self.makeHost(engine)
         defer { engine.stop(); window.isHidden = true }
         let parts = Self.parts + Self.parts
@@ -105,7 +105,7 @@ final class RenderCostMeasurementTests: XCTestCase {
     /// finding (long-run WebContent memory), not hidden by this split; the session itself is verified above.
     @MainActor
     func testCancelledSessionLeavesEngineUsableAndOverlapIsRefused() async throws {
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         let window = Self.makeHost(engine)
         defer { engine.stop(); window.isHidden = true }
         // Cancelling while a part is being synthesized ends the session with an error and leaves the engine usable.

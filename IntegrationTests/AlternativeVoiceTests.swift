@@ -196,7 +196,7 @@ final class VoicePackStoreTests: XCTestCase {
 
     @MainActor
     func testRequestWithUninstalledVoiceFailsLoudlyInsteadOfSpeakingWithAnotherVoice() async throws {
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         engine.voiceDirectory = { _ in nil }
         engine.activeVoice = "kadin_1"
         do {
@@ -352,7 +352,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         let libraryDirectory = base.appendingPathComponent("library", isDirectory: true)
         let store = VoicePackStore(rootDirectory: base.appendingPathComponent("voices", isDirectory: true))
         let library = RecordingStore(directory: libraryDirectory)
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
         engine.nativeEnabled = false // this test covers the WebKit/ONNX path; EnpeCoreMLTests covers Core ML
         let window = mount(engine)
@@ -423,7 +423,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("antalia-\(UUID().uuidString)", isDirectory: true)
         let store = VoicePackStore(pack: .antalia2Mini, rootDirectory: base.appendingPathComponent("voices", isDirectory: true))
         let library = RecordingStore(directory: base.appendingPathComponent("library", isDirectory: true))
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
         engine.nativeEnabled = false
         let window = mount(engine)
@@ -487,7 +487,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("yazgi-\(UUID().uuidString)", isDirectory: true)
         let store = VoicePackStore(pack: .yazgiTTS1, rootDirectory: base.appendingPathComponent("voices", isDirectory: true))
         let library = RecordingStore(directory: base.appendingPathComponent("library", isDirectory: true))
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
         let window = mount(engine)
         defer { engine.stop(); window.isHidden = true; try? FileManager.default.removeItem(at: base) }

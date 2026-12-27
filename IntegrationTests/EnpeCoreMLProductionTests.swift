@@ -279,7 +279,7 @@ final class EnpeCoreMLProductionTests: XCTestCase {
         guard EnpeCoreMLEngine.isSupportedSystem, EnpeCoreMLEngine.installedModelsDirectory() != nil else { throw XCTSkip("Core ML packages are not provided (EMA_COREML_PACK_DIR)") }
         let base = try temporaryDirectory()
         let store = VoicePackStore(rootDirectory: base.appendingPathComponent("voices", isDirectory: true))
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
         let window = mount(engine)
         defer { EnpeRuntimeMonitor.shared.testOverride = nil; engine.stop(); window.isHidden = true }
@@ -356,7 +356,7 @@ final class EnpeCoreMLProductionTests: XCTestCase {
         XCTAssertEqual(EnpeCoreMLEngine.structuralProblems(in: copy, trust: .installed), [], "sizes are intact, the damage is invisible without the hash")
 
         let store = VoicePackStore(rootDirectory: base.appendingPathComponent("voices", isDirectory: true))
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
         engine.nativeModelsProvider = { (directory: copy, trust: .installed) }
         let window = mount(engine)

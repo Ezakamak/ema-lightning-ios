@@ -334,25 +334,18 @@ final class StreamingPlayback: ObservableObject {
     private func applyRate() {
         pitch?.rate = rate
         guard engine != nil, usesPitch != (rate != 1) else { return }
-        guard isActive else { connect(); return }
         let here = sample(), mid = stoppedMidSentence
-        connect()
+        dropGraph()
+        guard isActive else { return }
         move(to: here)
         stoppedMidSentence = mid
         do { try advance() } catch { fail(error) }
     }
 
-    /// At normal speed the audio does not touch the speed unit at all: it is exactly what was rendered, and the clock is exact. The unit
-    /// reads about 80 ms ahead even when it is bypassed.
-    private func connect() {
-        guard let engine, let node, let pitch, let format else { return }
-        engine.stop()
-        engine.disconnectNodeOutput(node); engine.disconnectNodeOutput(pitch)
-        usesPitch = rate != 1
-        if usesPitch {
-            engine.connect(node, to: pitch, format: format)
-            engine.connect(pitch, to: engine.mainMixerNode, format: format)
-        } else { engine.connect(node, to: engine.mainMixerNode, format: format) }
+    private func dropGraph() {
+        generation += 1
+        node?.stop(); engine?.stop()
+        engine = nil; node = nil; pitch = nil
     }
 
     /// Takes everything off the player. Started again on a running engine, the reading ahead of the speed unit would swallow the
@@ -368,13 +361,25 @@ final class StreamingPlayback: ObservableObject {
         try? AVAudioSession.sharedInstance().setActive(true)
     }
 
+    /// At normal speed the audio does not touch the speed unit at all: it is exactly what was rendered, and the clock is exact. The unit
+    /// reads about 80 ms ahead even when it is bypassed.
     private func buildGraph(format incoming: AVAudioFormat) throws {
-        let engine = AVAudioEngine(), node = AVAudioPlayerNode(), pitch = AVAudioUnitTimePitch()
-        engine.attach(node); engine.attach(pitch)
-        pitch.rate = rate
+        let engine = AVAudioEngine(), node = AVAudioPlayerNode()
+        engine.attach(node)
+        usesPitch = rate != 1
+        if usesPitch {
+            let unit = AVAudioUnitTimePitch()
+            unit.rate = rate
+            engine.attach(unit)
+            engine.connect(node, to: unit, format: incoming)
+            engine.connect(unit, to: engine.mainMixerNode, format: incoming)
+            pitch = unit
+        } else {
+            engine.connect(node, to: engine.mainMixerNode, format: incoming)
+            pitch = nil
+        }
         if manual { try engine.enableManualRenderingMode(.offline, format: incoming, maximumFrameCount: 4096) }
-        self.engine = engine; self.node = node; self.pitch = pitch; self.format = incoming
-        connect()
+        self.engine = engine; self.node = node; format = incoming
     }
 
     private func ensureRunning() throws {
@@ -439,8 +444,7 @@ final class StreamingPlayback: ObservableObject {
     private func rebuild() {
         guard isActive, !manual else { return }
         let place = held
-        generation += 1
-        engine?.stop(); engine = nil; node = nil; pitch = nil
+        dropGraph()
         move(to: place)
         do { try advance() } catch { fail(error) }
     }

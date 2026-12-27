@@ -72,7 +72,9 @@ struct AppDriver {
     func goToLibrary(file: StaticString = #filePath, line: UInt = #line) {
         var steps = 0
         while !app.navigationBars["Kitaplık"].exists, steps < 5 {
-            app.navigationBars.buttons.element(boundBy: 0).tap(); steps += 1
+            let named = app.buttons["libraryButton"]
+            if named.exists { named.tap() } else { app.navigationBars.buttons.element(boundBy: 0).tap() }
+            steps += 1
             _ = app.navigationBars["Kitaplık"].waitForExistence(timeout: 3)
         }
         XCTAssertTrue(app.navigationBars["Kitaplık"].exists, "library not reached", file: file, line: line)

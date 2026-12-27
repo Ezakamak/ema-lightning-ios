@@ -25,6 +25,13 @@ final class NativeEngineRouteTests: XCTestCase {
         XCTAssertGreaterThan(speech.rms, 0.005, file: file, line: line)
     }
 
+    /// The app gives the web view two seconds for this answer and lets the native engine read if it is late; a CI machine that starts its
+    /// first web content process may need more.
+    private func answersThatItHasWebAssembly(_ engine: EMASpeechEngine, file: StaticString = #filePath, line: UInt = #line) async throws {
+        for _ in 0..<4 { if await engine.webAssemblySupport(limit: 10) == .available { return } }
+        XCTFail("the web view never answered", file: file, line: line)
+    }
+
     func testWithLockdownModeOnEMASpeaksAndNothingIsAskedOfTheUser() async throws {
         let engine = EMASpeechEngine(fault: .lockdownMode, nativeFallback: true)
         mount(engine); defer { engine.stop() }
@@ -43,11 +50,11 @@ final class NativeEngineRouteTests: XCTestCase {
 
     /// The same words sound the same whichever engine speaks: numbers, dates and suffixes go through the same Turkish rules.
     func testBothEnginesSpeakTheSameText() async throws {
-        let web = EMASpeechEngine()
+        let web = EMASpeechEngine(nativeFallback: false)
         mount(web); defer { web.stop() }
         let text = "Toplantı 14 Ekim'de saat 15:30'da. Tutar 1.299,90 TL, yani %25 daha az."
         let a = try await web.render(SpeechRequest(text: text))
-        XCTAssertEqual(web.lastBackend, .webAssembly, "where the web engine works, it stays the engine of the app")
+        XCTAssertEqual(web.lastBackend, .webAssembly)
         web.stop(); window?.isHidden = true
         let native = EMASpeechEngine(fault: .lockdownMode, nativeFallback: true)
         mount(native); defer { native.stop() }
@@ -75,6 +82,7 @@ final class NativeEngineRouteTests: XCTestCase {
     func testAFailingWebEngineIsReplacedWithinTheSameRequest() async throws {
         let engine = EMASpeechEngine(fault: .thrownWorker, nativeFallback: true)
         mount(engine); defer { engine.stop() }
+        try await answersThatItHasWebAssembly(engine)
         let speech = try await engine.render(SpeechRequest(text: "Motor değişse de cümle duyulur."))
         XCTAssertEqual(engine.lastBackend, .native)
         assertIsSpeech(speech, seconds: 1...5)
@@ -97,6 +105,7 @@ final class NativeEngineRouteTests: XCTestCase {
     func testLeavingTheScreenHandsTheWorkOver() async throws {
         let engine = EMASpeechEngine()
         mount(engine); defer { engine.stop() }
+        try await answersThatItHasWebAssembly(engine)
         let long = "Bu metin ekran kapanırken okunuyor ve kesilmeden sürmesi gerekiyor. " + String(repeating: "Bir cümle daha geliyor. ", count: 8)
         let pending = Task { try await engine.render(SpeechRequest(text: long)) }
         try await Task.sleep(for: .milliseconds(1500))
@@ -106,14 +115,16 @@ final class NativeEngineRouteTests: XCTestCase {
         let inBackground = try await engine.render(SpeechRequest(text: "Arka planda kısa bir cümle."))
         XCTAssertEqual(engine.lastBackend, .native); assertIsSpeech(inBackground, seconds: 0.8...5)
         engine.isInBackground = false
+        try await answersThatItHasWebAssembly(engine)
         _ = try await engine.render(SpeechRequest(text: "Yeniden ekrandayız."))
-        XCTAssertEqual(engine.lastBackend, .webAssembly)
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "where the web engine works, it stays the engine of the app")
     }
 
     func testTheEngineStaysReadyForTheNextTextAndLetsGoWhenAsked() async throws {
         let engine = EMASpeechEngine()
         engine.keepsWarm = true
         mount(engine); defer { engine.stop() }
+        try await answersThatItHasWebAssembly(engine)
         let first = Date()
         _ = try await engine.render(SpeechRequest(text: "İlk cümle."), diagnosticID: engine.diagnostics.begin(engine: "EMA", input: ""))
         let cold = Date().timeIntervalSince(first)
@@ -127,6 +138,7 @@ final class NativeEngineRouteTests: XCTestCase {
         engine.isInBackground = true
         XCTAssertFalse(engine.isWarm)
         engine.isInBackground = false
+        try await answersThatItHasWebAssembly(engine)
         _ = try await engine.render(SpeechRequest(text: "Üçüncü cümle."), diagnosticID: engine.diagnostics.begin(engine: "EMA", input: ""))
         XCTAssertTrue(engine.isWarm)
         engine.dropWarmSession()

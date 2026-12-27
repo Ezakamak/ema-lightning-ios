@@ -55,7 +55,7 @@ final class EnpeCoreMLTests: XCTestCase {
         print("COREML-PACK dir=\(packages.lastPathComponent)")
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("enpe-coreml-\(UUID().uuidString)", isDirectory: true)
         let store = VoicePackStore(rootDirectory: base.appendingPathComponent("voices", isDirectory: true))
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
         let window = mount(engine)
         defer { engine.stop(); window.isHidden = true; try? FileManager.default.removeItem(at: base) }
