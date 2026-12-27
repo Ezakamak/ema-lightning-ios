@@ -209,7 +209,7 @@ final class DesignScreenshotTests: XCTestCase {
         app.buttons["Kapat"].firstMatch.tap(); pause()
         driver.goToLibrary(); pause()
         shot("44-kitaplik-kitap")
-        driver.playPause.tap()
+        if driver.playPause.exists { driver.playPause.tap() }      // on a slow machine the book may have ended
         driver.row("book").press(forDuration: 1.2); pause()
         shot("45-kitap-menusu")
         app.buttons["Paylaş…"].firstMatch.tap(); pause(1.2)

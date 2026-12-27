@@ -14,6 +14,7 @@ physical-device run. Last handoff: [HANDOFF.md](HANDOFF.md).
 | New design: one page, one strip, one library | DONE-VERIFIED (simulator: iPhone SE, 15 Pro Max, iPad, light, dark, largest text, landscape, iOS 26.5 and 18.6) | [STUDIO.tr.md](STUDIO.tr.md), `UITests/DesignScreenshotTests.swift` |
 | Text grows with Dynamic Type everywhere | DONE-VERIFIED (simulator; each finding of the audit measured at both sizes); on a phone: DEVICE | [TESTING.md](TESTING.md) |
 | Look on iOS 17 and iOS 27 | TODO | no simulator run |
+| A short stop of the screen when the sound starts | DEVICE / TODO | `StreamingPlayback` switches the audio session and the engine on from the main thread; Xcode notes a priority inversion in every UI test. How long it takes on a phone was not measured. If it can be felt, both belong on a queue of their own |
 
 ## Feedback A — system speech and models
 

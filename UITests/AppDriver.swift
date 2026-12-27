@@ -33,7 +33,8 @@ struct AppDriver {
 
     /// What was on the screen when a test failed: a picture next to the others, and the tree in the log.
     func keepFailure(_ issue: XCTIssue, of test: String) {
-        guard app.state == .runningForeground else { return }
+        // A hint of the system about its own threads is no failure, and a look at the whole app costs a slow machine half a minute.
+        guard !issue.compactDescription.hasPrefix("[Internal]"), app.state == .runningForeground else { return }
         print("FAILURE-TREE \(test): \(issue.compactDescription)\n\(app.debugDescription.prefix(12_000))")
         guard let folder = ProcessInfo.processInfo.environment["UI_SCREENSHOT_DIR"] else { return }
         let url = URL(fileURLWithPath: folder).appendingPathComponent("failures", isDirectory: true)
