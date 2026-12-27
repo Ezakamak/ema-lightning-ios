@@ -55,6 +55,9 @@ struct RootView: View {
             ExportCoordinator.cleanOldExports()
             MagicTap.action = { magicTap() }
             await model.restoreLast()
+            #if DEBUG
+            if let url = UITestDocument.url { open(url) }
+            #endif
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { model.enteredBackground() } else if phase == .active { model.becameActive() }
@@ -206,6 +209,19 @@ private struct Questions: ViewModifier {
             .alert("Olmadı", isPresented: isSet($failure)) { Button("Tamam", role: .cancel) { } } message: { Text(failure ?? "") }
     }
 }
+
+#if DEBUG
+/// UI tests cannot operate the system's file picker reliably: they hand over the bytes of a document, which then takes the same way as
+/// a file opened from Files.
+private enum UITestDocument {
+    static var url: URL? {
+        let environment = ProcessInfo.processInfo.environment
+        guard let name = environment["EMA_UI_DOCUMENT_NAME"], let data = environment["EMA_UI_DOCUMENT"].flatMap({ Data(base64Encoded: $0) }) else { return nil }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(name)
+        return (try? data.write(to: url)) == nil ? nil : url
+    }
+}
+#endif
 
 /// The app delegate is the last responder: it receives the two-finger double tap of VoiceOver wherever the focus is.
 final class AppDelegate: UIResponder, UIApplicationDelegate {

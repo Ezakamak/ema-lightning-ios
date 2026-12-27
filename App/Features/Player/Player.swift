@@ -49,7 +49,7 @@ final class Player: ObservableObject {
         /// The parts are temporary files that the stream has to keep itself.
         var keepsCopies = false
     }
-    enum Sleep: Equatable { case minutes(Int), chapterEnd }
+    enum Sleep: Hashable { case minutes(Int), chapterEnd }
 
     /// Numbers that change several times a second. Only the few views that show them observe this object.
     @MainActor

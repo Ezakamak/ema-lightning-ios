@@ -199,7 +199,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         }
     }
     /// Voice ids in the catalog carry a "yazgi-" prefix; the model's own names are "female-01" … "male-04".
-    static func modelVoice(_ id: String) -> String { id.hasPrefix("yazgi-") ? String(id.dropFirst(6)) : id }
+    nonisolated static func modelVoice(_ id: String) -> String { id.hasPrefix("yazgi-") ? String(id.dropFirst(6)) : id }
     private func nativeSource(voice: String?, directory: URL?) -> NativeVoiceSource? {
         let family = Self.family(voice)
         guard let folder = family == .ema ? assets?.appendingPathComponent("models", isDirectory: true) : directory else { return nil }

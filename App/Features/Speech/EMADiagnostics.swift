@@ -36,6 +36,8 @@ final class EMADiagnostics: ObservableObject {
         trace?.fail(stage, message: clean(error), requestID: id, now: now)
     }
     func cancel(id: UUID) { trace?.cancel(requestID: id, now: now) }
+    /// The request goes on with another engine.
+    func reroute(_ reason: String, id: UUID) { trace?.reroute(reason: clean(reason), requestID: id, now: now) }
 
     static func duration(_ seconds: TimeInterval?) -> String {
         guard let seconds else { return "—" }

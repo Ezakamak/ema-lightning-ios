@@ -612,7 +612,8 @@ final class SpeechViewModel: ObservableObject {
             cancelBackgroundWork()
         }
         // Someone who only listens gets a few minutes ahead of the sound; a book that is prepared as a whole is not held back.
-        job.gate = everything ? nil : { [weak self] in try await self?.waitForPlaybackRoom(ahead: 240, resumeBelow: 120) }
+        job.gate = nil
+        if !everything { job.gate = { [weak self] in try await self?.waitForPlaybackRoom(ahead: 240, resumeBelow: 120) } }
         job.onPartReady = { [weak self, weak job] index in
             guard let self, let job else { return }
             do { try self.player.partIsReady(index, of: .book(id), at: job.partURL(index), seconds: job.manifest.segments[index].seconds ?? 0) }

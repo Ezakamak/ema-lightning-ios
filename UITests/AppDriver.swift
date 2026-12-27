@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: Apache-2.0
+import XCTest
+
+/// The steps that several UI test classes share: starting the app like a new user, writing, reading, moving around.
+struct AppDriver {
+    let app = XCUIApplication()
+    static let turkish = ["-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR"]
+    static let largestText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+    /// Longer than one part of the renderer: the first part plays while the others are still being made.
+    static let longText = """
+    Sabah erkenden kalkıp pencereyi açtığımda şehrin üzerinde ince bir sis vardı. Denizden gelen soğuk rüzgâr perdeleri hafifçe kıpırdatıyordu. \
+    Kahvemi alıp balkona çıktım ve sokakta yürüyen insanları izledim. Bir süre sonra komşumuz Ayşe Hanım elinde dolu poşetlerle göründü; bana el sallayıp gülümsedi. \
+    Pazar yerinde yirmi beş farklı tezgâh vardı ve her birinin önünde küçük bir kalabalık toplanmıştı.
+    """
+    static let shortText = "Merhaba dünya. Bu kısa bir deneme metnidir."
+
+    /// `fresh` false keeps what the last launch left behind.
+    func launch(_ extra: [String] = [], environment: [String: String] = [:], fresh: Bool = true) {
+        app.launchArguments = (fresh ? ["--uitest-clean"] : []) + Self.turkish + extra
+        app.launchEnvironment = environment
+        app.launch()
+    }
+
+    // MARK: Elements
+
+    var page: XCUIElement { app.textViews["speechInput"] }
+    var dock: XCUIElement { app.descendants(matching: .any)["dock"] }
+    var read: XCUIElement { app.buttons["readButton"] }
+    var stop: XCUIElement { app.buttons["stopButton"] }
+    var playPause: XCUIElement { app.buttons["playPauseButton"] }
+    var voice: XCUIElement { app.buttons["voiceButton"] }
+    var error: XCUIElement { app.staticTexts["engineError"] }
+    func element(_ identifier: String) -> XCUIElement { app.descendants(matching: .any)[identifier] }
+
+    // MARK: Waiting
+
+    @discardableResult
+    func wait(_ element: XCUIElement, _ format: String, _ argument: String, timeout: TimeInterval, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: format, argument), object: element)
+        let done = XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
+        XCTAssertTrue(done, "\(element) never matched \(format) \(argument); label=\(element.exists ? element.label : "<gone>")", file: file, line: line)
+        return done
+    }
+    func waitUntilGone(_ element: XCUIElement, timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: element)
+        XCTAssertEqual(XCTWaiter().wait(for: [expectation], timeout: timeout), .completed, "\(element) is still there", file: file, line: line)
+    }
+    func waitUntilItReads(timeout: TimeInterval = 120, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(playPause.waitForExistence(timeout: timeout), "nothing is being read; error: \(error.exists ? error.label : "none")", file: file, line: line)
+        wait(playPause, "label == %@", "Duraklat", timeout: 20, file: file, line: line)
+    }
+
+    // MARK: Writing
+
+    func write(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(page.waitForExistence(timeout: 30), "no page", file: file, line: line)
+        page.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard", file: file, line: line)
+        page.typeText(text)
+    }
+    func closeKeyboard() {
+        let done = app.buttons["dismissKeyboard"]
+        if done.waitForExistence(timeout: 3) { done.tap() }
+        waitUntilGone(app.keyboards.firstMatch)
+    }
+
+    // MARK: Moving around
+
+    /// Back from the page the app opens with to the library below it.
+    func goToLibrary(file: StaticString = #filePath, line: UInt = #line) {
+        var steps = 0
+        while !app.navigationBars["Kitaplık"].exists, steps < 5 {
+            app.navigationBars.buttons.element(boundBy: 0).tap(); steps += 1
+            _ = app.navigationBars["Kitaplık"].waitForExistence(timeout: 3)
+        }
+        XCTAssertTrue(app.navigationBars["Kitaplık"].exists, "library not reached", file: file, line: line)
+    }
+    func goToSettings(file: StaticString = #filePath, line: UInt = #line) {
+        goToLibrary(file: file, line: line)
+        app.buttons["settingsButton"].tap()
+        XCTAssertTrue(app.navigationBars["Ayarlar"].waitForExistence(timeout: 10), "settings not reached", file: file, line: line)
+    }
+    /// Opens a row of a scrolling page and waits for the page behind it.
+    func open(_ identifier: String, expecting title: String, file: StaticString = #filePath, line: UInt = #line) {
+        let row = element(identifier)
+        reveal(row)
+        XCTAssertTrue(row.exists && row.isHittable, "\(identifier) not reachable", file: file, line: line)
+        row.tap()
+        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), "\(title) did not open", file: file, line: line)
+    }
+    func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+
+    /// Scrolls in short, slow steps until the element lies above the control strip. (A swipe passes whole rows at the largest text size,
+    /// and a row that is scrolled out of a lazy list leaves the accessibility tree.)
+    func reveal(_ element: XCUIElement, limit: Int = 24) {
+        let window = app.windows.firstMatch.frame
+        var seen = false, attempts = 0
+        while attempts < limit {
+            let bottom = dock.exists && dock.isHittable ? dock.frame.minY : window.maxY
+            if element.exists, element.isHittable {
+                seen = true
+                if element.frame.midY < bottom - 8 { return }
+                drag(up: true)
+            } else { drag(up: !seen) }
+            attempts += 1
+        }
+    }
+    func drag(up: Bool) {
+        let window = app.windows.firstMatch
+        let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.62 : 0.34)), to = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.36 : 0.60))
+        from.press(forDuration: 0.05, thenDragTo: to)
+    }
+}
+
+/// Documents handed to the app the way a file from Files is: the app writes the bytes to a temporary file and opens that (`RootView`).
+enum SampleDocument {
+    static func environment(_ name: String, _ data: Data) -> [String: String] { ["EMA_UI_DOCUMENT_NAME": name, "EMA_UI_DOCUMENT": data.base64EncodedString()] }
+
+    /// One long text, more than the 5,000 characters up to which a file is taken over as a plain text.
+    static var longText: [String: String] {
+        let paragraph = "Yokuşun başında bir an durdu. Eldivenlerini düzeltti, sonra bastonunun ucuyla kapıya hafifçe dokundu. Akşam güneşi çınarların arasından süzülüyordu.\n\n"
+        return environment("Uzun metin.txt", Data(String(repeating: paragraph, count: 40).utf8))
+    }
+    static let chapters: [(title: String, text: [String])] = [
+        ("Vapur", ["Sabah vapuru iskeleye yanaştığında martılar çoktan uyanmıştı. Elif elindeki simidin yarısını denize attı, kalanını cebine koydu. Karşı kıyıya varmak yirmi dakika sürerdi; o yirmi dakikada insan bütün bir günü planlayabilirdi.",
+                   "Güvertede yaşlı bir adam gazetesini rüzgârdan kurtarmaya çalışıyordu. Elif köşesinden tuttu, birlikte katladılar. Adam teşekkür yerine gülümsedi ve yanındaki boş yeri gösterdi."]),
+        ("Dükkân", ["Dükkânın kepengi her sabah aynı sesle açılırdı. İçeride eski saatler, kurulmayı bekleyen oyuncaklar ve ince bir toz vardı.", "Elif önce pencereyi açtı, sonra çayı koydu."]),
+        ("Yağmur", ["Öğleden sonra yağmur başladı. Sokak bir anda boşaldı, yalnızca saçak altına sığınan bir kedi kaldı.", "Kapının çanı çaldı ve içeri kimse girmedi."]),
+        ("Mektup", ["Mektup, duvar saatinin arkasından çıktı. Üzerinde pul yoktu; yalnızca bir isim ve bir tarih yazıyordu."]),
+        ("Dönüş", ["Akşam vapuru kalabalıktı. Elif yine aynı yere oturdu ve cebindeki simidi hatırladı."]),
+    ]
+    /// A small EPUB with five chapters, built here so that no binary file has to be kept.
+    static var book: [String: String] {
+        var files: [(String, String)] = [("mimetype", "application/epub+zip"),
+            ("META-INF/container.xml", #"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#)]
+        let items = chapters.indices.map { #"<item id="c\#($0)" href="c\#($0).xhtml" media-type="application/xhtml+xml"/>"# }.joined(), spine = chapters.indices.map { #"<itemref idref="c\#($0)"/>"# }.joined()
+        files.append(("book.opf", #"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">sahil-defteri</dc:identifier><dc:title>Sahil Defteri</dc:title><dc:language>tr</dc:language></metadata><manifest>\#(items)</manifest><spine>\#(spine)</spine></package>"#))
+        for (index, chapter) in chapters.enumerated() {
+            files.append(("c\(index).xhtml", #"<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>\#(chapter.title)</title></head><body><h1>\#(chapter.title)</h1>\#(chapter.text.map { "<p>\($0)</p>" }.joined())</body></html>"#))
+        }
+        return environment("sahil-defteri.epub", storedZip(files.map { ($0.0, Data($0.1.utf8)) }))
+    }
+
+    /// A ZIP archive without compression.
+    private static func storedZip(_ files: [(name: String, data: Data)]) -> Data {
+        func append(_ fields: [(value: Int, bytes: Int)], to data: inout Data) {
+            for field in fields { for shift in 0..<field.bytes { data.append(UInt8(truncatingIfNeeded: field.value >> (8 * shift))) } }
+        }
+        func crc(_ data: Data) -> Int {
+            var value: UInt32 = 0xFFFF_FFFF
+            for byte in data { value ^= UInt32(byte); for _ in 0..<8 { value = value & 1 == 1 ? (value >> 1) ^ 0xEDB8_8320 : value >> 1 } }
+            return Int(~value)
+        }
+        var archive = Data(), directory = Data()
+        for file in files {
+            let name = Data(file.name.utf8), offset = archive.count, size = file.data.count
+            let common: [(value: Int, bytes: Int)] = [(20, 2), (0x0800, 2), (0, 2), (0, 4), (crc(file.data), 4), (size, 4), (size, 4), (name.count, 2), (0, 2)]
+            append([(0x0403_4B50, 4)] + common, to: &archive)
+            archive.append(name); archive.append(file.data)
+            append([(0x0201_4B50, 4), (20, 2)] + common + [(0, 2), (0, 2), (0, 2), (0, 4), (offset, 4)], to: &directory)
+            directory.append(name)
+        }
+        let start = archive.count
+        archive.append(directory)
+        append([(0x0605_4B50, 4), (0, 4), (files.count, 2), (files.count, 2), (directory.count, 4), (start, 4), (0, 2)], to: &archive)
+        return archive
+    }
+}

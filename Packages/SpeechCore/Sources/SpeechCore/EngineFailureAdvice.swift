@@ -49,6 +49,9 @@ public enum EngineFailureAdvice {
     /// Messages of worker.js, alt/*-worker.js and text-preparation.js that blame the text: no engine can speak it. A test compares
     /// them with the scripts.
     static let textProblems = ["Metinde okunabilir Türkçe sözcük bulunamadı", "Invalid text (maximum 1000 user-visible characters)", "Telaffuz kuralları metni çok uzattı"]
+    /// The text itself cannot be spoken: trying again, or another voice, does not help.
+    public static func isAboutTheText(_ detail: String) -> Bool { textProblems.contains(where: detail.contains) }
+
     /// Why the web path failed, for the decision whether another engine speaks the text (`EngineRouting.next`).
     public static func category(forWebDetail detail: String) -> EngineFailureCategory {
         switch kind(forDetail: detail) {
