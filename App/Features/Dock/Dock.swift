@@ -20,7 +20,6 @@ struct Dock: View {
     /// Whether a pasted text is read at once.
     let readsOnPaste: Bool
     let paste: (String) -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AccessibilityFocusState private var mainFocused: Bool
     @State private var keepsFocus = false
@@ -40,12 +39,15 @@ struct Dock: View {
             if mode == .transport { NowReading(player: player, clock: player.clock, title: page.isOnPage ? nil : player.track?.title) { page.openPage(showingTrack: !model.textIsLoaded) } }
             else if !page.isWriting, let words { StatusWords(voice: words.voice, text: words.text).padding(.top, 6) }
             // The voice stays the first child in every state: its web view must keep its identity.
-            DockRow(stacked: typeSize.isAccessibilitySize) {
+            DockRow {
                 VoiceSlot(model: model) { page.go(.voices) }
                 center
                 trailing
             }
         }
+        // A bar like the system's: its symbols and words grow, but not until they push the text off the page. From the accessibility sizes
+        // on, holding a control shows it large, as in a tab bar.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .padding(.horizontal, 8).padding(.vertical, 6)
         .floatingSurface(cornerRadius: 34)
         .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: mode)
@@ -98,7 +100,7 @@ struct Dock: View {
             .accessibilityIdentifier("stopButton").accessibilityLabel("Durdur").accessibilityValue("Hazırlanıyor").accessibilityFocused($mainFocused)
             .keyboardShortcut(".", modifiers: .command)
         case .transport:
-            HStack(spacing: typeSize.isAccessibilitySize ? 12 : 4) {
+            HStack(spacing: 4) {
                 DockSlot(title: "Önceki", symbol: "backward.end.fill") { player.previousPassage() }
                     .accessibilityLabel("Önceki cümle").accessibilityInputLabels(["Önceki", "Önceki cümle"]).accessibilityIdentifier("previousButton")
                     .keyboardShortcut(.leftArrow, modifiers: .command)
@@ -216,24 +218,19 @@ private struct NowReading: View {
     }
 }
 
-/// Left, middle and right, with the middle centred whatever the sides need. At accessibility sizes the middle gets a line of its own.
+/// Left, middle and right, with the middle centred whatever the sides need.
 private struct DockRow: Layout {
-    let stacked: Bool
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        let width = proposal.width ?? sizes.reduce(0) { $0 + $1.width }
-        guard sizes.count == 3 else { return CGSize(width: width, height: sizes.map(\.height).max() ?? 0) }
-        return CGSize(width: width, height: stacked ? sizes[1].height + 4 + max(sizes[0].height, sizes[2].height) : sizes.map(\.height).max() ?? 0)
+        return CGSize(width: proposal.width ?? sizes.reduce(0) { $0 + $1.width }, height: sizes.map(\.height).max() ?? 0)
     }
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard subviews.count == 3 else { return }
         let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        let sides = stacked ? bounds.maxY - max(sizes[0].height, sizes[2].height) / 2 : bounds.midY
-        subviews[0].place(at: CGPoint(x: bounds.minX, y: sides), anchor: .leading, proposal: .init(sizes[0]))
-        subviews[2].place(at: CGPoint(x: bounds.maxX, y: sides), anchor: .trailing, proposal: .init(sizes[2]))
-        let room = stacked ? bounds.width : bounds.width - 2 * max(sizes[0].width, sizes[2].width)
-        subviews[1].place(at: CGPoint(x: bounds.midX, y: stacked ? bounds.minY + sizes[1].height / 2 : bounds.midY), anchor: .center,
-                          proposal: .init(width: min(sizes[1].width, max(room, 0)), height: sizes[1].height))
+        subviews[0].place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .init(sizes[0]))
+        subviews[2].place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .init(sizes[2]))
+        let room = bounds.width - 2 * max(sizes[0].width, sizes[2].width)
+        subviews[1].place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: .init(width: min(sizes[1].width, max(room, 0)), height: sizes[1].height))
     }
 }
 
@@ -246,13 +243,19 @@ private struct SlotLabel<Symbol: View>: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         VStack(spacing: 5) {
-            symbol.frame(minHeight: 26)
+            symbol.frame(minHeight: 26).alignmentGuide(.dockSymbol) { $0[VerticalAlignment.center] }
             if !typeSize.isAccessibilitySize { Text(title).font(.footnote).lineLimit(1).minimumScaleFactor(0.85) }
         }
         .foregroundStyle(.primary)
         .frame(minWidth: 60, minHeight: 60)
         .contentShape(Rectangle())
     }
+}
+
+private extension VerticalAlignment {
+    enum DockSymbol: AlignmentID { static func defaultValue(in d: ViewDimensions) -> CGFloat { d[VerticalAlignment.center] } }
+    /// Middle of the symbol of a slot.
+    static let dockSymbol = VerticalAlignment(DockSymbol.self)
 }
 
 private struct DockSlot: View {
@@ -270,15 +273,16 @@ private struct VoiceSlot: View {
     @ObservedObject var model: SpeechViewModel
     let action: () -> Void
     var body: some View {
-        Button(action: action) {
-            SlotLabel(title: "Ses") {
-                InferenceViewport(engine: model.ema).frame(width: 38, height: 26).allowsHitTesting(false).accessibilityHidden(true)
-            }
-        }
+        Button(action: action) { SlotLabel(title: "Ses") { Color.clear.frame(width: 38, height: 26) } }
         .buttonStyle(PlainPressStyle())
         .accessibilityLabel("Ses").accessibilityValue(model.voice.name).accessibilityHint("Ses seçer")
         .accessibilityIdentifier("voiceButton")
         .accessibilityShowsLargeContentViewer { Label(model.voice.name, systemImage: "waveform") }
+        // On top of the button and not in it: whatever a button does with its label, the web view keeps its place in the window.
+        .overlay(alignment: Alignment(horizontal: .center, vertical: .dockSymbol)) {
+            InferenceViewport(engine: model.ema).frame(width: 38, height: 26).allowsHitTesting(false).accessibilityHidden(true)
+                .alignmentGuide(.dockSymbol) { $0[VerticalAlignment.center] }
+        }
     }
 }
 

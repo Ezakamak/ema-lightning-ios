@@ -61,7 +61,12 @@ struct RootView: View {
             #endif
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { model.enteredBackground() } else if phase == .active { model.becameActive(); page.lookAtClipboard() }
+            switch phase {
+            case .inactive: model.leavesScreen()
+            case .background: model.enteredBackground()
+            case .active: model.becameActive(); page.lookAtClipboard()
+            @unknown default: break
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in page.lookAtClipboard() }
         .onChange(of: player.phase) { _, phase in Announcer.shared.speechIsAudible = phase == .playing }
@@ -142,6 +147,7 @@ struct RootView: View {
     // MARK: Library changes
 
     private func rename(_ subject: RenameSubject, _ title: String) {
+        guard title != subject.title else { return }
         switch subject {
         case .recording(let recording): do { try model.rename(recording, title: title) } catch { failure = error.localizedDescription }
         case .book(let book): model.renameBook(book.id, title: title)

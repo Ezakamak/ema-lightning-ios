@@ -192,6 +192,12 @@ final class PageUITextView: UITextView {
         adjustsFontForContentSizeCategory = true
         allowsEditingTextAttributes = false
         isFindInteractionEnabled = true
+        // Red lines under words mean something else here, and a keyboard of another language would underline every Turkish word.
+        spellCheckingType = .no
+        #if compiler(>=6.2)
+        // Lines of text behind the buttons of the bar would be read as part of them.
+        if #available(iOS 26, *) { topEdgeEffect.style = .hard }
+        #endif
         tintColor = Palette.UI.brandInk
         typingAttributes = plainAttributes
         font = pageFont

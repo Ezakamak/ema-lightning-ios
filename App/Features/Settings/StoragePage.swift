@@ -32,7 +32,7 @@ struct StoragePage: View {
     private enum Question: Identifiable { case recordings, books; var id: Self { self } }
 
     var body: some View {
-        Form {
+        List {
             Section {
                 amount("Kayıtlar", count: library.recordings.count, noun: "kayıt", bytes: use.recordings)
                 if !library.recordings.isEmpty { Button("Tüm kayıtları sil…", role: .destructive) { asks = .recordings }.accessibilityIdentifier("deleteAllRecordings") }
@@ -42,11 +42,11 @@ struct StoragePage: View {
                 if !books.books.isEmpty { Button("Tüm kitapları sil…", role: .destructive) { asks = .books }.accessibilityIdentifier("deleteAllBooks") }
             }
             Section {
-                SettingsLink(title: "İndirilen sesler", value: use.voices.formatted(.byteCount(style: .file))) { page.go(.voices) }
-            } footer: { Text("Hepsi yalnızca bu cihazda durur. Uygulamayı silersen onlar da silinir.") }
+                SettingsLink(title: "İndirilen sesler", value: use.voices == 0 ? "Yok" : use.voices.formatted(.byteCount(style: .file))) { page.go(.voices) }
+            } footer: { SectionNote("Hepsi yalnızca bu cihazda durur. Uygulamayı silersen onlar da silinir.") }
             if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.warning) } }
         }
-        .dockInset()
+        .pageList().dockInset()
         .navigationTitle("Depolama").navigationBarTitleDisplayMode(.inline)
         .task(id: library.recordings.count + books.books.count) { await books.load(); use = await StorageUse.measure() }
         .confirmationDialog(asks == .books ? "Tüm kitaplar silinsin mi?" : "Tüm kayıtlar silinsin mi?", isPresented: Binding(get: { asks != nil }, set: { if !$0 { asks = nil } }), titleVisibility: .visible, presenting: asks) { question in
@@ -54,7 +54,11 @@ struct StoragePage: View {
         } message: { _ in Text("Bu işlem geri alınamaz.") }
     }
     private func amount(_ title: String, count: Int, noun: String, bytes: Int64) -> some View {
-        LabeledContent(title, value: count == 0 ? "Yok" : "\(count) \(noun), \(bytes.formatted(.byteCount(style: .file)))")
+        AdaptiveStack(horizontalAlignment: .leading, spacing: 8, verticalSpacing: 2) {
+            Text(title).frame(maxWidth: .infinity, alignment: .leading)
+            Text(count == 0 ? "Yok" : "\(count) \(noun), \(bytes.formatted(.byteCount(style: .file)))").foregroundStyle(Palette.secondary)
+        }
+        .frame(minHeight: Metrics.touch).accessibilityElement(children: .combine)
     }
     private func delete(_ question: Question) {
         switch question {

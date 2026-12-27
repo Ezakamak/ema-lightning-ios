@@ -75,6 +75,7 @@ final class UpgradeTests: XCTestCase {
         XCTAssertEqual(store.listeningText(for: named).passages.count, 2, "a short old recording can be followed")
         let joined = try XCTUnwrap(store.recordings.first { $0.id == long })
         XCTAssertEqual(joined.voiceName, "Enpe AI · Kadın 1"); XCTAssertFalse(joined.textIsExcerpt)
+        XCTAssertFalse(joined.hasOwnTitle); XCTAssertEqual(joined.name, "Bu eski kayıt birkaç parçadan birleştirilmişti ve cümle…", "old titles ended in the middle of a word")
         XCTAssertTrue(store.listeningText(for: joined).passages.isEmpty, "a long one is shown without wrong marks")
         XCTAssertEqual(store.listeningText(for: joined).text, longText)
         XCTAssertTrue(try XCTUnwrap(store.recordings.first { $0.id == book }).textIsExcerpt)

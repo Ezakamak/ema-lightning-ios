@@ -29,6 +29,49 @@ extension View {
     }
 }
 
+// MARK: Pages
+
+extension View {
+    /// Every page is the same sheet of paper with hairlines, not a set of cards.
+    func pageList() -> some View { listStyle(.plain).environment(\.defaultMinListRowHeight, Metrics.touch) }
+
+    /// The one main action of a page, held at its lower edge. The page fades away behind it.
+    @ViewBuilder
+    func mainAction<Action: View>(@ViewBuilder _ action: () -> Action) -> some View {
+        let bar = action().padding(.horizontal, Metrics.margin).padding(.top, 10).padding(.bottom, 8).frame(maxWidth: Metrics.readable).frame(maxWidth: .infinity)
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) { safeAreaBar(edge: .bottom) { bar } } else { safeAreaInset(edge: .bottom, spacing: 0) { bar.background(.bar) } }
+        #else
+        safeAreaInset(edge: .bottom, spacing: 0) { bar.background(.bar) }
+        #endif
+    }
+
+    /// Sheets are opaque: a half-high sheet of glass would show the controls behind it.
+    func paperSheet() -> some View { presentationBackground(Color(uiColor: .systemBackground)) }
+}
+
+/// The heading of a group of rows, the same on every page.
+struct SectionTitle: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+    var body: some View {
+        Text(title).font(.headline).foregroundStyle(.primary).textCase(nil)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+    }
+}
+/// A line of explanation below a group of rows.
+struct SectionNote: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View { Text(text).font(.footnote).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true).padding(.vertical, 6).listRowSeparator(.hidden) }
+}
+
+/// Two lines are enough for a title until the text is so large that two lines are two words.
+struct TitleLines: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    func body(content: Content) -> some View { content.lineLimit(typeSize.isAccessibilitySize ? nil : 2).multilineTextAlignment(.leading) }
+}
+
 // MARK: Buttons
 
 /// The one main action of a screen.

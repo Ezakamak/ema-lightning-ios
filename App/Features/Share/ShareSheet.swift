@@ -21,7 +21,7 @@ struct ShareSheet: View {
             .navigationTitle("Paylaş").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { CloseButton { exporter.cancel(); close() } } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large]).paperSheet()
         .sheet(item: $exporter.shareFile) { file in FileShareSheet(file: file).presentationDetents([.medium, .large]) }
     }
 
@@ -34,7 +34,7 @@ struct ShareSheet: View {
                     }
                     .disabled(exporter.isExporting).accessibilityIdentifier("export-\(format.rawValue)")
                 }
-            } header: { Text(recording.title).textCase(nil) } footer: { if let message = exporter.errorMessage { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.warning) } }
+            } header: { SectionTitle(recording.name) } footer: { if let message = exporter.errorMessage { Label(message, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.warning) } }
             if exporter.isExporting {
                 Section {
                     if let progress = exporter.progress { ProgressView(value: progress) { Text(exporter.label) }.tint(Palette.brandInk) } else { HStack(spacing: 10) { ProgressView(); Text(exporter.label) } }
@@ -42,7 +42,7 @@ struct ShareSheet: View {
                 }
             }
         }
-        .foregroundStyle(.primary)
+        .pageList().foregroundStyle(.primary)
     }
 }
 
@@ -58,7 +58,7 @@ private struct ShareRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if isWorking { ProgressView() }
         }
-        .contentShape(Rectangle()).accessibilityElement(children: .combine)
+        .frame(minHeight: Metrics.touch).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
 }
 
@@ -95,6 +95,7 @@ private struct BookShareList: View {
             }
             if let problem { Section { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.warning).accessibilityIdentifier("shareProblem") } }
         }
+        .pageList()
         .sheet(item: $files) { ActivityShareSheet(urls: $0.urls).presentationDetents([.medium, .large]) }
         .onDisappear { work?.cancel() }
     }
@@ -110,7 +111,7 @@ private struct BookShareList: View {
             if case .failed(let message) = job.state { Label(message, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Palette.warning) }
             if isPreparing { Button("Duraklat") { model.pausePreparing() }.accessibilityIdentifier("pausePreparing") }
             else { Button(job.manifest.completedCount == 0 ? "Hazırla" : "Hazırlamaya devam et") { model.prepare(book: job.manifest.id) }.accessibilityIdentifier("prepareBook") }
-        } footer: { Text("Hazırlanırken dinleyebilirsin. Biten bölümler korunur.") }
+        } footer: { SectionNote("Hazırlanırken dinleyebilirsin. Biten bölümler korunur.") }
     }
 
     private var ready: some View {
@@ -121,7 +122,7 @@ private struct BookShareList: View {
             row("Bölüm bölüm WAV", "Kayıpsız, büyük dosya", id: "shareChaptersWAV") { try await job.chapterFiles() }
             Button { run { _ = try await job.addToLibrary(model.library); wasAdded = true; return [] } } label: { ShareRow(title: wasAdded ? "Kayıtlara eklendi" : "Kayıtlara ekle", detail: "Kitabın tamamı tek bir kayıt olur", isWorking: false) }
                 .disabled(isWorking || wasAdded).accessibilityIdentifier("addBookToRecordings")
-        } header: { Text(job.manifest.title).textCase(nil) }
+        } header: { SectionTitle(job.manifest.title) }
     }
     private func row(_ title: String, _ detail: String, id: String, _ make: @escaping () async throws -> [URL]) -> some View {
         Button { run(make) } label: { ShareRow(title: title, detail: detail, isWorking: false) }.disabled(isWorking).accessibilityIdentifier(id)

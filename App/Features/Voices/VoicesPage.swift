@@ -40,7 +40,7 @@ struct VoicesPage: View {
                     .buttonStyle(PlainPressStyle()).accessibilityIdentifier("systemVoiceLink")
             }
         }
-        .listStyle(.plain).dockInset()
+        .pageList().dockInset()
         .navigationTitle("Sesler").navigationBarTitleDisplayMode(.large)
         .sensoryFeedback(.selection, trigger: model.voice)
         .onDisappear { preview.stop() }
@@ -103,7 +103,8 @@ private struct SimpleVoiceRow: View {
     }
 }
 private struct SelectedMark: View {
-    var body: some View { Label("Seçili", systemImage: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.brandInk).fixedSize() }
+    /// Not a `Label`: a list shows only its symbol.
+    var body: some View { HStack(spacing: 5) { Image(systemName: "checkmark"); Text("Seçili") }.font(.subheadline.weight(.semibold)).foregroundStyle(Palette.brandInk) }
 }
 
 /// One downloadable pack: its voices, and what can be done with it.
@@ -256,10 +257,7 @@ private struct VoicePackConsent: View {
                 }
                 .padding(Metrics.margin).frame(maxWidth: Metrics.readable).frame(maxWidth: .infinity)
             }
-            .safeAreaInset(edge: .bottom) {
-                Button("Kabul et ve indir, \(size)", action: accept).buttonStyle(PrimaryButtonStyle()).accessibilityIdentifier("consentAcceptButton")
-                    .padding(Metrics.margin).frame(maxWidth: Metrics.readable)
-            }
+            .mainAction { Button("Kabul et ve indir, \(size)", action: accept).buttonStyle(PrimaryButtonStyle()).accessibilityIdentifier("consentAcceptButton") }
             .navigationTitle("Sesi indir").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { CloseButton(action: cancel).accessibilityIdentifier("consentCancelButton") } }
         }

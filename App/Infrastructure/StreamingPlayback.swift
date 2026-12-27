@@ -285,6 +285,7 @@ final class StreamingPlayback: ObservableObject {
 
     private func schedule(_ buffer: AVAudioPCMBuffer, seconds: Double) {
         guard let node else { return }
+        if startsAfresh { engine?.stop(); startsAfresh = false }
         pendingBuffers += 1
         inFlightSeconds += seconds; runScheduled += seconds
         let token = generation
@@ -355,10 +356,16 @@ final class StreamingPlayback: ObservableObject {
     }
 
     /// Takes everything off the player. Started again on a running engine, the reading ahead of the speed unit would swallow the
-    /// beginning of the new place, so with it the engine starts afresh.
-    private func clearPlayer() {
-        node?.stop()
-        if usesPitch { engine?.stop() }
+    /// beginning of the new place, so with it the engine starts afresh, right before the next audio: an engine that runs, even in
+    /// silence, keeps the app awake behind a locked screen while the next part is made.
+    private func clearPlayer() { node?.stop(); startsAfresh = usesPitch }
+    private var startsAfresh = false
+
+    /// Takes the loudspeaker while the app is still on the screen: iOS does not let a sound begin behind it otherwise.
+    func claimSpeaker() {
+        guard !manual else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+        try? AVAudioSession.sharedInstance().setActive(true)
     }
 
     private func buildGraph(format incoming: AVAudioFormat) throws {

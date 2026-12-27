@@ -483,7 +483,7 @@ final class SpeechViewModel: ObservableObject {
 
     func content(for recording: SpeechRecording) -> Player.Content {
         let library = library
-        return Player.Content(track: .init(source: .recording(recording.id), title: recording.title, voice: recording.voiceName, titleIsPrivate: !recording.hasOwnTitle),
+        return Player.Content(track: .init(source: .recording(recording.id), title: recording.name, voice: recording.voiceName, titleIsPrivate: !recording.hasOwnTitle),
                               parts: [.init(seconds: recording.duration, characters: recording.text.count)], files: [library.url(for: recording)],
                               text: { _ in library.listeningText(for: recording) })
     }
@@ -570,7 +570,7 @@ final class SpeechViewModel: ObservableObject {
     }
     func rename(_ recording: SpeechRecording, title: String) throws {
         try library.rename(recording, title: title)
-        if let renamed = library.recordings.first(where: { $0.id == recording.id }) { player.rename(.recording(recording.id), title: renamed.title, isPrivate: !renamed.hasOwnTitle) }
+        if let renamed = library.recordings.first(where: { $0.id == recording.id }) { player.rename(.recording(recording.id), title: renamed.name, isPrivate: !renamed.hasOwnTitle) }
     }
 
     func renameBook(_ id: UUID, title: String) {
@@ -670,13 +670,28 @@ final class SpeechViewModel: ObservableObject {
         waitingBook = bookToContinue ?? waitingBook
         stopBook()
     }
+    /// The screen is about to go off. A text that is still being prepared will be heard all the same.
+    func leavesScreen() { if player.phase == .preparing { streaming.claimSpeaker() } }
     func enteredBackground() {
         player.savePlace(); draft.save()
         cancelBackgroundWork()
-        if player.phase != .playing, player.phase != .waiting { holdRenderers() }
+        if player.phase.isBusy { stayAwake() } else { holdRenderers() }
         ema.isInBackground = true
     }
+    /// A few seconds from iOS until there is sound, which then keeps the app awake by itself.
+    private var awake = UIBackgroundTaskIdentifier.invalid
+    private func stayAwake() {
+        guard player.phase != .playing, awake == .invalid else { return }
+        awake = UIApplication.shared.beginBackgroundTask(withName: "İlk ses") { [weak self] in
+            MainActor.assumeIsolated { self?.holdRenderers(); self?.letSleep() }
+        }
+    }
+    private func letSleep() {
+        guard awake != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(awake); awake = .invalid
+    }
     func becameActive() {
+        letSleep()
         guard ema.isInBackground else { return }
         ema.isInBackground = false
         if heldBack { heldBack = false; longJob?.start(from: player.place.part) }
@@ -685,11 +700,12 @@ final class SpeechViewModel: ObservableObject {
     private func playerChanged(to phase: Player.Phase) {
         updateIdleTimer()
         ema.waveMoves = phase == .playing || phase == .preparing || phase == .waiting
+        if phase == .playing || !phase.isBusy { letSleep() }
         // Paused from the lock screen: iOS may suspend the app now.
         if ema.isInBackground, !phase.isBusy { holdRenderers() }
     }
 
-        // MARK: Speed comparison (Core ML compute units)
+    // MARK: Speed comparison (Core ML compute units)
 
     private static let benchmarkText = "Sabah erkenden kalkıp pencereyi açtığımda şehrin üzerinde ince bir sis vardı. Denizden gelen soğuk rüzgâr perdeleri hafifçe kıpırdatıyordu. Kahvemi alıp balkona çıktım ve sokakta yürüyen insanları izledim. Bir süre sonra komşumuz Ayşe Hanım elinde dolu poşetlerle göründü; bana el sallayıp gülümsedi. Pazar yerinde 25 farklı tezgâh vardı ve her birinin önünde küçük bir kalabalık toplanmıştı."
 

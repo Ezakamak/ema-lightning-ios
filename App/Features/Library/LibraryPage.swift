@@ -29,8 +29,7 @@ struct LibraryPage: View {
                 Section { ForEach(foundRecordings) { recording in recordingRow(recording) } } header: { SectionTitle("Kayıtlar") }
             }
         }
-        .listStyle(.plain)
-        .dockInset()
+        .pageList().dockInset()
         .overlay { emptyState }
         .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Kitaplıkta ara")
         .navigationTitle("Kitaplık").navigationBarTitleDisplayMode(.large)
@@ -151,14 +150,14 @@ private struct RecordingRow: View {
     let state: RowState
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(recording.title).font(.system(.body, design: .serif).weight(state == .resting ? .regular : .semibold)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading)
+            Text(recording.name).font(.system(.body, design: .serif).weight(state == .resting ? .regular : .semibold)).foregroundStyle(.primary).modifier(TitleLines())
             (Text(Image(systemName: state == .playing ? "pause.fill" : "play.fill")).font(.caption2) + Text("  " + detail)).font(.footnote).foregroundStyle(state == .resting ? Palette.secondary : Palette.brandInk)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 12).padding(.trailing, 44)
         .marginMark(state != .resting)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(recording.title)
+        .accessibilityLabel(recording.name)
         .accessibilityValue("\(state == .playing ? "Çalıyor, " : state == .paused ? "Duraklatıldı, " : "")\(PlainDate.text(recording.createdAt)), \(recording.voiceName), \(ListeningTime.spoken(recording.duration))")
         .accessibilityHint("Çalar ve sayfasını açar")
         .accessibilityAddTraits(.startsMediaSession)
@@ -187,7 +186,7 @@ private struct BookRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(book.title).font(.system(.title3, design: .serif).weight(.semibold)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading).padding(.trailing, 44)
+            Text(book.title).font(.system(.title3, design: .serif).weight(.semibold)).foregroundStyle(.primary).modifier(TitleLines()).padding(.trailing, 44)
             Text(isPreparing && entry != nil ? preparing : book.voiceName).font(.footnote).foregroundStyle(Palette.secondary).padding(.trailing, 44)
             ChapterProgress(starts: book.chapterStarts, parts: book.parts, heard: entry?.isFinished == true ? 1 : entry?.fraction ?? 0, ready: book.readyFraction)
                 .padding(.top, 10).padding(.bottom, 4)

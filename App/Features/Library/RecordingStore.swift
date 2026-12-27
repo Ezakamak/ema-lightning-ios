@@ -20,8 +20,15 @@ struct SpeechRecording: Codable, Identifiable, Hashable, Sendable {
         if let voice = label.components(separatedBy: " · ").dropFirst().last, VoicePack.pack(forVoice: voice) != nil { return VoicePack.displayName(forVoice: voice) }
         return label.hasPrefix("EMA") ? "EMA" : label
     }
-    /// Made from the first words of the text, so it shows what the user typed; a name they chose does not.
-    var hasOwnTitle: Bool { title != RecordingStore.title(for: text) }
+    /// Made from the first words of the text, so it shows what the user typed; a name they chose does not. Before 1.5 such a title ended
+    /// after 52 characters, in the middle of a word.
+    var hasOwnTitle: Bool { title != RecordingStore.title(for: text) && title != String(RecordingStore.flat(text).prefix(52)) }
+    /// The title as it is shown: whole words, with "…" where the text goes on.
+    var name: String {
+        guard !hasOwnTitle else { return title }
+        let start = RecordingStore.title(for: text)
+        return start.count < RecordingStore.flat(text).count ? start + "…" : start
+    }
     private static let bookMark = " · sesli kitap"
 }
 
@@ -46,7 +53,14 @@ final class RecordingStore: ObservableObject {
     }
     func url(for recording: SpeechRecording) -> URL { directory.appendingPathComponent(recording.filename) }
     private func timelineURL(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString + ".timeline.json") }
-    nonisolated static func title(for text: String) -> String { String(text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(52)) }
+    nonisolated static func flat(_ text: String) -> String { text.prefix(400).split(whereSeparator: { $0.isWhitespace }).joined(separator: " ") }
+    /// The first words of a text, up to 60 characters.
+    nonisolated static func title(for text: String) -> String {
+        let flat = flat(text)
+        guard flat.count > 60 else { return flat }
+        let start = flat.prefix(61)
+        return String(start[..<(start.lastIndex(of: " ") ?? start.index(before: start.endIndex))]).trimmingCharacters(in: CharacterSet(charactersIn: " ,;:–-"))
+    }
 
     /// The text with the second at which each sentence is heard. Long recordings from before 1.5 have no times: their text is shown
     /// without following, because an estimate would drift away from the sound.

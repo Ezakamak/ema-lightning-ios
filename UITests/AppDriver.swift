@@ -12,7 +12,9 @@ struct AppDriver {
     Kahvemi alıp balkona çıktım ve sokakta yürüyen insanları izledim. Bir süre sonra komşumuz Ayşe Hanım elinde dolu poşetlerle göründü; bana el sallayıp gülümsedi. \
     Pazar yerinde yirmi beş farklı tezgâh vardı ve her birinin önünde küçük bir kalabalık toplanmıştı.
     """
-    static let shortText = "Merhaba dünya. Bu kısa bir deneme metnidir."
+    /// About eleven seconds of sound: long enough to be caught playing on a slow machine.
+    static let shortText = "Merhaba dünya. Bu kısa bir deneme metnidir ve birkaç cümleden oluşur. Rüzgâr bugün denizden esiyor. Akşama doğru hava biraz serinleyecek, yanına bir ceket al."
+    static let dark = ["-appearance", "2"]
 
     /// `fresh` false keeps what the last launch left behind.
     func launch(_ extra: [String] = [], environment: [String: String] = [:], fresh: Bool = true) {
@@ -46,8 +48,8 @@ struct AppDriver {
         XCTAssertEqual(XCTWaiter().wait(for: [expectation], timeout: timeout), .completed, "\(element) is still there", file: file, line: line)
     }
     func waitUntilItReads(timeout: TimeInterval = 120, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(playPause.waitForExistence(timeout: timeout), "nothing is being read; error: \(error.exists ? error.label : "none")", file: file, line: line)
-        wait(playPause, "label == %@", "Duraklat", timeout: 20, file: file, line: line)
+        let reads = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND label == %@", "Duraklat"), object: playPause)
+        XCTAssertEqual(XCTWaiter().wait(for: [reads], timeout: timeout), .completed, "nothing is being read; error: \(error.exists ? error.label : "none")", file: file, line: line)
     }
 
     // MARK: Writing
@@ -96,7 +98,8 @@ struct AppDriver {
         row.tap()
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10), "\(title) did not open", file: file, line: line)
     }
-    func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+    /// The way back in the topmost bar: below a sheet the bar of the page is still in the hierarchy.
+    func back() { app.navigationBars.element(boundBy: app.navigationBars.count - 1).buttons.element(boundBy: 0).tap() }
 
     /// Scrolls in short, slow steps until the element lies above the control strip. (A swipe passes whole rows at the largest text size,
     /// and a row that is scrolled out of a lazy list leaves the accessibility tree.)

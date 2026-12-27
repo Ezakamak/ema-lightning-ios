@@ -73,24 +73,22 @@ struct ImportSheet: View {
                 .padding(.vertical, 6)
             }
             if let warnings = session.document?.warnings, !warnings.isEmpty {
-                Section("Bilmen gerekenler") { ForEach(warnings, id: \.self) { Text($0).font(.footnote).foregroundStyle(Palette.secondary) } }
+                Section { ForEach(warnings, id: \.self) { Text($0).font(.footnote).foregroundStyle(Palette.secondary) } } header: { SectionTitle("Bilmen gerekenler") }
             }
-            Section("Bölümler") {
+            Section {
                 ForEach(session.document?.chapters ?? []) { chapter in
                     NavigationLink(value: chapter.id) { ChapterRow(title: chapter.title, characters: chapter.text.count) }
                         .swipeActions { Button("Çıkar", role: .destructive) { remove(chapter) } }
                         .accessibilityHint("Bölümü okur ve düzeltirsin")
                 }
-            }
-            Section { Text("Yalnızca seslendirme hakkına sahip olduğun metinleri kullan.").font(.footnote).foregroundStyle(Palette.secondary) }
+            } header: { SectionTitle("Bölümler") } footer: { SectionNote("Yalnızca seslendirme hakkına sahip olduğun metinleri kullan.") }
         }
-        .listStyle(.insetGrouped).scrollDismissesKeyboard(.interactively)
+        .pageList().scrollDismissesKeyboard(.interactively)
         .navigationDestination(for: Int.self) { id in ChapterEditor(session: session, id: id) }
-        .safeAreaInset(edge: .bottom) {
+        .mainAction {
             Button { if let document = session.document { listen(document) } } label: { Label("Dinle", systemImage: "play.fill") }
                 .buttonStyle(PrimaryButtonStyle()).disabled(session.document?.chapters.isEmpty != false)
                 .accessibilityIdentifier("createAudiobook").accessibilityHint("Kitabı kitaplığa ekler ve okumaya başlar").accessibilityAddTraits(.startsMediaSession)
-                .padding(.horizontal, Metrics.margin).padding(.bottom, 8).frame(maxWidth: Metrics.readable)
         }
     }
     private func remove(_ chapter: ImportedChapter) {
@@ -174,13 +172,13 @@ struct ChaptersSheet: View {
                     .listRowInsets(EdgeInsets(top: 6, leading: Metrics.margin, bottom: 6, trailing: Metrics.margin))
                     .id(index)
                 }
-                .listStyle(.plain)
+                .pageList()
                 .onAppear { proxy.scrollTo(player.chapter, anchor: .center) }
             }
             .navigationTitle(player.track?.title ?? "Bölümler").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { CloseButton(action: close) } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large]).paperSheet()
     }
     private func length(_ chapter: ListeningText.Chapter) -> String {
         guard let parts = player.content?.parts, parts.indices.contains(chapter.parts.lowerBound), chapter.parts.upperBound <= parts.count else { return "" }

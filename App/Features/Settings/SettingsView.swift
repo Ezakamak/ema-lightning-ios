@@ -48,23 +48,13 @@ struct SettingsPage: View {
             Section {
                 Button { showsTipJar = true } label: { Label("EMA Lightning’i Destekle", systemImage: "heart").foregroundStyle(.primary).frame(minHeight: Metrics.touch) }
                     .accessibilityHint("Destek seçeneklerini açar. Destek isteğe bağlıdır.").accessibilityIdentifier("supportRow")
-            } footer: { Text("Uygulama herkes için ücretsiz ve reklamsız kalır. Destek hiçbir özelliği değiştirmez.").font(.footnote).foregroundStyle(Palette.secondary) }
+            } footer: { SectionNote("Uygulama herkes için ücretsiz ve reklamsız kalır. Destek hiçbir özelliği değiştirmez.") }
         }
-        .listStyle(.plain)
+        .pageList()
         .dockInset()
         .navigationTitle("Ayarlar").navigationBarTitleDisplayMode(.large)
         .sheet(isPresented: $showsTipJar) { TipJarView(store: .shared) }
-        .task { storage = await StorageUse.measure().total.formatted(.byteCount(style: .file)) }
-    }
-}
-
-/// The heading of a group of rows, the same on every page.
-struct SectionTitle: View {
-    let title: String
-    init(_ title: String) { self.title = title }
-    var body: some View {
-        Text(title).font(.headline).foregroundStyle(.primary).textCase(nil)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+        .task { let total = await StorageUse.measure().total; storage = total == 0 ? "Boş" : total.formatted(.byteCount(style: .file)) }
     }
 }
 

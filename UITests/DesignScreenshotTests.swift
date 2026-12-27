@@ -15,10 +15,8 @@ final class DesignScreenshotTests: XCTestCase {
         guard let root = ProcessInfo.processInfo.environment["UI_SCREENSHOT_DIR"] else { throw XCTSkip("Set UI_SCREENSHOT_DIR to capture design screenshots") }
         directory = URL(fileURLWithPath: root).appendingPathComponent(UIDevice.current.name.replacingOccurrences(of: " ", with: "-"), isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        XCUIDevice.shared.appearance = .light
         XCUIDevice.shared.orientation = .portrait
     }
-    override func tearDown() { XCUIDevice.shared.appearance = .light }
 
     private func pause(_ seconds: Double = 0.8) { Thread.sleep(forTimeInterval: seconds) }
     private func shot(_ name: String) {
@@ -154,8 +152,7 @@ final class DesignScreenshotTests: XCTestCase {
     // MARK: Dark, largest text
 
     func testDarkAppearance() {
-        XCUIDevice.shared.appearance = .dark
-        driver.launch()
+        driver.launch(AppDriver.dark)
         XCTAssertTrue(driver.element("exampleText").waitForExistence(timeout: 30)); pause()
         shot("50-koyu-bos")
         driver.write(AppDriver.longText); driver.closeKeyboard()
@@ -167,6 +164,17 @@ final class DesignScreenshotTests: XCTestCase {
         shot("53-koyu-kitaplik")
         app.buttons["settingsButton"].tap(); pause()
         shot("54-koyu-ayarlar")
+    }
+
+    func testDarkBook() {
+        driver.launch(AppDriver.dark, environment: SampleDocument.book)
+        XCTAssertTrue(app.buttons["createAudiobook"].waitForExistence(timeout: 40)); pause(1)
+        shot("55-koyu-kitap-acma")
+        app.buttons["createAudiobook"].tap()
+        driver.waitUntilItReads(); pause(6)
+        shot("56-koyu-kitap-okunuyor")
+        driver.goToLibrary(); pause()
+        shot("57-koyu-kitaplik-kitap")
     }
 
     func testLargestText() {

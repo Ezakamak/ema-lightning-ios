@@ -35,8 +35,7 @@ struct TipJarView: View {
                     Section { status }
                 }
             }
-            .listStyle(.insetGrouped)
-            
+            .pageList()
             .navigationTitle("Destek ol").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { CloseButton { dismiss() }.accessibilityIdentifier("tipClose") }

@@ -100,7 +100,7 @@ struct BookMenuItems: View {
 enum RenameSubject: Identifiable, Equatable {
     case recording(SpeechRecording), book(BookStore.Book)
     var id: UUID { switch self { case .recording(let item): return item.id; case .book(let item): return item.id } }
-    var title: String { switch self { case .recording(let item): return item.title; case .book(let item): return item.title } }
+    var title: String { switch self { case .recording(let item): return item.name; case .book(let item): return item.title } }
 }
 typealias DeleteSubject = RenameSubject
 
