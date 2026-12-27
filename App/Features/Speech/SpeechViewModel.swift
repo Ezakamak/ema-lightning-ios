@@ -197,7 +197,7 @@ final class SpeechViewModel: ObservableObject {
         if defaults.string(forKey: Self.choiceKey) == "alternative", VoicePackCatalog.shared.isInstalled(voice: alternativeVoiceID) { choice = .alternative }
         // Deleting the pack (or a failed refresh) must never leave the app pointing at a voice that is gone.
         packObservation = VoicePackCatalog.shared.stateChanges.sink { [weak self] change in
-            if change.state != .installed { self?.ema.packChanged(change.packID) }
+            if change.state == .notInstalled { self?.ema.packWasRemoved(change.packID) }
             guard let self, self.choice == .alternative, change.state != .installed,
                   change.packID == VoicePack.pack(forVoice: self.alternativeVoiceID)?.id else { return }
             self.choice = .ema
@@ -233,8 +233,13 @@ final class SpeechViewModel: ObservableObject {
     private func textChanged(from old: String) {
         draft.changed(text)
         if problem != nil { problem = nil }
-        // Someone who writes wants to listen soon: the engine gets ready meanwhile.
-        if !isGenerating, renderingBook == nil, injectedAction == nil, choice != .system, !text.isEmpty { ema.activeVoice = currentAlternativeVoice; ema.warmUp() }
+        prepareEngine()
+    }
+    /// Someone who writes, or finds yesterday's text on the page, wants to listen soon: the engine gets ready meanwhile.
+    private func prepareEngine() {
+        guard !isGenerating, renderingBook == nil, injectedAction == nil, choice != .system, voiceIsReady(voice), !text.isEmpty else { return }
+        ema.activeVoice = currentAlternativeVoice
+        ema.warmUp()
     }
     /// The text on screen is the one the player has.
     var textIsLoaded: Bool { spokenText != nil && spokenText == Self.trimmed(text) }
@@ -637,6 +642,7 @@ final class SpeechViewModel: ObservableObject {
 
     /// Opens what was heard last, paused at its place.
     func restoreLast() async {
+        prepareEngine()
         await books.load()
         guard player.track == nil, let source = player.lastSource else { return }
         switch source {

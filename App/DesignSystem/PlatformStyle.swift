@@ -57,7 +57,7 @@ struct TileButtonStyle: ButtonStyle {
         configuration.label
             .font(.subheadline.weight(.semibold)).foregroundStyle(.primary).multilineTextAlignment(.center)
             .padding(.horizontal, 16).padding(.vertical, 10)
-            .frame(maxWidth: fillsWidth ? .infinity : nil, minWidth: Metrics.touch, minHeight: Metrics.touch)
+            .frame(minWidth: Metrics.touch, maxWidth: fillsWidth ? .infinity : nil, minHeight: Metrics.touch)
             .background(Palette.tile, in: Capsule())
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.45)
             .contentShape(Capsule())

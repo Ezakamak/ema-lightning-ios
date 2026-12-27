@@ -552,7 +552,7 @@ jobs:
           set -o pipefail
           mkdir -p build
           xcodebuild build-for-testing -project EMALightning.xcodeproj -scheme EMALightning -destination 'generic/platform=iOS Simulator' \
-            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/focused-tests.log
+            -IDEBuildingContinueBuildingAfterErrors=YES ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/focused-tests.log
       - name: Run the requested tests
         if: ${{ inputs.focused_tests != 'build' }}
         env:

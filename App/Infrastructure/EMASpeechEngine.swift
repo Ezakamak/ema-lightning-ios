@@ -283,10 +283,10 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         webView.loadHTMLString(Self.idleHTML, baseURL: nil)
     }
 
-    /// The files of a pack are going away: nothing may keep them open or serve them.
-    func packChanged(_ packID: String) {
+    /// The files of a pack are gone: nothing may keep them open or serve them.
+    func packWasRemoved(_ packID: String) {
         if let voice = warm?.op.voice, VoicePack.pack(forVoice: voice)?.id == packID { dropWarmSession() }
-        voiceRenderer.releaseModels()
+        if voiceRenderer.loadedSource?.directory.lastPathComponent == packID { voiceRenderer.releaseModels() }
     }
 
     /// Gets the voice ready while the user is still typing: the engine starts and speaks one word that nobody hears.

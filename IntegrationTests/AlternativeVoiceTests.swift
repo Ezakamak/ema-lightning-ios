@@ -541,7 +541,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
 
         let directory = try XCTUnwrap(store.installedDirectory)
         store.delete()
-        engine.packChanged(store.pack.id)
+        engine.packWasRemoved(store.pack.id)
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
         engine.activeVoice = "yazgi-female-01"
         do { _ = try await engine.render(SpeechRequest(text: "Merhaba.")); XCTFail("a deleted voice must not render") }
