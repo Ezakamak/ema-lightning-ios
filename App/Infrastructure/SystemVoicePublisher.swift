@@ -63,11 +63,11 @@ final class SystemVoicePublisher: ObservableObject {
     }
 
     var statusText: String {
-        if !isSupported { return "Bu derlemede uygulama ile sistem sesi arasında paylaşılan alan yok; seçenek kullanılamaz." }
-        if writeFailed { return "Ses listesi sistem sesiyle paylaşılamadı. Boş alanı kontrol edip seçeneği yeniden aç." }
-        if !isEnabled { return "Kapalı. VoiceOver’da yalnızca EMA Lightning – Türkçe görünür." }
-        return offeredVoices == 0 ? "Açık, ama paylaşılabilen ses yok. Sesi silip yeniden indir."
-            : "Açık: \(offeredVoices) ses iOS’a sunuluyor. Listede görünmeleri bir süre alabilir."
+        if !isSupported { return "Bu sürümde kullanılamıyor." }
+        if writeFailed { return "Sesler VoiceOver’a eklenemedi. Boş yer olduğundan emin ol, sonra bu seçeneği kapatıp yeniden aç." }
+        if !isEnabled { return "Kapalı. VoiceOver’da yalnızca EMA görünür." }
+        return offeredVoices == 0 ? "Açık, ama eklenecek ses bulunamadı. Sesleri silip yeniden indir."
+            : "Açık. \(offeredVoices) ses VoiceOver listesine eklendi, görünmeleri biraz sürebilir."
     }
 }
 

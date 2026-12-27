@@ -3,6 +3,7 @@
 // existing bridge, render session and Swift validation are reused unchanged. Models are the user-downloaded, hash-verified
 // files served from ../models-enpe/ by the local loopback server; nothing is fetched from the internet.
 import { EnpeEngine, VOICES, RATE, pcm16Wav } from './enpe-engine.js';
+import { applyPronunciations } from '../text-preparation.js'; // the dictionary matcher of the EMA voice and of the native engines
 const params = new URL(self.location.href).searchParams;
 const requestID = params.get('request');
 const voice = params.get('voice');
@@ -51,7 +52,7 @@ self.onmessage = async ({ data }) => {
       throw new Error('Invalid text (maximum 1000 user-visible characters)');
     const engine = await (enginePromise ??= load());
     stage('normalization', 'running');
-    const sentences = engine.prepare(data.text, data.pronunciations ?? []);
+    const sentences = engine.prepare(applyPronunciations(data.text, data.pronunciations ?? []), []);
     if (!sentences.length) throw new Error('Metinde okunabilir Türkçe sözcük bulunamadı.');
     stage('normalization', 'success', `${sentences.length} cümle hazır; metin loglanmadı`);
     stage('synthesis', 'running');

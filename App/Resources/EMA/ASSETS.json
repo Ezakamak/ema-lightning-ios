@@ -32,8 +32,8 @@
     },
     {
       "path": "alt/antalia-worker.js",
-      "bytes": 4830,
-      "sha256": "b8d855d7f093fee0393249e35e80e563e61920b0b361ab4801270738ff84aa1f"
+      "bytes": 4960,
+      "sha256": "55157a51909e58b365c021fb09e93f4945100cf309f6abc55c2c1233e01497cb"
     },
     {
       "path": "alt/enpe-engine.js",
@@ -42,8 +42,8 @@
     },
     {
       "path": "alt/enpe-worker.js",
-      "bytes": 4676,
-      "sha256": "cec30f36f819395cd5e21e4e5f4f6882a0685e167c7658380f2daf2562b02f37"
+      "bytes": 4832,
+      "sha256": "e33e667a40f05454dc40b774ea36f6b1d56443136648ecd340743f09354120cc"
     },
     {
       "path": "bridge.js",
@@ -457,8 +457,8 @@
     },
     {
       "path": "text-preparation.js",
-      "bytes": 12569,
-      "sha256": "51806e38df3b36a45aa1f58630fa68cdb993a95112622dffc2122715d38a9bc3"
+      "bytes": 12566,
+      "sha256": "29b081316e3432a8ad058d8f91a59fb4ae626dbe3d9af928cd926bb6abaf99e4"
     },
     {
       "path": "tts.js",
@@ -467,8 +467,8 @@
     },
     {
       "path": "viewport.css",
-      "bytes": 274,
-      "sha256": "632b8fadcfdf7cd42bad3bda937debfea284716695f2b5686101de5911084c37"
+      "bytes": 870,
+      "sha256": "7bdf6f453a0fb37e0d4ea69bea93c3fa2610a4df371aaf7110fe75046964b016"
     },
     {
       "path": "worker.js",

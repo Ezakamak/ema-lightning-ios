@@ -7,7 +7,7 @@ import SpeechCore
 final class SystemSpeechEngine: NSObject, SpeechEngine, AVSpeechSynthesizerDelegate {
     enum EngineError: LocalizedError {
         case turkishVoiceUnavailable
-        var errorDescription: String? { "Türkçe sistem sesi bulunamadı. Ayarlar’dan Türkçe ses indirin." }
+        var errorDescription: String? { "Cihazda Türkçe Apple sesi yok. Ayarlar’dan bir Türkçe ses indir." }
     }
     let displayName = "Apple Türkçe sistem sesi"
     private let synthesizer = AVSpeechSynthesizer()

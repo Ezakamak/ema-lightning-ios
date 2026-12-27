@@ -13,15 +13,15 @@ struct TipJarView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    Text("EMA Lightning herkes için ücretsiz ve reklamsız kalır. Bu bahşişler tamamen isteğe bağlıdır; hiçbir özelliği açmaz, ayrıcalık ya da abonelik sağlamaz. Her bahşiş tek seferlik bir ödemedir ve Apple üzerinden alınır.")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                PageSection {
+                    Text("EMA Lightning herkes için ücretsiz ve reklamsız kalır. Destek isteğe bağlı ve tek seferliktir, hiçbir özelliği açmaz. Ödeme App Store üzerinden yapılır.")
+                        .font(.subheadline).foregroundStyle(Palette.secondary)
                         .accessibilityIdentifier("tipIntro")
                 }
                 if let notice = store.notice {
-                    Section { NoticeRow(notice: notice) }
+                    PageSection { NoticeRow(notice: notice) }
                 }
-                Section {
+                PageSection {
                     ForEach(TipTier.all) { tier in
                         TipRow(tier: tier, product: store.product(for: tier), loadState: store.loadState,
                                purchasingID: store.purchasingID, canPay: store.canMakePayments) { product in
@@ -32,20 +32,16 @@ struct TipJarView: View {
                 // Status lives in ordinary rows, not in a section footer: Apple's Dynamic Type audit flags footer text as
                 // "partially unsupported" in this list (CI, iPhone and iPad), while row text passes.
                 if store.loadState != .loaded || !store.canMakePayments {
-                    Section { status }
+                    PageSection { status }
                 }
             }
-            .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden).background(StudioStyle.background)
+            .pageList()
             .navigationTitle("Destek ol").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Kapat") { dismiss() }.accessibilityIdentifier("tipClose")
-                }
+                ToolbarItem(placement: .topBarLeading) { CloseButton { dismiss() }.accessibilityIdentifier("tipClose") }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: store.notice)
         }
-        .tint(StudioStyle.accent)
         .interactiveDismissDisabled(store.purchasingID != nil)
         .task {
             store.isPresented = true
@@ -55,7 +51,7 @@ struct TipJarView: View {
         }
         .onDisappear { store.isPresented = false }
         .onChange(of: store.notice) { _, notice in
-            if let notice { AccessibilityNotification.Announcement(NoticeRow.text(for: notice)).post() }
+            if let notice { Announcer.shared.say(NoticeRow.text(for: notice), .important) }
         }
     }
 
@@ -66,17 +62,17 @@ struct TipJarView: View {
                 .accessibilityElement(children: .combine)
         case .failed(let failure):
             Text(failure == .offline
-                 ? "İnternet bağlantısı yok gibi görünüyor. Destek seçenekleri bağlantı gelince yüklenir."
+                 ? "İnternet bağlantısı yok. Bağlanınca yeniden dene."
                  : "Destek seçenekleri şu an yüklenemedi.")
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(Palette.secondary)
                 .accessibilityIdentifier("tipLoadError")
-            Button("Tekrar dene") { Task { await store.loadProducts() } }
+            Button("Yeniden dene") { Task { await store.loadProducts() } }
                 .accessibilityIdentifier("tipRetry")
         case .loaded:
             EmptyView()
         }
         if !store.canMakePayments {
-            Text("Bu cihazda uygulama içi satın almalar kapalı.").font(.subheadline).foregroundStyle(.secondary)
+            Text("Bu cihazda uygulama içi satın almalar kapalı.").font(.subheadline).foregroundStyle(Palette.secondary)
         }
     }
 }
@@ -97,14 +93,14 @@ private struct TipRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(tier.title).font(.subheadline.weight(.semibold))
-                Text(tier.description).font(.caption).foregroundStyle(.secondary)
+                Text(tier.title).font(.body.weight(.semibold))
+                Text(tier.description).font(.footnote).foregroundStyle(Palette.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             action
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6).fullWidthSeparator()
     }
 
     @ViewBuilder private var action: some View {
@@ -115,15 +111,15 @@ private struct TipRow: View {
             } else {
                 Button(product.displayPrice) { buy(product) }
                     .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    .buttonStyle(TileButtonStyle())
                     .disabled(purchasingID != nil || !canPay)
                     .accessibilityLabel("\(tier.title), \(product.displayPrice)")
-                    .accessibilityHint("Apple’ın satın alma onay ekranını açar. Tek seferlik, isteğe bağlı bahşiş.")
+                    .accessibilityHint("Apple’ın onay ekranını açar")
                     .accessibilityIdentifier("tipBuy-\(tier.id)")
             }
         } else if loadState == .loaded {
             // Loaded, but App Store did not return this product: no price and no button rather than a fake one.
-            Text("Şu an yok").font(.caption).foregroundStyle(.secondary)
+            Text("Şu an yok").font(.caption).foregroundStyle(Palette.secondary)
         }
     }
 }
@@ -135,7 +131,7 @@ private struct NoticeRow: View {
         Label {
             Text(Self.text(for: notice)).font(.subheadline)
         } icon: {
-            Image(systemName: icon).foregroundStyle(notice == .thanks ? StudioStyle.accent : .secondary)
+            Image(systemName: icon).foregroundStyle(notice == .thanks ? Palette.brandInk : Palette.secondary)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("tipNotice")
@@ -153,7 +149,7 @@ private struct NoticeRow: View {
         case .thanks: "Teşekkürler! Desteğin EMA Lightning’in gelişmesine güç veriyor."
         case .pending: "Satın alma onay bekliyor. Onaylanırsa işlem kendiliğinden tamamlanır."
         case .offline: "İnternet bağlantısı yok. Bağlantı gelince yeniden deneyebilirsin."
-        case .notAllowed: "Bu hesapta veya cihazda uygulama içi satın alma kullanılamıyor."
+        case .notAllowed: "Bu hesapta ya da cihazda uygulama içi satın alma kullanılamıyor."
         case .failed: "Satın alma tamamlanamadı. Daha sonra yeniden deneyebilirsin."
         }
     }

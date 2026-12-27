@@ -4,6 +4,7 @@
 // user-downloaded, hash-verified files served from ../models-antalia/ by the local loopback server; nothing is fetched from
 // the internet.
 import { VOICES, RATE, loadAntalia, renderAntalia, pcm16Wav } from './antalia-pipeline.js';
+import { applyPronunciations } from '../text-preparation.js'; // the dictionary matcher of the EMA voice and of the native engines
 const params = new URL(self.location.href).searchParams;
 const requestID = params.get('request');
 const voice = params.get('voice');
@@ -51,8 +52,7 @@ self.onmessage = async ({ data }) => {
     stage('normalization', 'running');
     // The text frontend and the synthesis run inside one call; report them as separate stages so the synthesis is not
     // timed by the normalisation watchdog, and send progress per chunk so a long text on a slow device is not cut off.
-    const rendered = await renderAntalia(antalia, data.text, {
-      pronunciations: data.pronunciations ?? [],
+    const rendered = await renderAntalia(antalia, applyPronunciations(data.text, data.pronunciations ?? []), {
       onModelText: (modelText) => {
         if (!modelText.trim()) throw new Error('Metinde okunabilir Türkçe sözcük bulunamadı.');
         stage('normalization', 'success', 'Model metni hazır; metin loglanmadı');

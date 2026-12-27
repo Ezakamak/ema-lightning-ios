@@ -38,7 +38,7 @@ final class PronunciationSyncService: ObservableObject {
     @Published private(set) var dictionary: CentralDictionary?
     @Published private(set) var lastSuccess: Date?
     @Published private(set) var checking = false
-    @Published private(set) var message = "Kayıtlı sözlük çevrimdışı kullanıma hazır."
+    @Published private(set) var message = "Hazır liste internetsiz de çalışır."
     private let session: URLSession
     private let directory: URL
     private let defaults: UserDefaults
@@ -134,8 +134,8 @@ final class PronunciationSyncService: ObservableObject {
             defaults.set(nextAttempt, forKey: "pronunciation.nextCheck")
             defaults.set(failures, forKey: "pronunciation.syncFailures")
             if let network = error as? URLError, network.code == .notConnectedToInternet {
-                message = "İnternet bağlantısı yok. Kayıtlı sözlük kullanılıyor."
-            } else { message = "Güncelleme kontrol edilemedi. Seslendirme çevrimdışı çalışmaya devam ediyor." }
+                message = "İnternet bağlantısı yok. Eldeki liste kullanılıyor."
+            } else { message = "Güncelleme kontrol edilemedi. Eldeki liste kullanılıyor." }
         }
     }
     private func fetch(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -179,7 +179,7 @@ final class PronunciationSyncService: ObservableObject {
         defaults.set(nextAttempt, forKey: "pronunciation.nextCheck")
         defaults.set(0, forKey: "pronunciation.syncFailures")
         defaults.set(etag, forKey: "pronunciation.versionETag")
-        message = updated ? "Yeni telaffuz kuralları indirildi." : "Türkçe telaffuz sözlüğü güncel."
+        message = updated ? "Yeni okunuşlar indirildi." : "Hazır liste güncel."
     }
 }
 
