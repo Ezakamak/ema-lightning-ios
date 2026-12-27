@@ -1,12 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
 import XCTest
 
 /// Opt-in (workflow input `focused_tests`): captures every important screen of the app for design review, on the simulator the
-/// job selected, in light and dark appearance. Nothing is faked: the text is typed or pasted, EMA really renders in the
-/// simulator and voice packs come from their real source. PNG files go to `$UI_SCREENSHOT_DIR/<device>/`; without that
-/// variable the suite is skipped.
+/// job selected, in light and dark appearance. Nothing is faked: the text is typed, EMA really renders in the simulator, documents take
+/// the same way as files opened from Files, and voice packs come from their real source. PNG files go to
+/// `$UI_SCREENSHOT_DIR/<device>/`; without that variable the suite is skipped.
 final class DesignScreenshotTests: XCTestCase {
     private var directory: URL!
-    private var app: XCUIApplication!
+    private let driver = AppDriver()
+    private var app: XCUIApplication { driver.app }
 
     override func setUpWithError() throws {
         continueAfterFailure = true
@@ -18,124 +20,181 @@ final class DesignScreenshotTests: XCTestCase {
     }
     override func tearDown() { XCUIDevice.shared.appearance = .light }
 
-    private func launch(_ extra: [String] = []) {
-        app = XCUIApplication()
-        app.launchArguments = ["--uitest-clean", "-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR"] + extra
-        app.launch()
-        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 30))
-        Thread.sleep(forTimeInterval: 1)
-    }
+    private func pause(_ seconds: Double = 0.8) { Thread.sleep(forTimeInterval: seconds) }
     private func shot(_ name: String) {
         let png = XCUIScreen.main.screenshot().pngRepresentation
         do { try png.write(to: directory.appendingPathComponent("\(name).png")); print("DESIGN-SHOT \(name)") }
         catch { XCTFail("screenshot \(name) not written: \(error)") }
     }
-    private func scroll(to element: XCUIElement, limit: Int = 12) {
-        var attempts = 0
-        while !(element.exists && element.isHittable) && attempts < limit { app.swipeUp(velocity: .slow); attempts += 1 }
+
+    // MARK: Writing, reading, library
+
+    func testPageAndLibrary() {
+        driver.launch()
+        XCTAssertTrue(driver.element("exampleText").waitForExistence(timeout: 30)); pause()
+        shot("01-bos-sayfa")
+        driver.page.tap(); pause(1.2)
+        shot("02-klavye-bos")
+        driver.page.typeText(AppDriver.longText); pause()
+        shot("03-klavye-metin")
+        driver.closeKeyboard(); pause()
+        shot("04-metin")
+        driver.read.tap(); pause(0.4)
+        shot("05-hazirlaniyor")
+        driver.waitUntilItReads(); pause(5)
+        shot("06-okunuyor")
+        driver.playPause.tap(); pause()
+        shot("07-duraklatildi")
+        app.buttons["speedButton"].tap(); pause()
+        shot("08-hiz-menusu")
+        app.buttons["1,25×"].firstMatch.tap(); pause()
+        app.buttons["pageMenu"].tap(); pause()
+        shot("09-diger-menusu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4)).tap(); pause()
+        driver.playPause.tap(); pause(1)
+        driver.goToLibrary(); pause()
+        shot("10-kitaplik-calarken")
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "recording-")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 150), "the reading was not saved"); pause()
+        shot("11-kitaplik")
+        row.tap(); pause(1.5)
+        shot("12-kayit-sayfasi")
+        app.buttons["pageMenu"].tap(); pause()
+        shot("13-kayit-menusu")
+        app.buttons["Paylaş…"].firstMatch.tap(); pause(1.2)
+        shot("14-paylas")
     }
 
-    func testCreateScreen() {
-        launch()
-        shot("01-olustur")
-        app.buttons["Metin seçenekleri"].tap(); Thread.sleep(forTimeInterval: 0.8)
-        shot("02-olustur-menu")
-        app.buttons["Örnek metin"].tap()
-        let editor = app.textViews["speechInput"]
-        editor.tap(); Thread.sleep(forTimeInterval: 1.2)
-        shot("03-olustur-klavye")
-        if app.buttons["Bitti"].exists { app.buttons["Bitti"].tap() }
-        app.buttons["readButton"].tap(); Thread.sleep(forTimeInterval: 0.6)
-        shot("04-olustur-hazirlaniyor")
-        let ready = NSPredicate(format: "label CONTAINS %@", "Oku")
-        expectation(for: ready, evaluatedWith: app.buttons["readButton"]); waitForExpectations(timeout: 90)
-        Thread.sleep(forTimeInterval: 1)
-        shot("05-olustur-okundu")
-        app.swipeUp(); Thread.sleep(forTimeInterval: 0.8)
-        shot("06-olustur-alt")
-        app.buttons["tab-1"].tap(); Thread.sleep(forTimeInterval: 0.8)
-        shot("07-gecmis")
-        app.cells.firstMatch.tap(); Thread.sleep(forTimeInterval: 1)
-        shot("08-kayit")
-        app.swipeUp(); Thread.sleep(forTimeInterval: 0.6)
-        shot("09-kayit-alt")
+    func testEmptyLibraryNoticeAndUndo() {
+        driver.launch(["--ema-ui-worker-error"])
+        driver.goToLibrary(); pause()
+        shot("15-kitaplik-bos")
+        app.buttons["newText"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        driver.page.typeText(AppDriver.shortText)
+        driver.closeKeyboard()
+        driver.read.tap()
+        XCTAssertTrue(driver.error.waitForExistence(timeout: 40)); pause()
+        shot("16-hata")
+        app.buttons["newText"].tap(); pause()
+        driver.closeKeyboard(); pause()
+        shot("17-geri-al")
     }
 
-    func testSettingsScreens() {
-        launch()
-        app.buttons["tab-2"].tap(); Thread.sleep(forTimeInterval: 0.8)
-        shot("10-ayarlar")
-        app.swipeUp(); Thread.sleep(forTimeInterval: 0.6); shot("11-ayarlar-orta")
-        app.swipeUp(); Thread.sleep(forTimeInterval: 0.6); shot("12-ayarlar-alt")
-        app.swipeDown(); app.swipeDown(); app.swipeDown()
-        app.buttons["alternativeVoicesLink"].tap(); Thread.sleep(forTimeInterval: 0.8)
-        shot("13-sesler")
-        app.buttons["voicePackLink-enpe-turbo6"].tap(); Thread.sleep(forTimeInterval: 0.8)
-        shot("14-ses-paketi")
+    // MARK: Voices and settings
+
+    func testVoices() {
+        driver.launch()
+        XCTAssertTrue(driver.voice.waitForExistence(timeout: 30))
+        driver.voice.tap(); pause(1)
+        shot("20-sesler")
+        app.swipeUp(); pause()
+        shot("21-sesler-alt")
+        app.swipeDown(); app.swipeDown(); pause()
+        let sample = driver.element("voice-kadin_1")
+        driver.reveal(sample); sample.tap(); pause(1)
+        shot("22-ses-ornegi")
         let download = app.buttons["downloadVoicesButton-enpe-turbo6"]
-        if download.exists {
-            download.tap(); Thread.sleep(forTimeInterval: 1)
-            shot("15-ses-onay")
-            app.buttons["consentAcceptButton"].tap()
-            let voice = app.buttons["voice-kadin_1"]
-            XCTAssertTrue(voice.waitForExistence(timeout: 180), "voice pack did not install")
-            voice.tap(); Thread.sleep(forTimeInterval: 0.6)
-            shot("16-ses-yuklu")
-            app.navigationBars.buttons.element(boundBy: 0).tap(); Thread.sleep(forTimeInterval: 0.8)
-            shot("17-sesler-yuklu")
-        }
+        driver.reveal(download); download.tap(); pause(1)
+        shot("23-ses-onay")
+        app.buttons["consentAcceptButton"].tap(); pause(3)
+        shot("24-ses-iniyor")
+        XCTAssertTrue(app.buttons["packMenu-enpe-turbo6"].waitForExistence(timeout: 240), "voice pack did not install"); pause()
+        shot("25-ses-yuklu")
     }
 
-    func testSystemVoiceAndDictionary() {
-        launch()
-        app.buttons["tab-2"].tap()
-        let system = app.buttons["systemVoiceSettingsLink"]
-        scroll(to: system); system.tap(); Thread.sleep(forTimeInterval: 1)
-        shot("18-sistem-sesi")
-        app.swipeUp(); Thread.sleep(forTimeInterval: 0.6); shot("19-sistem-sesi-alt")
-        app.navigationBars.buttons.element(boundBy: 0).tap(); Thread.sleep(forTimeInterval: 0.6)
-        let dictionary = app.buttons["Telaffuz sözlüğü"]
-        scroll(to: dictionary); dictionary.tap(); Thread.sleep(forTimeInterval: 1)
-        shot("20-sozluk")
+    func testSettings() {
+        driver.launch()
+        XCTAssertTrue(driver.page.waitForExistence(timeout: 30))
+        driver.goToSettings(); pause(1)
+        shot("30-ayarlar")
+        app.swipeUp(); pause()
+        shot("31-ayarlar-alt")
+        app.swipeDown(); pause()
+        driver.open("systemVoiceSettingsLink", expecting: "VoiceOver’da kullan"); pause(1)
+        shot("32-voiceover")
+        app.swipeUp(); pause()
+        shot("33-voiceover-alt")
+        driver.back(); pause()
+        driver.open("dictionaryLink", expecting: "Telaffuz sözlüğü"); pause()
+        shot("34-sozluk")
+        driver.back(); pause()
+        driver.open("storageLink", expecting: "Depolama"); pause()
+        shot("35-depolama")
+        driver.back(); pause()
+        driver.open("diagnosticsLink", expecting: "Tanılama"); pause()
+        shot("36-tanilama")
+        driver.back(); pause()
+        let support = driver.element("supportRow")
+        driver.reveal(support); support.tap(); pause(2)
+        shot("37-destek")
     }
 
-    func testAudiobook() {
-        launch()
-        app.buttons["Metin seçenekleri"].tap()
-        app.buttons["Uzun metin / sesli kitap…"].tap()
-        XCTAssertTrue(app.navigationBars["Sesli kitap"].waitForExistence(timeout: 5)); Thread.sleep(forTimeInterval: 0.8)
-        shot("21-kitap")
-        let editor = app.textViews["Yapıştırılan uzun metin"]
-        scroll(to: editor)
-        editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap(); Thread.sleep(forTimeInterval: 1)
-        editor.typeText("Birinci bölüm burada başlıyor. Rüzgâr sabahın erken saatlerinde denizden esiyordu. İkinci cümle biraz daha uzun; içinde noktalama, sayı (1923) ve kısaltma (TBMM) var.")
-        if app.buttons["dismissKeyboard"].waitForExistence(timeout: 3) { app.buttons["dismissKeyboard"].tap() }
-        Thread.sleep(forTimeInterval: 0.8)
-        let importButton = app.buttons["Metni içe aktar"]
-        scroll(to: importButton); importButton.tap()
-        XCTAssertTrue(app.buttons["createAudiobook"].waitForExistence(timeout: 20)); Thread.sleep(forTimeInterval: 0.8)
-        shot("22-kitap-inceleme")
-        app.buttons["createAudiobook"].tap(); Thread.sleep(forTimeInterval: 1.5)
-        shot("23-kitap-uretim")
-        XCTAssertTrue(app.buttons["Kayıtlara tek dosya olarak ekle"].waitForExistence(timeout: 200)); Thread.sleep(forTimeInterval: 0.8)
-        shot("24-kitap-hazir")
+    // MARK: Books
+
+    func testBook() {
+        driver.launch(environment: SampleDocument.book)
+        XCTAssertTrue(app.buttons["createAudiobook"].waitForExistence(timeout: 40)); pause(1)
+        shot("40-kitap-acma")
+        app.staticTexts["Vapur"].firstMatch.tap(); pause(1)
+        shot("41-bolum-duzenleme")
+        driver.back(); pause()
+        app.buttons["createAudiobook"].tap()
+        driver.waitUntilItReads(); pause(6)
+        shot("42-kitap-okunuyor")
+        app.buttons["chaptersButton"].tap(); pause(1)
+        shot("43-bolumler")
+        app.buttons["Kapat"].firstMatch.tap(); pause()
+        driver.goToLibrary(); pause()
+        shot("44-kitaplik-kitap")
     }
+
+    // MARK: Dark, largest text
 
     func testDarkAppearance() {
         XCUIDevice.shared.appearance = .dark
-        launch()
-        shot("30-koyu-olustur")
-        app.buttons["tab-2"].tap(); Thread.sleep(forTimeInterval: 0.8)
-        shot("31-koyu-ayarlar")
-        app.buttons["alternativeVoicesLink"].tap(); Thread.sleep(forTimeInterval: 0.8)
-        shot("32-koyu-sesler")
+        driver.launch()
+        XCTAssertTrue(driver.element("exampleText").waitForExistence(timeout: 30)); pause()
+        shot("50-koyu-bos")
+        driver.write(AppDriver.longText); driver.closeKeyboard()
+        driver.read.tap(); driver.waitUntilItReads(); pause(5)
+        shot("51-koyu-okunuyor")
+        driver.voice.tap(); pause(1)
+        shot("52-koyu-sesler")
+        driver.goToLibrary(); pause()
+        shot("53-koyu-kitaplik")
+        app.buttons["settingsButton"].tap(); pause()
+        shot("54-koyu-ayarlar")
     }
 
     func testLargestText() {
-        launch(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
-        shot("40-xxxl-olustur")
-        app.swipeUp(); Thread.sleep(forTimeInterval: 0.6); shot("41-xxxl-olustur-alt")
-        app.buttons["tab-2"].tap(); Thread.sleep(forTimeInterval: 0.8)
-        shot("42-xxxl-ayarlar")
+        driver.launch(AppDriver.largestText)
+        XCTAssertTrue(driver.element("exampleText").waitForExistence(timeout: 30)); pause()
+        shot("60-xxxl-bos")
+        driver.write("Sabah erkenden kalkıp pencereyi açtım. Şehrin üzerinde ince bir sis vardı."); pause()
+        shot("61-xxxl-klavye")
+        driver.closeKeyboard(); pause()
+        shot("62-xxxl-metin")
+        driver.read.tap(); driver.waitUntilItReads(); pause(2)
+        shot("63-xxxl-okunuyor")
+        driver.voice.tap(); pause(1)
+        shot("64-xxxl-sesler")
+        app.swipeUp(); pause()
+        shot("65-xxxl-sesler-alt")
+        driver.goToLibrary(); pause()
+        shot("66-xxxl-kitaplik")
+        app.buttons["settingsButton"].tap(); pause()
+        shot("67-xxxl-ayarlar")
+        driver.open("systemVoiceSettingsLink", expecting: "VoiceOver’da kullan"); pause()
+        shot("68-xxxl-voiceover")
+    }
+
+    func testLargestTextBook() {
+        driver.launch(AppDriver.largestText, environment: SampleDocument.book)
+        XCTAssertTrue(app.buttons["createAudiobook"].waitForExistence(timeout: 40)); pause(1)
+        shot("69-xxxl-kitap-acma")
+        app.buttons["createAudiobook"].tap()
+        driver.waitUntilItReads(); pause(3)
+        shot("70-xxxl-kitap-okunuyor")
     }
 }
