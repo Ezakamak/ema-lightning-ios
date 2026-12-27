@@ -315,7 +315,8 @@ final class AccessibilityUITests: XCTestCase {
         var toMeasure: [(label: String, isWhole: Bool, height: CGFloat)] = []
         /// The row or the text with these words (or, `whole` false, one that contains them), looked for in the same way at both sizes.
         func bearer(of label: String, whole: Bool, in screen: XCUIElementSnapshot) -> XCUIElementSnapshot? {
-            if screen.frame.height > 0, whole ? screen.label == label : screen.label.contains(label) { return screen }
+            // One point: a name for screen readers that nobody sees.
+            if screen.frame.height > 4, whole ? screen.label == label : screen.label.contains(label) { return screen }
             for child in screen.children { if let found = bearer(of: label, whole: whole, in: child) { return found } }
             return nil
         }
@@ -349,7 +350,7 @@ final class AccessibilityUITests: XCTestCase {
                 } else if reopen != nil, issue.auditType == .dynamicType, element == nil, let screen = try? driver.app.snapshot() {
                     var texts: [XCUIElementSnapshot] = []
                     func collect(_ one: XCUIElementSnapshot) {
-                        if [.staticText, .button].contains(one.elementType), !one.label.isEmpty, visible.contains(one.frame), one.frame.height > 0 { texts.append(one) } else { one.children.forEach(collect) }
+                        if [.staticText, .button].contains(one.elementType), !one.label.isEmpty, visible.contains(one.frame), one.frame.height > 4 { texts.append(one) } else { one.children.forEach(collect) }
                     }
                     collect(screen)
                     if texts.isEmpty { findings.append(text) }

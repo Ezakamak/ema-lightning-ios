@@ -80,8 +80,11 @@ struct AppDriver {
 
     func write(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(page.waitForExistence(timeout: 30), "no page", file: file, line: line)
-        // At the largest letters the button "Önce sesimi dinle" lies in the middle of the empty page.
-        if !app.keyboards.firstMatch.exists { greeting.exists ? page.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap() : page.tap() }
+        // The button "Önce sesimi dinle" lies somewhere in the middle of the empty page; the words above it are part of the page.
+        if !app.keyboards.firstMatch.exists {
+            let words = app.staticTexts["Yaz, yapıştır ya da dosya aç."]
+            if words.exists { words.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() } else { page.tap() }
+        }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard", file: file, line: line)
         page.typeText(text)
     }
