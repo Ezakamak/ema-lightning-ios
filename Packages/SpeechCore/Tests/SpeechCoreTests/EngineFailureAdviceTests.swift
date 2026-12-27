@@ -50,4 +50,12 @@ final class EngineFailureAdviceTests: XCTestCase {
         XCTAssertEqual(EngineTimeBudget.playbackSeconds(audioSeconds: 180), 210)
         XCTAssertEqual(EngineTimeBudget.playbackSeconds(audioSeconds: .nan), 30)
     }
+
+    func testALackOfMemoryAndADictionaryThatIsTooLongAreNamed() {
+        let memory = "Ses motoru için yeterli bellek yok (41 MB kaldı). Diğer uygulamaları kapatıp yeniden dene."
+        XCTAssertEqual(EngineFailureAdvice.kind(forDetail: memory), .outOfMemory)
+        XCTAssertTrue(EngineFailureAdvice.message(for: .outOfMemory).contains("Bellek yetmedi"))
+        XCTAssertTrue(EngineFailureAdvice.isAboutTheDictionary("Telaffuz kuralları metni çok uzattı. Uzun okunuşları kısalt."))
+        XCTAssertFalse(EngineFailureAdvice.isAboutTheDictionary("Metinde okunabilir Türkçe sözcük bulunamadı"))
+    }
 }

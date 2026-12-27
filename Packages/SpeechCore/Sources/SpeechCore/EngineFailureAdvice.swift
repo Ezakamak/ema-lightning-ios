@@ -42,8 +42,8 @@ public enum EngineFailureAdvice {
         if (text.contains("nsurlerrordomain") && connectionCodes.contains(where: text.contains)) || text.contains("could not connect to the server") {
             return .localConnectionFailed
         }
-        // The native engines say how much was left; the web engine gets it from JavaScript.
-        if text.contains("yeterli bellek yok") || text.contains("out of memory") { return .outOfMemory }
+        // The native engines measure how much is left. An "out of memory" of the web engine also follows other causes and stays unnamed.
+        if text.contains("yeterli bellek yok") { return .outOfMemory }
         if text.contains("zaman aşımı") || text.contains("süresi aşıldı") || text.contains("doğrulanmış tamamlanma olayı alınamadı") { return .timedOut }
         return nil
     }

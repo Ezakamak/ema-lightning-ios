@@ -1,3 +1,13 @@
+# Handoff — 2026-12-27, evening: paused on the way to 1.4.1 (36.1) (branch claude/elegant-clarke-b8agwh)
+
+* **Release number: 1.4.1 (36.1)** (owner decision, not 1.5.0). Nothing is merged, no PR, nothing uploaded. Commits on top of `2fa2d45` are "WIP": put them in order by topic before the PR.
+* **Written and compiled for iOS** (run 52139693907): the new design with the points of four critics and a lead (drafts shelf, one main button, strip follows the sound, voice change goes on in the open text, correcting keeps the place, book reopened at launch, honest failures, resumed downloads, wide pages for iPad, new caption video). **Not looked at yet, tests not read yet.**
+* **Runs to read first** (started at 88c477d): 52140047225 screenshots iPhone 15 Pro Max + SE · 52140053910 flows, `ReadingFlowTests`, player, packs, upgrade · 52140060725 accessibility audits · 52140067518 screenshots iPad.
+* **Speech extension: unfinished**, on its own branch `claude/elegant-clarke-b8agwh-extension-wip` (based on `8219b22`, stopped in the middle of the thread-sanitizer tests; only `Packages/EMANativeCore` so far). Idea: newest request wins, one shared engine store, crash guard, memory thresholds, mapped models. Still open there: the extension itself, provider tests, two reviews; then bring it over as a patch (no branch merge). `App/Infrastructure/VoicePack.swift` was changed here too. The extension must use `SpokenSymbols.drawnOut` for Enpe and Antalia.
+* Then, in order: fix what the runs show → screenshots again (light, dark, largest text, landscape, iOS 18.6, iPad) and look at them → full `native-speech-provider.yml`, `ios.yml`, `pronunciation.yml` → docs (STUDIO, TESTING, VOICEOVER-ALT-VOICES, TASKS) → PR, last look at the diff, merge → `ios-testflight.yml` on main (`marketing_version=1.4.1`, `build_number=36.1`, `delivery=testflight`, `bundle_coreml=false`) → `apple-api-check.yml`. **Never submit for review.**
+* App Store pictures: workflow "App Store pictures" works (run 52134473334, `upload=false`). Take them again from the final design, show them to the owner, then `upload=true`, `app_version=1.4.1`, `recovery_run_id=<that run>`.
+* For the owner to decide: artwork and card texts of the support page (one card names "Album Gallery"), the sentence about the right to read a text in the import sheet.
+
 # Handoff — 2026-12-27, branch integration (branch claude/elegant-clarke-b8agwh)
 
 * Merged on top of main (tip jar, pronunciation rules): `claude/vibrant-maxwell-47uxso` (Yazgı) and `claude/funny-pascal-iaer39` (native Enpe/Antalia for the speech extension, WebAssembly preflight). **Not merged to main, no PR.**
