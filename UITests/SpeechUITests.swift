@@ -219,49 +219,6 @@ final class SpeechUITests: XCTestCase {
     }
 }
 
-// Separate opt-in suite: no inference faults, fake records or changes to shipping UI.
-final class IPadAppStoreScreenshotTests: XCTestCase {
-    private let driver = AppDriver()
-    private var app: XCUIApplication { driver.app }
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        guard ProcessInfo.processInfo.environment["EMA_IPAD_SCREENSHOTS"] == "1" else {
-            throw XCTSkip("Run the dedicated iPad screenshots workflow to capture App Store screens")
-        }
-    }
-
-    func testTurkishAppStoreScreens() {
-        XCUIDevice.shared.orientation = .portrait
-        driver.launch()
-        // Populate using the real example; no keyboard in the screenshot.
-        let example = driver.element("exampleText")
-        XCTAssertTrue(example.waitForExistence(timeout: 30))
-        example.tap()
-        driver.waitUntilItReads()
-        capture(name: "01-Olustur", title: nil)
-        driver.goToLibrary()
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "recording-")).firstMatch.waitForExistence(timeout: 60))
-        capture(name: "02-Gecmis", title: "Kitaplık")
-        driver.goToSettings()
-        capture(name: "03-Ayarlar", title: "Ayarlar")
-        driver.open("dictionaryLink", expecting: "Telaffuz sözlüğü")
-        let builtIns = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Hazır (")).firstMatch
-        XCTAssertTrue(builtIns.waitForExistence(timeout: 10))
-        builtIns.tap()
-        capture(name: "04-Telaffuz", title: "Telaffuz sözlüğü")
-    }
-
-    private func capture(name: String, title: String?) {
-        if let title { XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10)) }
-        XCTAssertFalse(app.keyboards.firstMatch.exists)
-        XCTAssertFalse(driver.error.exists)
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = "EMA-iPad-\(name)"
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-}
-
 /// Every screen with Apple's accessibility audit, and the basic functions at the largest text size.
 final class AccessibilityUITests: XCTestCase {
     private let driver = AppDriver()

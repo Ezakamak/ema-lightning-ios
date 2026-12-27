@@ -1,0 +1,16 @@
+{
+  "iphone": [
+    {"file": "01", "shot": "store-1-okunuyor", "ground": "crimson", "title": "Metnini ver,\nsana okuyayım.", "line": "Türkçe, çevrimdışı, doğal bir sesle."},
+    {"file": "02", "shot": "store-2-kitap", "ground": "paper", "title": "Kitabın,\nkaldığı yerden.", "line": "PDF, EPUB ve TXT aç, bölüm bölüm dinle."},
+    {"file": "03", "shot": "store-3-sesler", "ground": "paper", "title": "Sesini seç,\nönce dinle.", "line": "Beğendiğini indir, internetsiz kullan."},
+    {"file": "04", "shot": "store-4-kitaplik", "ground": "paper", "title": "Hepsi\nkitaplığında.", "line": "Kayıtların ve kitapların yalnızca telefonunda."},
+    {"file": "05", "shot": "store-5-koyu", "ground": "ink", "title": "Gözünü kapat,\ngerisini dinle.", "line": "Uyku zamanlayıcısı ve kilit ekranı."}
+  ],
+  "ipad": [
+    {"file": "01", "shot": "store-1-okunuyor", "ground": "crimson", "title": "Metnini ver,\nsana okuyayım.", "line": "Türkçe, çevrimdışı, doğal bir sesle."},
+    {"file": "02", "shot": "store-2-kitap", "ground": "paper", "title": "Kitabın,\nkaldığı yerden.", "line": "PDF, EPUB ve TXT aç, bölüm bölüm dinle."},
+    {"file": "03", "shot": "store-3-sesler", "ground": "paper", "title": "Sesini seç,\nönce dinle.", "line": "Beğendiğini indir, internetsiz kullan."},
+    {"file": "04", "shot": "store-4-kitaplik", "ground": "paper", "title": "Hepsi\nkitaplığında.", "line": "Kayıtların ve kitapların yalnızca telefonunda."},
+    {"file": "05", "shot": "store-5-koyu", "ground": "ink", "title": "Gözünü kapat,\ngerisini dinle.", "line": "Uyku zamanlayıcısı ve kilit ekranı."}
+  ]
+}

@@ -161,7 +161,7 @@ private struct StripLine: View {
     var chevron = false
     @Environment(\.dynamicTypeSize) private var typeSize
     /// The name of a voice is set like the text it reads.
-    static func voice(_ name: String) -> Text { Text(name).font(.system(.subheadline, design: .serif).weight(.semibold)).foregroundStyle(Color.primary) }
+    nonisolated static func voice(_ name: String) -> Text { Text(name).font(.system(.subheadline, design: .serif).weight(.semibold)).foregroundStyle(Color.primary) }
     var body: some View {
         // At the largest sizes smaller letters say more than the first three of a word.
         let scale = typeSize.isAccessibilitySize ? 0.7 : 1

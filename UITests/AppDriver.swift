@@ -7,10 +7,14 @@ struct AppDriver {
     static let turkish = ["-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR"]
     static let largestText = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
     /// Longer than one part of the renderer: the first part plays while the others are still being made.
+    /// About 45 seconds of sound. On a busy CI machine half a minute can pass between two looks at the app.
     static let longText = """
     Sabah erkenden kalkıp pencereyi açtığımda şehrin üzerinde ince bir sis vardı. Denizden gelen soğuk rüzgâr perdeleri hafifçe kıpırdatıyordu. \
     Kahvemi alıp balkona çıktım ve sokakta yürüyen insanları izledim. Bir süre sonra komşumuz Ayşe Hanım elinde dolu poşetlerle göründü; bana el sallayıp gülümsedi. \
-    Pazar yerinde yirmi beş farklı tezgâh vardı ve her birinin önünde küçük bir kalabalık toplanmıştı.
+    Pazar yerinde yirmi beş farklı tezgâh vardı ve her birinin önünde küçük bir kalabalık toplanmıştı. \
+    Köşedeki simitçi martılarla pazarlık ediyor, çocuklar çeşmenin başında sıra bekliyordu. \
+    Fırından taze ekmek aldım; kokusu bütün sokağı doldurdu. Eve dönerken sis dağılmış, deniz ortaya çıkmıştı. \
+    Pencereyi açık bıraktım, çünkü bugün şehrin sesini dinlemek istiyordum.
     """
     /// About eleven seconds of sound: long enough to be caught playing on a slow machine.
     static let shortText = "Merhaba dünya. Bu kısa bir deneme metnidir ve birkaç cümleden oluşur. Rüzgâr bugün denizden esiyor. Akşama doğru hava biraz serinleyecek, yanına bir ceket al."
@@ -142,16 +146,17 @@ enum SampleDocument {
         ("Mektup", ["Mektup, duvar saatinin arkasından çıktı. Üzerinde pul yoktu; yalnızca bir isim ve bir tarih yazıyordu."]),
         ("Dönüş", ["Akşam vapuru kalabalıktı. Elif yine aynı yere oturdu ve cebindeki simidi hatırladı."]),
     ]
-    /// A small EPUB with five chapters, built here so that no binary file has to be kept.
-    static var book: [String: String] {
+    static var book: [String: String] { epub("Sahil Defteri", file: "sahil-defteri.epub", chapters: chapters) }
+    /// A small EPUB, built here so that no binary file has to be kept.
+    static func epub(_ title: String, file name: String, chapters: [(title: String, text: [String])]) -> [String: String] {
         var files: [(String, String)] = [("mimetype", "application/epub+zip"),
             ("META-INF/container.xml", #"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="book.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#)]
         let items = chapters.indices.map { #"<item id="c\#($0)" href="c\#($0).xhtml" media-type="application/xhtml+xml"/>"# }.joined(), spine = chapters.indices.map { #"<itemref idref="c\#($0)"/>"# }.joined()
-        files.append(("book.opf", #"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">sahil-defteri</dc:identifier><dc:title>Sahil Defteri</dc:title><dc:language>tr</dc:language></metadata><manifest>\#(items)</manifest><spine>\#(spine)</spine></package>"#))
+        files.append(("book.opf", #"<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">\#(name)</dc:identifier><dc:title>\#(title)</dc:title><dc:language>tr</dc:language></metadata><manifest>\#(items)</manifest><spine>\#(spine)</spine></package>"#))
         for (index, chapter) in chapters.enumerated() {
             files.append(("c\(index).xhtml", #"<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>\#(chapter.title)</title></head><body><h1>\#(chapter.title)</h1>\#(chapter.text.map { "<p>\($0)</p>" }.joined())</body></html>"#))
         }
-        return environment("sahil-defteri.epub", storedZip(files.map { ($0.0, Data($0.1.utf8)) }))
+        return environment(name, storedZip(files.map { ($0.0, Data($0.1.utf8)) }))
     }
 
     /// A ZIP archive without compression.

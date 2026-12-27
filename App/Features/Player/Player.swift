@@ -222,7 +222,7 @@ final class Player: ObservableObject {
     func pause() {
         guard stream.isActive, !stream.isPaused else { return }
         stream.pause(); pausedAt = Date()
-        tick(); savePlace(); refresh()
+        tick(exactly: true); savePlace(); refresh()
     }
 
     /// Seconds within the chapter (or the whole text).
@@ -264,7 +264,7 @@ final class Player: ObservableObject {
         if stream.isActive { stream.seek(to: place); askForMissingParts(from: place.part) } else { restingPlace = place }
         showChapter(at: place.part)
         pausedAt = nil
-        tick(); savePlace(); refresh()
+        tick(exactly: true); savePlace(); refresh()
     }
 
     // MARK: Sleep timer
@@ -282,7 +282,7 @@ final class Player: ObservableObject {
             guard !Task.isCancelled else { return }
             await self?.stream.fadeOutAndPause()
             guard !Task.isCancelled, let self else { return }
-            self.pausedAt = Date(); self.sleepTask = nil; self.setSleep(nil); self.tick(); self.savePlace(); self.refresh()
+            self.pausedAt = Date(); self.sleepTask = nil; self.setSleep(nil); self.tick(exactly: true); self.savePlace(); self.refresh()
         }
     }
 
@@ -317,12 +317,12 @@ final class Player: ObservableObject {
             RunLoop.main.add(timer, forMode: .common)       // also while the user scrolls
             ticker = timer
         } else if next != .playing, sleepEnd == nil || !next.isBusy { ticker?.invalidate(); ticker = nil }
-        tick()
+        tick(exactly: true)
         if next != phase { phase = next }
         if next == .paused || next == .finished { savePlace() }
     }
 
-    private func tick() {
+    private func tick(exactly: Bool = false) {
         let timeline = currentTimeline
         let here: Place
         if stream.isActive { here = stream.sample(); restingPlace = here } else { here = ended ? timeline.place(at: timeline.total) : restingPlace }
@@ -336,11 +336,15 @@ final class Player: ObservableObject {
         }
         let range = section, start = timeline.start(of: range.lowerBound), now = timeline.seconds(at: here)
         let end = range.upperBound < timeline.parts.count ? timeline.start(of: range.upperBound) : timeline.total
-        clock.set(\.position, min(max(0, now - start), max(0, end - start)))
-        clock.set(\.duration, max(0, end - start))
+        let length = max(0, end - start), position = min(max(0, now - start), length)
+        // The slider is a few hundred points wide. In a long chapter a fifth of a second moves nothing on it, but drawing it costs battery.
+        if exactly || length != clock.duration || abs(position - clock.position) >= min(1, length / 800) {
+            clock.set(\.position, position)
+            clock.set(\.duration, length)
+            clock.set(\.fraction, timeline.total > 0 ? min(1, now / timeline.total) : 0)
+            clock.set(\.totalLeft, max(0, timeline.total - now))
+        }
         clock.set(\.isExact, range.allSatisfy { !timeline.parts.indices.contains($0) || timeline.parts[$0].seconds != nil })
-        clock.set(\.fraction, timeline.total > 0 ? min(1, now / timeline.total) : 0)
-        clock.set(\.totalLeft, max(0, timeline.total - now))
         if let sleepEnd { clock.set(\.sleepLeft, max(0, sleepEnd.timeIntervalSinceNow)) }
         let sentence = text.passage(at: here, length: timeline.length(of: here.part))
         if sentence != passage { passage = sentence }

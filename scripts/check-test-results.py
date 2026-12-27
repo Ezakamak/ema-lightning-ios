@@ -17,7 +17,7 @@ REVIEWED_SKIPS = {
     'SystemSpeechPathTests testSystemSpeakPathFinishesInRealTime': 'iOS 26 simulators list no provider voices (Apple FB23549131)',
 }
 # Started by hand: screenshots and diagnostics.
-OPT_IN = {'IPadAppStoreScreenshotTests', 'TipJarReviewScreenshotTests', 'DesignScreenshotTests', 'AuditProbeUITests'}
+OPT_IN = {'StoreScreenshotTests', 'TipJarReviewScreenshotTests', 'DesignScreenshotTests', 'AuditProbeUITests'}
 
 
 def classes():

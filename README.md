@@ -51,7 +51,7 @@ Successful `vMAJOR.MINOR.PATCH` tag builds prepare a **draft** [Release](https:/
 
 ## iPad App Store ekran görüntüleri
 
-[Otomatik Türkçe iPad ekran görüntüleri ve isteğe bağlı API yüklemesi](docs/IPAD-SCREENSHOTS.tr.md).
+[App Store görsellerini çekme ve yükleme](docs/APP-STORE-PICTURES.tr.md).
 Actions artifact çıktısı; yeni IPA veya TestFlight gönderimi gerekmez.
 
 ## Kaynaklar ve teşekkür / Credits
