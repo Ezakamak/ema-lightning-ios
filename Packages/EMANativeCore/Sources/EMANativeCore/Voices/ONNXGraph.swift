@@ -41,20 +41,23 @@ final class ONNXTensor: @unchecked Sendable {
 /// One loaded ONNX graph with named inputs and outputs.
 final class ONNXGraph: @unchecked Sendable {
     private let session: OpaquePointer
+    private let returnsMemory: Bool
 
     init(_ url: URL, configuration: EMASynthesizer.Configuration) throws {
         guard FileManager.default.isReadableFile(atPath: url.path) else { throw EMAError.modelMissing(url.lastPathComponent) }
-        var config = ema_ort_config(intra_op_threads: configuration.threads, enable_cpu_arena: configuration.arena ? 1 : 0,
-                                    enable_mem_pattern: 1, graph_optimization: 99, execution_provider: 0)
+        var config = configuration.ort
         var error = [CChar](repeating: 0, count: 512)
         var out: OpaquePointer?
         guard ema_onnx_create(url.path, &config, &out, &error, error.count) == 0, let out else { throw EMAError.runtime(String(cString: error)) }
         session = out
+        returnsMemory = configuration.returnsMemory
     }
     deinit { ema_onnx_destroy(session) }
 
-    func run(_ inputs: [(String, ONNXTensor)], outputs: [String], with run: ONNXRun) throws -> [ONNXTensor] {
+    /// `again` = the same graph runs once more in this chunk, so it may keep its working memory.
+    func run(_ inputs: [(String, ONNXTensor)], outputs: [String], with run: ONNXRun, again: Bool = false) throws -> [ONNXTensor] {
         if run.cancellation.isCancelled { throw EMAError.cancelled }
+        if returnsMemory { ema_ort_run_shrink(run.handle, again ? 0 : 1) }
         var error = [CChar](repeating: 0, count: 512)
         var produced = [OpaquePointer?](repeating: nil, count: outputs.count)
         let inputNames = inputs.map { strdup($0.0) }, outputNames = outputs.map { strdup($0) }

@@ -18,6 +18,38 @@ public struct SpeechItem: Equatable, Sendable {
     public var volume: Double
     /// Range of the original request text this item came from (UTF-16 offsets), when known.
     public var sourceRange: Range<Int>?
+    /// Where parts of the text come from, in ascending order. Text that the parser inserted (spaces between sentences, an
+    /// alias) has no span.
+    var spans: [Span] = []
+    struct Span: Equatable, Sendable { var text: Range<Int>, source: Range<Int> }
+
+    /// Text that stands for the characters `source` of the request, as they are or rewritten.
+    init(_ text: String, of source: Range<Int>, rate: Double = 1, volume: Double = 1) {
+        self.init(kind: .text(text), rate: rate, volume: volume, sourceRange: source, spans: [.init(text: 0..<text.utf16.count, source: source)])
+    }
+    init(kind: Kind, rate: Double, volume: Double, sourceRange: Range<Int>?, spans: [Span] = []) {
+        self.kind = kind; self.rate = rate; self.volume = volume; self.sourceRange = sourceRange; self.spans = spans
+    }
+    var isText: Bool { if case .text = kind { return true }; return false }
+
+    /// Request offsets of a word at `range` of this item's text; nil when the word was inserted.
+    func source(of range: Range<Int>) -> Range<Int>? {
+        guard let first = span(at: range.lowerBound), let last = span(at: range.upperBound - 1) else { return nil }
+        // Text of another length was rewritten ("AB" → "büyük a, büyük be"): it stands for its whole original.
+        func isCopy(_ s: Span) -> Bool { s.text.count == s.source.count }
+        let low = isCopy(first) ? first.source.lowerBound + range.lowerBound - first.text.lowerBound : first.source.lowerBound
+        let high = isCopy(last) ? last.source.lowerBound + range.upperBound - last.text.lowerBound : last.source.upperBound
+        return high > low ? low..<high : nil
+    }
+    /// Binary search: a long document has thousands of spans and is asked about every word.
+    private func span(at offset: Int) -> Span? {
+        var low = 0, high = spans.count
+        while low < high {
+            let middle = (low + high) / 2
+            if spans[middle].text.upperBound <= offset { low = middle + 1 } else { high = middle }
+        }
+        return low < spans.count && spans[low].text.contains(offset) ? spans[low] : nil
+    }
 }
 
 public struct ParsedSpeech: Equatable, Sendable {
@@ -25,6 +57,41 @@ public struct ParsedSpeech: Equatable, Sendable {
     /// Non-empty when markup was degraded; a technical, text-free description for diagnostics.
     public var degradations: Set<String>
     public var language: String?
+    /// What kind of markup came in, without any text of it: "speak prosody(rate=120%)". See `SSMLShape`.
+    public var shape = ""
+
+    init(items: [SpeechItem], degradations: Set<String>, language: String?, shape: String = "") {
+        self.items = items; self.degradations = degradations; self.language = language; self.shape = shape
+    }
+    /// A request without markup.
+    init(plain text: String) {
+        self.init(items: [SpeechItem(SpokenSymbols.isSingleSpace(text) ? SpokenSymbols.reading(for: " ") : text, of: 0..<text.utf16.count)],
+                  degradations: [], language: nil, shape: "plain")
+    }
+}
+
+/// Names the markup of a request for the diagnostics report, so that a device can tell what VoiceOver really sends. Element
+/// names and attribute values can hold anything an app puts there: only known names, numbers and known words are repeated.
+struct SSMLShape {
+    private static let elements: Set<String> = ["speak", "voice", "lang", "p", "s", "emphasis", "w", "token", "prosody", "break", "mark", "say-as", "sub", "phoneme", "audio", "lexicon", "metadata", "meta"]
+    private static let words: Set<String> = ["x-slow", "slow", "medium", "fast", "x-fast", "default", "silent", "x-soft", "soft", "loud", "x-loud", "x-low", "low", "high", "x-high",
+                                             "none", "x-weak", "weak", "strong", "x-strong", "characters", "spell-out", "digits", "cardinal", "ordinal", "number", "date", "time", "telephone", "verbatim"]
+    private static let number = try! NSRegularExpression(pattern: "^[+-]?[0-9]{0,6}(?:[.][0-9]{1,6})?(?:%|st|Hz|dB|ms|s)?$", options: .caseInsensitive)
+    private var parts: [String] = [], seen = 0
+    var text: String { parts.joined(separator: " ") }
+
+    mutating func add(_ element: String, _ attributes: [String: String]) {
+        seen += 1
+        guard seen <= 64, parts.count < 8 else { return }     // the start of a long document says enough
+        let values = ["rate", "pitch", "volume", "interpret-as", "strength", "time"].compactMap { key in
+            attributes[key].map { value -> String in
+                let known = Self.words.contains(value) || Self.number.firstMatch(in: value, range: NSRange(value.startIndex..., in: value)) != nil
+                return "\(key)=\(known ? value : "?")"
+            }
+        }
+        let part = (Self.elements.contains(element) ? element : "other") + (values.isEmpty ? "" : "(\(values.joined(separator: ",")))")
+        if !parts.contains(part) { parts.append(part) }
+    }
 }
 
 /// SSML subset actually implemented (and tested):
@@ -53,8 +120,11 @@ public enum SSMLParser {
         parser.shouldReportNamespacePrefixes = false
         parser.delegate = delegate
         guard parser.parse(), !delegate.aborted else { return fallback(ssml, reason: "malformed") }
-        var result = ParsedSpeech(items: delegate.items, degradations: delegate.degradations, language: delegate.language)
-        result.items = merge(result.items)
+        var result = ParsedSpeech(items: merge(delegate.items), degradations: delegate.degradations, language: delegate.language, shape: delegate.shape.text)
+        if delegate.plainOffset == 1, !result.items.contains(where: \.isText), let space = delegate.items.first(where: { $0.sourceRange != nil }),
+           case .text(let text) = space.kind, SpokenSymbols.isSingleSpace(text) {
+            result.items.append(SpeechItem(SpokenSymbols.reading(for: " "), of: 0..<1, rate: space.rate, volume: space.volume))
+        }
         return result
     }
 
@@ -67,25 +137,26 @@ public enum SSMLParser {
         for (k, v) in ["&lt;": "<", "&gt;": ">", "&quot;": "\"", "&apos;": "'", "&amp;": "&"] { plain = plain.replacingOccurrences(of: k, with: v) }
         let cleaned = plain.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         let items = cleaned.isEmpty ? [] : [SpeechItem(kind: .text(cleaned), rate: 1, volume: 1, sourceRange: nil)]
-        return ParsedSpeech(items: items, degradations: ["ssml-\(reason)"], language: nil)
+        return ParsedSpeech(items: items, degradations: ["ssml-\(reason)"], language: nil, shape: reason)
     }
 
     /// Adjacent text with identical prosody is joined so sentences are not split artificially.
     static func merge(_ items: [SpeechItem]) -> [SpeechItem] {
         var out: [SpeechItem] = []
+        // The last item while it grows. Its text and spans are extended in place: a long document has thousands of parts.
+        var text = "", length = 0
+        func close() { if let i = out.indices.last, out[i].isText { out[i].kind = .text(text) } }
         for item in items {
-            if case .text(let b) = item.kind, let last = out.last, case .text(let a) = last.kind,
-               last.rate == item.rate, last.volume == item.volume {
-                out[out.count - 1].kind = .text(a + b)
-                let neutral = { (t: String) in t.allSatisfy(\.isWhitespace) }
-                switch (last.sourceRange, item.sourceRange) {
-                case let (x?, y?): out[out.count - 1].sourceRange = min(x.lowerBound, y.lowerBound)..<max(x.upperBound, y.upperBound)
-                case (let x?, nil) where neutral(b): out[out.count - 1].sourceRange = x
-                case (nil, let y?) where neutral(a): out[out.count - 1].sourceRange = y
-                default: out[out.count - 1].sourceRange = nil
+            guard case .text(let next) = item.kind else { close(); out.append(item); continue }
+            if let i = out.indices.last, out[i].isText, out[i].rate == item.rate, out[i].volume == item.volume {
+                out[i].spans += item.spans.map { .init(text: ($0.text.lowerBound + length)..<($0.text.upperBound + length), source: $0.source) }
+                if let new = item.sourceRange {
+                    out[i].sourceRange = out[i].sourceRange.map { min($0.lowerBound, new.lowerBound)..<max($0.upperBound, new.upperBound) } ?? new
                 }
-            } else { out.append(item) }
+            } else { close(); out.append(item); text = ""; length = 0 }
+            text += next; length += next.utf16.count
         }
+        close()
         return out.filter { if case .text(let t) = $0.kind { return !t.allSatisfy(\.isWhitespace) }; return true }
     }
 
@@ -93,26 +164,26 @@ public enum SSMLParser {
         let v = value.trimmingCharacters(in: .whitespaces).lowercased()
         let named: [String: Double] = ["x-slow": 0.6, "slow": 0.8, "medium": 1, "fast": 1.25, "x-fast": 1.5, "default": 1]
         if let n = named[v] { return min(max(base * n, 0.5), 2.0) }
-        if v.hasSuffix("%"), let p = Double(v.dropLast().replacingOccurrences(of: "+", with: "")) {
+        if v.hasSuffix("%"), let p = Double(v.dropLast().replacingOccurrences(of: "+", with: "")), p.isFinite {
             // SSML: "+20%" and "120%" both mean relative to the inherited rate; "-20%" slows down.
             let factor = (v.hasPrefix("+") || v.hasPrefix("-")) ? 1 + p / 100 : p / 100
             return min(max(base * factor, 0.5), 2.0)
         }
-        if let m = Double(v) { return min(max(base * m, 0.5), 2.0) }
+        if let m = Double(v), m.isFinite, m > 0 { return min(max(base * m, 0.5), 2.0) }
         return nil
     }
     static func volume(_ value: String, base: Double) -> Double? {
         let v = value.trimmingCharacters(in: .whitespaces).lowercased()
         let named: [String: Double] = ["silent": 0, "x-soft": 0.25, "soft": 0.5, "medium": 1, "loud": 1.4, "x-loud": 1.8, "default": 1]
         if let n = named[v] { return base * n }
-        if v.hasSuffix("db"), let db = Double(v.dropLast(2).replacingOccurrences(of: "+", with: "")) { return base * pow(10, min(max(db, -40), 12) / 20) }
-        if let m = Double(v) { return base * min(max(m / 100, 0), 2) }
+        if v.hasSuffix("db"), let db = Double(v.dropLast(2).replacingOccurrences(of: "+", with: "")), !db.isNaN { return base * pow(10, min(max(db, -40), 12) / 20) }
+        if let m = Double(v), !m.isNaN { return base * min(max(m / 100, 0), 2) }
         return nil
     }
     static func milliseconds(_ value: String) -> Int? {
         let v = value.trimmingCharacters(in: .whitespaces).lowercased()
-        if v.hasSuffix("ms"), let n = Double(v.dropLast(2)) { return Int(min(max(n, 0), 10_000)) }
-        if v.hasSuffix("s"), let n = Double(v.dropLast()) { return Int(min(max(n * 1000, 0), 10_000)) }
+        if v.hasSuffix("ms"), let n = Double(v.dropLast(2)), !n.isNaN { return Int(min(max(n, 0), 10_000)) }
+        if v.hasSuffix("s"), let n = Double(v.dropLast()), !n.isNaN { return Int(min(max(n * 1000, 0), 10_000)) }
         return nil
     }
 
@@ -126,9 +197,11 @@ public enum SSMLParser {
         var language: String?
         var aborted = false
         var skipText = 0
+        var shape = SSMLShape()
 
         func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes a: [String: String]) {
             if stack.count >= SSMLParser.maximumDepth { aborted = true; parser.abortParsing(); return }
+            shape.add(name, a)
             var f = Frame(name: name, rate: stack.last?.rate ?? 1, volume: stack.last?.volume ?? 1, sayAs: stack.last?.sayAs, alias: nil)
             switch name {
             case "speak": language = a["xml:lang"] ?? a["lang"]
@@ -165,14 +238,13 @@ public enum SSMLParser {
             plainOffset += string.utf16.count
             guard skipText == 0, let f = stack.last else { return }
             var text = string
-            var range: Range<Int>? = rawStart..<plainOffset
             switch f.sayAs ?? "" {
-            case "characters", "spell-out", "spellout": text = SpokenSymbols.spell(string); range = nil
-            case "digits": text = SpokenSymbols.digitsByDigit(string); range = nil
+            case "characters", "spell-out", "spellout": text = SpokenSymbols.spell(string)
+            case "digits": text = SpokenSymbols.digitsByDigit(string)
             default: break
             }
-            if f.name == "phoneme" { range = nil }
-            items.append(SpeechItem(kind: .text(text), rate: f.rate, volume: f.volume, sourceRange: range))
+            guard !text.isEmpty else { return }
+            items.append(SpeechItem(text, of: rawStart..<plainOffset, rate: f.rate, volume: f.volume))
         }
         func parser(_ parser: XMLParser, parseErrorOccurred parseError: Error) { aborted = true }
         func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) { if let s = String(data: CDATABlock, encoding: .utf8) { self.parser(parser, foundCharacters: s) } }

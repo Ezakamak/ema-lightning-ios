@@ -6,7 +6,9 @@ import EMATextPipeline
 public struct EMASynthesisOptions: Sendable {
     public var speed: Double
     public var seed: Int
-    public init(speed: Double = 1, seed: Int = 42) { self.speed = speed; self.seed = seed }
+    /// Shorter chunks, so that a listener who waits hears something sooner. nil = the chunks of the recorded references (the app).
+    public var limits: ChunkLimits?
+    public init(speed: Double = 1, seed: Int = 42, limits: ChunkLimits? = nil) { self.speed = speed; self.seed = seed; self.limits = limits }
 }
 
 public struct EMASynthesisStats: Sendable, Equatable {
@@ -41,30 +43,55 @@ public final class EMACancellation: @unchecked Sendable {
     private let lock = NSLock()
     private var run: OpaquePointer?
     private var cancelled = false
-    public init() {}
+    private let terminate: (OpaquePointer) -> Void
+    public convenience init() { self.init(terminate: { ema_ort_run_terminate($0) }) }
+    init(terminate: @escaping (OpaquePointer) -> Void) { self.terminate = terminate }
     public var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
-    public func cancel() { lock.lock(); cancelled = true; let r = run; lock.unlock(); if let r { ema_ort_run_terminate(r) } }
-    func attach(_ r: OpaquePointer) { lock.lock(); run = r; let c = cancelled; lock.unlock(); if c { ema_ort_run_terminate(r) } }
+    // terminate() only sets a flag. It is called with the lock held: detach() waits for it, so the handle cannot be released meanwhile.
+    public func cancel() { lock.lock(); defer { lock.unlock() }; cancelled = true; if let run { terminate(run) } }
+    func attach(_ r: OpaquePointer) { lock.lock(); defer { lock.unlock() }; run = r; if cancelled { terminate(r) } }
     func detach() { lock.lock(); run = nil; lock.unlock() }
 }
 
 /// The native EMA pipeline: text → plan → sound → decoder windows → 48 kHz mono Float PCM.
-/// One instance owns the three ORT sessions; calls are serialised (sessions are reused, never reloaded).
+/// One instance owns the three ORT sessions. Calls may overlap: ONNX Runtime allows concurrent runs of a session, and a
+/// speech request that is paused in the middle must not keep another one from speaking.
 public final class EMASynthesizer: @unchecked Sendable {
+    /// Session options of every engine, also of the downloaded voices.
     public struct Configuration: Sendable {
+        /// Intra-op threads; 0 lets ONNX Runtime decide.
         public var threads: Int32 = 0
+        /// Worker threads busy-wait between operations. That costs several times the CPU time and makes speech slower on a busy device.
+        public var spinning = true
         public var firstWindow = FramePlanner.firstWindow
-        public var arena = true
+        /// Working memory stays allocated for the next run (`arena`) and is planned per input shape (`memoryPattern`).
+        public var arena = true, memoryPattern = true
+        /// Each network returns its working memory when it has done its part of a chunk, so that never more than one of them holds any.
+        /// Less memory for a little more time. Like the options above it does not change the audio.
+        public var returnsMemory = false
         public init() {}
+
+        /// For speech behind other apps. Measured on Linux against the defaults: a quarter to a half of the CPU time, the first
+        /// sound no later, half of the memory at rest. Two threads round a little differently than four (EMA: 130 dB SNR).
+        public static var background: Configuration {
+            var c = Configuration()
+            c.threads = 2; c.spinning = false; c.memoryPattern = false; c.returnsMemory = true
+            return c
+        }
+
+        var ort: ema_ort_config {
+            ema_ort_config(intra_op_threads: threads, enable_cpu_arena: arena ? 1 : 0, enable_mem_pattern: memoryPattern ? 1 : 0,
+                           graph_optimization: 99, execution_provider: 0, allow_spinning: spinning ? 1 : 0)
+        }
     }
     public let metadata: EMAModelMetadata
     private var runtime: OpaquePointer?
-    private let gate = NSLock()
     private let alphabet: Set<Unicode.Scalar>
     private let config: Configuration
     public private(set) var initializationMs = 0.0
 
-    public init(modelDirectory: URL, configuration: Configuration = Configuration()) throws {
+    /// `shouldStop` is asked before each of the three sessions; true ends the load with `EMAError.cancelled`.
+    public init(modelDirectory: URL, configuration: Configuration = Configuration(), shouldStop: @escaping () -> Bool = { false }) throws {
         config = configuration
         metadata = try EMAModelMetadata.load(modelDirectory.appendingPathComponent("meta.json"))
         alphabet = metadata.alphabet
@@ -74,30 +101,36 @@ public final class EMASynthesizer: @unchecked Sendable {
             return u.path
         }
         let (t, s, d) = (try path("text.onnx"), try path("sound.onnx"), try path("decoder.onnx"))
-        var cfg = ema_ort_config(intra_op_threads: configuration.threads, enable_cpu_arena: configuration.arena ? 1 : 0,
-                                 enable_mem_pattern: 1, graph_optimization: 99, execution_provider: 0)
+        var cfg = configuration.ort
         var error = [CChar](repeating: 0, count: 512)
         let start = DispatchTime.now()
         var rt: OpaquePointer?
-        let status = ema_ort_create(t, s, d, &cfg, &rt, &error, error.count)
+        let question = StopQuestion(shouldStop)
+        let status = withExtendedLifetime(question) {
+            ema_ort_create(t, s, d, &cfg, { Unmanaged<StopQuestion>.fromOpaque($0!).takeUnretainedValue().ask() ? 1 : 0 },
+                           Unmanaged.passUnretained(question).toOpaque(), &rt, &error, error.count)
+        }
+        if status == Int32(EMA_ORT_CANCELLED) { throw EMAError.cancelled }
         guard status == 0, let rt else { throw EMAError.runtime(String(cString: error)) }
         runtime = rt
         initializationMs = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e6
     }
     deinit { ema_ort_destroy(runtime) }
 
-    /// Normalizes and chunks text exactly like `EMA.pieces` in tts.js.
-    public func pieces(_ text: String, speed: Double, matcher: PronunciationMatcher,
+    /// Carries a Swift closure through the C callback.
+    private final class StopQuestion { let ask: () -> Bool; init(_ ask: @escaping () -> Bool) { self.ask = ask } }
+
+    /// Normalizes and chunks text exactly like `EMA.pieces` in tts.js (without `limits`).
+    public func pieces(_ text: String, speed: Double, matcher: PronunciationMatcher, limits: ChunkLimits? = nil,
                        normalize: (String) -> String = NativeNormalizer.normalize) throws -> [Chunker.Piece] {
         let front = try Frontend.run(text, vocab: alphabet, matcher: matcher, normalize: normalize)
-        return Chunker.chunk(front, speed: speed)
+        return Chunker.chunk(front, speed: speed, limits: limits)
     }
 
     /// Streams PCM windows. `emit` returns false to stop (cancelled / replaced request).
     @discardableResult
     public func stream(pieces: [Chunker.Piece], options: EMASynthesisOptions, cancellation: EMACancellation = EMACancellation(),
                        onPiece: (EMAPieceInfo) -> Void = { _ in }, emit: (UnsafeBufferPointer<Float>) -> Bool) throws -> EMASynthesisStats {
-        gate.lock(); defer { gate.unlock() }
         guard let runtime else { throw EMAError.runtime("released") }
         var stats = EMASynthesisStats()
         stats.pieces = pieces.count
@@ -106,6 +139,7 @@ public final class EMASynthesizer: @unchecked Sendable {
         guard let run = ema_ort_run_create(runtime) else { throw EMAError.runtime("run options") }
         cancellation.attach(run)
         defer { cancellation.detach(); ema_ort_run_release(run) }
+        func returnMemory(_ yes: Bool) { if config.returnsMemory { ema_ort_run_shrink(run, yes ? 1 : 0) } }
         let D = metadata.latentDim, hop = metadata.hop, steps = metadata.times.count
         var error = [CChar](repeating: 0, count: 512)
         func check(_ s: Int32) throws {
@@ -121,6 +155,7 @@ public final class EMASynthesizer: @unchecked Sendable {
             var t0 = DispatchTime.now()
             var dur = [Float](repeating: 0, count: ids.count)
             var h: OpaquePointer?
+            returnMemory(true)
             try check(ema_ort_text(runtime, run, ids, Int64(ids.count), &dur, &h, &error, error.count))
             defer { ema_ort_tensor_release(h) }
             let plan = FramePlanner.plan(words: w, durations: dur, speed: options.speed)
@@ -137,6 +172,7 @@ public final class EMASynthesizer: @unchecked Sendable {
             for f in 0..<T where f == 0 || plan.fw[f] != plan.fw[f - 1] { starts.append(Double(f * hop) / 48000) }
             onPiece(EMAPieceInfo(text: piece.text, startsSeconds: starts, seconds: Double(T * hop) / 48000))
             for span in FramePlanner.windows(frames: T, first: k == 0 ? config.firstWindow : FramePlanner.window) {
+                returnMemory(span.end == T)
                 if cancellation.isCancelled { throw EMAError.cancelled }
                 t0 = DispatchTime.now()
                 let a = max(0, span.start - FramePlanner.context), b = min(T, span.end + FramePlanner.context), n = b - a
@@ -169,5 +205,18 @@ public final class EMASynthesizer: @unchecked Sendable {
         return stats
     }
 
-    public func release() { gate.lock(); ema_ort_destroy(runtime); runtime = nil; gate.unlock() }
+    /// Frees the sessions now. Only while no `stream` call is running.
+    public func release() { ema_ort_destroy(runtime); runtime = nil }
+}
+
+/// The built-in voice behind the interface of the downloaded ones.
+extension EMASynthesizer: VoiceEngine {
+    func speak(_ text: String, matcher: PronunciationMatcher, voice: String, options: EMASynthesisOptions, endPause: Bool, cancellation: EMACancellation,
+               onPlan: (Int) -> Void, onPiece: (EMAPieceInfo) -> Void, emit: (UnsafeBufferPointer<Float>) -> Bool) throws -> EMASynthesisStats {
+        var pieces = try self.pieces(text, speed: options.speed, matcher: matcher, limits: options.limits)
+        // A section ends where a sentence ends if it can; the last piece then gets the pause it has inside a section.
+        if endPause, let last = pieces.last { pieces[pieces.count - 1].pause = ".!?".contains(last.text.last ?? " ") ? Chunker.sentencePause : Chunker.clausePause }
+        onPlan(pieces.reduce(0) { $0 + $1.text.split(separator: " ").count })
+        return try stream(pieces: pieces, options: options, cancellation: cancellation, onPiece: onPiece, emit: emit)
+    }
 }

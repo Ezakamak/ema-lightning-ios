@@ -27,9 +27,14 @@ public struct SpeechMarker: Equatable, Sendable {
 
 /// Technical, text-free state for diagnostics.
 public struct NativeSpeechDiagnostics: Sendable, Equatable {
+    /// requests = completed + cancelled + failures once nothing is waiting or speaking.
     public var requests = 0, completed = 0, cancelled = 0, failures = 0
     public var lastError: String?
+    /// Parts of otherwise spoken requests that no attempt could speak.
+    public var skippedSections = 0
     public var lastStats = EMASynthesisStats()
+    /// From `speak` to the first audio of the last request, loading included.
+    public var firstAudioMs = 0.0
     public var modelInitializationMs = 0.0
     public var sessionReuses = 0
     public var degradations = Set<String>()
@@ -40,18 +45,38 @@ public struct NativeSpeechDiagnostics: Sendable, Equatable {
     /// Requests for an optional voice that the built-in voice spoke instead, and why the last one did.
     public var voiceFallbacks = 0
     public var lastVoiceFallback: String?
+    /// Markup of the last request without its text (`SSMLShape`), and its length in UTF-16 units.
+    public var requestShape = "", requestUnits = 0
 }
 extension ema_stream_stats: @retroactive Equatable {
     public static func == (a: ema_stream_stats, b: ema_stream_stats) -> Bool {
-        a.rendered_samples == b.rendered_samples && a.underrun_frames == b.underrun_frames && a.dropped_samples == b.dropped_samples &&
-        a.completed_requests == b.completed_requests && a.cancelled_requests == b.cancelled_requests
+        func values(_ s: ema_stream_stats) -> [UInt64] {
+            [s.rendered_samples, s.underrun_frames, s.dropped_samples, s.completed_requests, s.cancelled_requests, s.render_calls, s.requested_frames,
+             s.short_calls, s.silent_calls, s.completion_calls, s.largest_call]
+        }
+        return values(a) == values(b)
     }
 }
 extension ema_stream_stats: @retroactive @unchecked Sendable {}
 
+/// Progress of requests, without any text, for a diagnostics report. Called on the control thread or the worker, never on the
+/// render thread; return quickly and do not keep the source alive.
+public protocol NativeSpeechObserver: AnyObject, Sendable {
+    func speech(_ event: NativeSpeechEvent, request: UInt64, from source: SpeechDiagnosticsSource)
+}
+public protocol SpeechDiagnosticsSource: AnyObject, Sendable {
+    var diagnostics: NativeSpeechDiagnostics { get }
+}
+public enum NativeSpeechEvent: Equatable, Sendable {
+    /// Before anything is loaded or synthesized. A request that is replaced while it waits never begins; it is only cancelled.
+    case began
+    case firstAudio, progress
+    case completed, cancelled, failed(String)
+}
+
 /// Request lifecycle for the system speech provider: generation-isolated PCM streaming with the
 /// inference on a dedicated worker, never on the render thread.
-public final class NativeSpeechService: @unchecked Sendable {
+public final class NativeSpeechService: SpeechDiagnosticsSource, @unchecked Sendable {
     public struct Configuration: Sendable {
         public var modelDirectory: URL
         public var dictionarySnapshotURL: URL?
@@ -59,92 +84,138 @@ public final class NativeSpeechService: @unchecked Sendable {
         public var outputSampleRate: Double = 48_000
         /// How far the producer may run ahead of playback. Each piece's text and sound models run before any of its audio
         /// exists; with only 2 s of lead a slower CPU ran the ring empty there and the listener heard a pause (device report).
-        /// 12 s x 3 slots x 48 kHz Float32 is about 6.9 MB.
+        /// 12 s x 48 kHz Float32 is 2.3 MB.
         public var slotSeconds: Double = 12
         public var maximumSectionCharacters = 600
+        /// A downloaded voice asks for memory before every section, and EMA repeats the section in which such a voice fails.
+        public var maximumOptionalSectionCharacters = 300
+        /// The first sound comes sooner and memory stays bounded when long sentences are cut. nil = the chunks of the app.
+        public var chunkLimits: ChunkLimits? = ChunkLimits()
         /// A request is abandoned when the host stops pulling audio for this long (the ring is full and nothing drains).
         /// Only a safety net for a host that vanished without cancelling: the provider's deinit and cancel paths end the
         /// request at once. 10 s cut real requests short when the host paused pulling (HostLifecycleTests: 12 of 16.7 s
         /// played), which matches the device report of speech stopping before the end.
         public var consumerStallTimeout: TimeInterval = 300
-        public var synthesizer = EMASynthesizer.Configuration()
+        public var synthesizer = EMASynthesizer.Configuration.background
         /// Optional voices: the catalog the app publishes and the folder with the packs. Unset = built-in voice only.
         public var voiceCatalogURL: URL?
         public var voicesDirectory: URL?
-        /// Memory the process may still use, in bytes (0 = unknown). Asked before an optional voice is loaded.
+        /// Memory the process may still use, in bytes (0 = unknown). Asked before an optional voice is loaded and before each of its sections.
         public var availableMemory: @Sendable () -> Int = { 0 }
+        /// Text-free record of optional packs that were in use when a process died, and of the last voice. Unset = no guard.
+        public var voiceGuardURL: URL?
+        /// App and system version: a new one gives a pack that was in use when a process died another chance.
+        public var environmentSignature = ""
+        /// Networks shared by every service of the process (`SpeechEngineStore.process`). Unset = this service has its own.
+        public var engines: SpeechEngineStore?
+        public var observer: NativeSpeechObserver?
         public init(modelDirectory: URL) { self.modelDirectory = modelDirectory }
+
+        /// Everything the app shares with the speech extension lives in one App Group folder; nil = nothing is shared.
+        public mutating func useSharedFolder(_ folder: URL?) {
+            dictionarySnapshotURL = folder?.appendingPathComponent(DictionarySnapshot.fileName)
+            voiceCatalogURL = folder?.appendingPathComponent(SystemVoiceCatalog.fileName)
+            voicesDirectory = folder?.appendingPathComponent("Voices", isDirectory: true)
+            voiceGuardURL = folder?.appendingPathComponent(VoiceCrashGuard.fileName)
+        }
     }
 
-    private let config: Configuration
-    private let stream: OpaquePointer
-    private let queue = DispatchQueue(label: "net.ekatech.ema.synthesis", qos: .userInitiated)
+    /// One request. The newest one waits in `next`; there is no queue, so nothing older can ever be spoken after it.
+    final class Job: @unchecked Sendable {
+        let request: NativeSpeechRequest, generation: UInt64, ticket: UInt64, rate: Double, markers: @Sendable (SpeechMarker) -> Void
+        let cancellation = EMACancellation(), created = DispatchTime.now()
+        init(_ request: NativeSpeechRequest, generation: UInt64, ticket: UInt64, rate: Double, markers: @escaping @Sendable (SpeechMarker) -> Void) {
+            self.request = request; self.generation = generation; self.ticket = ticket; self.rate = rate; self.markers = markers
+        }
+    }
+
+    let config: Configuration
+    let engines: SpeechEngineStore
+    let stream: OpaquePointer
+    private let queue = DispatchQueue(label: "net.ekatech.ema.synthesis", qos: .userInitiated, autoreleaseFrequency: .workItem)
+    /// Guards the fields below. Held for a few instructions only: never while networks load, run or are freed.
     private let state = NSLock()
-    private var synthesizer: EMASynthesizer?
-    /// The loaded optional voice pack. It and `synthesizer` are never in memory together.
-    private var optional: (pack: SystemVoiceCatalog.Pack, engine: VoiceEngine)?
-    private var matcher: PronunciationMatcher = .empty
-    private var matcherSignature = ""
-    private var token: EMACancellation?
+    private var next: Job?, active: Job?
+    private var warming: EMACancellation?
+    private var warmUpWanted = false, releaseWanted = false
+    private var draining = false
     private var diag = NativeSpeechDiagnostics()
     private var outputRate: Double
 
     public init(configuration: Configuration) throws {
         config = configuration
         outputRate = configuration.outputSampleRate
-        let slot = Int(configuration.slotSeconds * configuration.outputSampleRate)
-        guard let s = ema_stream_create(slot, 3) else { throw EMAError.runtime("stream allocation") }
+        engines = configuration.engines ?? SpeechEngineStore()
+        // One producer and one audible request. The memory counts only once it is written to, and iOS may keep a unit per voice.
+        guard let s = ema_stream_create(Int(configuration.slotSeconds * configuration.outputSampleRate), 1) else { throw EMAError.runtime("stream allocation") }
         stream = s
     }
-    // Work blocks capture self strongly, so no block can still be running when deinit starts, except the very block
-    // whose release dropped the last reference: deinit then runs ON `queue`. Waiting on `queue` here (the earlier
-    // `queue.sync {}`) deadlocked and libdispatch trapped (CI: SIGILL in __DISPATCH_WAIT_FOR_QUEUE__). Never block here.
+    // The worker block captures self strongly, so it can only be the block whose release drops the last reference: deinit then
+    // runs ON `queue`. Never wait for `queue` here (CI: SIGILL in __DISPATCH_WAIT_FOR_QUEUE__).
     deinit { cancel(); ema_stream_destroy(stream) }
 
-    private var streamPointer: OpaquePointer { stream }
-
     public func setOutputSampleRate(_ rate: Double) { state.lock(); outputRate = rate; state.unlock() }
-    public var diagnostics: NativeSpeechDiagnostics {
+    public var diagnostics: NativeSpeechDiagnostics { update { _ in } }
+
+    /// Changes the diagnostics and returns them.
+    @discardableResult
+    func update(_ change: (inout NativeSpeechDiagnostics) -> Void) -> NativeSpeechDiagnostics {
         state.lock(); defer { state.unlock() }
-        var d = diag; ema_stream_stats_get(streamPointer, &d.stream); return d
+        change(&diag)
+        var d = diag
+        ema_stream_stats_get(stream, &d.stream)
+        return d
     }
 
     // MARK: Control thread
 
-    /// Starts a request, replacing any current one immediately. Returns the generation.
+    /// Starts a request, replacing any current one immediately. Returns the generation. Never waits: while networks load or an
+    /// older request winds down, only the newest request is kept.
     @discardableResult
     public func speak(_ request: NativeSpeechRequest, markers: @escaping @Sendable (SpeechMarker) -> Void = { _ in }) -> UInt64 {
-        state.lock(); token?.cancel(); let cancel = EMACancellation(); token = cancel; diag.requests += 1; let rate = outputRate; state.unlock()
-        var slotValue: UInt32 = 0
-        var generationValue = ema_stream_begin(streamPointer, &slotValue)
-        var attempts = 0
-        while generationValue == 0 && attempts < 400 { usleep(1000); attempts += 1; generationValue = ema_stream_begin(streamPointer, &slotValue) }
-        guard generationValue != 0 else { fail("no-free-slot"); return 0 }
-        let (slot, generation) = (slotValue, generationValue)
-        nonisolated(unsafe) let stream = self.streamPointer
-        queue.async { [self] in
-            defer { ema_stream_release(stream, slot) }
-            run(request, generation: generation, slot: slot, outputRate: rate, cancellation: cancel, markers: markers)
-        }
-        return generation
+        state.lock()
+        let job = Job(request, generation: ema_stream_announce(stream), ticket: engines.announce(request.voiceIdentifier), rate: outputRate, markers: markers)
+        let replaced = next, running = active?.cancellation ?? warming
+        next = job
+        diag.requests += 1
+        wake()
+        state.unlock()
+        running?.cancel()
+        if let replaced { end(replaced, .cancelled) }
+        return job.generation
     }
 
     public func cancel() {
-        state.lock(); token?.cancel(); token = nil; state.unlock()
-        ema_stream_cancel(streamPointer)
+        state.lock()
+        let waiting = next, running = active?.cancellation
+        next = nil
+        ema_stream_cancel(stream)          // with the lock held: it must not hit a request that another thread starts right now
+        state.unlock()
+        running?.cancel()
+        if let waiting { end(waiting, .cancelled) }
     }
 
-    /// Drops the loaded sessions (memory pressure). They are recreated on the next request.
-    public func releaseModels() {
-        queue.async { [self] in dropModels() }
+    /// Loads the voice the listener used last, or EMA, before the first request needs it. For `allocateRenderResources`, not for
+    /// an initializer: iOS also creates units just to list the voices. Does nothing when networks are loaded or a request waits.
+    public func prepare() { state.lock(); warmUpWanted = true; wake(); state.unlock() }
+
+    /// Drops the loaded networks once no request is waiting. They are loaded again for the next request.
+    public func releaseModels() { state.lock(); releaseWanted = true; wake(); state.unlock() }
+
+    /// Call with `state` held. At most one block is ever queued.
+    private func wake() {
+        guard !draining else { return }
+        draining = true
+        queue.async { [self] in drain() }
     }
+    var isBusy: Bool { state.lock(); defer { state.unlock() }; return draining }
 
     // MARK: Render thread
 
     /// Real-time safe: no locks, allocation or blocking. Returns real samples written.
     public func render(into out: UnsafeMutablePointer<Float>, frames: UInt32, complete: inout Bool) -> UInt32 {
         var flag: Int32 = 0
-        let n = ema_stream_render(streamPointer, out, frames, &flag)
+        let n = ema_stream_render(stream, out, frames, &flag)
         complete = flag != 0
         return n
     }
@@ -154,208 +225,104 @@ public final class NativeSpeechService: @unchecked Sendable {
     /// minutes late after the model load was filled with silence). Waits for real audio instead; no lock is taken.
     public func renderWaiting(into out: UnsafeMutablePointer<Float>, frames: UInt32, timeoutMilliseconds: UInt32, complete: inout Bool) -> UInt32 {
         var flag: Int32 = 0
-        let n = ema_stream_render_wait(streamPointer, out, frames, &flag, timeoutMilliseconds)
+        let n = ema_stream_render_wait(stream, out, frames, &flag, timeoutMilliseconds)
         complete = flag != 0
         return n
     }
 
     // MARK: Worker
 
-    private func fail(_ category: String) {
-        state.lock(); diag.failures += 1; diag.lastError = category; state.unlock()
-    }
-
-    private func dropModels() { state.lock(); let s = synthesizer; synthesizer = nil; optional = nil; state.unlock(); s?.release() }
-
-    /// Free memory needed on top of the files: the networks keep their weights and working buffers in RAM.
-    static func requiredMemory(_ pack: SystemVoiceCatalog.Pack) -> Int { Int(pack.bytes) * 2 + 40 * 1_048_576 }
-
-    private func fallBack(_ reason: String) {
-        state.lock(); diag.voiceFallbacks += 1; diag.lastVoiceFallback = reason; optional = nil; state.unlock()
-    }
-
-    /// The engine and voice for an optional voice, or nil when the built-in voice must speak instead. A screen-reader user
-    /// must never be left without speech, so a deleted, damaged or too large pack falls back rather than failing.
-    private func optionalVoice(_ identifier: String?) -> (engine: VoiceEngine, voice: String)? {
-        guard let identifier, let catalogURL = config.voiceCatalogURL, let root = config.voicesDirectory,
-              identifier.hasPrefix(SystemVoiceCatalog.identifierPrefix) else { return nil }
-        let name = String(identifier.dropFirst(SystemVoiceCatalog.identifierPrefix.count))
-        guard name.contains(".") else { return nil }   // the built-in voice
-        guard let match = SystemVoiceCatalog.read(from: catalogURL).available(in: root).first(where: { $0.identifier == identifier }) else {
-            fallBack("voice-not-installed"); return nil
+    private func drain() {
+        while true {
+            state.lock()
+            active = nil
+            if let job = next {
+                next = nil; active = job; state.unlock()
+                config.observer?.speech(.began, request: job.generation, from: self)
+                withPool { end(job, run(job)) }
+            } else if releaseWanted {
+                releaseWanted = false; state.unlock()
+                engines.release()
+            } else if warmUpWanted {
+                let quiet = EMACancellation()
+                warmUpWanted = false; warming = quiet; state.unlock()
+                withPool { warmUp(quiet) }
+                state.lock(); warming = nil; state.unlock()
+            } else { draining = false; state.unlock(); return }
         }
-        state.lock(); let loaded = optional; state.unlock()
-        if let loaded, loaded.pack == match.pack { state.lock(); diag.sessionReuses += 1; state.unlock(); return (loaded.engine, match.voice.id) }
-        dropModels()
-        let free = config.availableMemory()
-        guard free <= 0 || free >= Self.requiredMemory(match.pack) else { fallBack("low-memory"); return nil }
-        let folder = root.appendingPathComponent(match.pack.id, isDirectory: true)
-        let start = DispatchTime.now()
+    }
+
+    /// Every request ends here exactly once.
+    private func end(_ job: Job, _ event: NativeSpeechEvent) {
+        update {
+            switch event {
+            case .completed: $0.completed += 1
+            case .failed(let why): $0.failures += 1; $0.lastError = why
+            default: $0.cancelled += 1
+            }
+        }
+        config.observer?.speech(event, request: job.generation, from: self)
+    }
+
+    private func run(_ job: Job) -> NativeSpeechEvent {
+        var slot: UInt32 = 0
+        guard ema_stream_is_current(stream, job.generation) != 0 else { return .cancelled }
+        // This worker is the only producer, so the slot is free. If it ever were not, the host must not wait for audio that never comes.
+        guard ema_stream_acquire(stream, job.generation, &slot) != 0 else { ema_stream_cancel(stream); return .failed("no-free-slot") }
+        // Finishing also ends the host's wait when the request fails: it gets a completion, never a hang.
+        defer { ema_stream_finish(stream, slot, job.generation); ema_stream_release(stream, slot) }
+        engines.remember(voice: job.request.voiceIdentifier, config: config)
         do {
-            let engine: VoiceEngine
-            switch match.pack.kind {
-            case .enpe: engine = try EnpeEngine(directory: folder, configuration: config.synthesizer)
-            case .antalia: engine = try AntaliaEngine(directory: folder, configuration: config.synthesizer)
-            }
-            state.lock(); optional = (match.pack, engine); diag.modelInitializationMs = VoiceProgress.ms(since: start); state.unlock()
-            return (engine, match.voice.id)
-        } catch { fallBack("load-" + Self.category(error)); return nil }
+            // Loaded before parsing, so a missing model fails the request without any output.
+            let speaker = SpeechRun(self, job, slot: slot, lease: try engine(for: job))
+            try speaker.speak()
+            return .completed
+        } catch EMAError.cancelled { return .cancelled } catch let failure as SpeechFailure { return .failed(failure.reason) } catch { return .failed(Self.category(error)) }
     }
 
-    private func ensureSynthesizer() -> EMASynthesizer? {
-        state.lock(); let existing = synthesizer; optional = nil; state.unlock()
-        if let existing { state.lock(); diag.sessionReuses += 1; state.unlock(); return existing }
-        do {
-            let s = try EMASynthesizer(modelDirectory: config.modelDirectory, configuration: config.synthesizer)
-            state.lock(); synthesizer = s; diag.modelInitializationMs = s.initializationMs; state.unlock()
-            return s
-        } catch { fail("model-init"); return nil }
+    /// The engine for a request: the voice it asks for, or EMA when that one cannot be used.
+    private func engine(for job: Job) throws -> SpeechEngineStore.Lease {
+        let asked = job.request.voiceIdentifier, gone = { job.cancellation.isCancelled }
+        switch engines.optional(asked, units: job.request.text.utf16.count, ticket: job.ticket, config: config, isAbandoned: gone) {
+        case .ready(let lease, let loadMs): countLoad(loadMs); return lease
+        case .stopped: throw EMAError.cancelled
+        case .refused(let reason): countFallback(reason)
+        case nil: break
+        }
+        return try builtInEngine(for: job)
+    }
+    func builtInEngine(for job: Job) throws -> SpeechEngineStore.Lease {
+        switch engines.builtIn(asked: job.request.voiceIdentifier, ticket: job.ticket, config: config, isAbandoned: { job.cancellation.isCancelled }) {
+        case .ready(let lease, let loadMs): countLoad(loadMs); return lease
+        case .stopped: throw EMAError.cancelled
+        case .refused: throw SpeechFailure(reason: "model-init")
+        }
+    }
+    func countFallback(_ reason: String) { update { $0.voiceFallbacks += 1; $0.lastVoiceFallback = reason } }
+    private func countLoad(_ ms: Double?) { update { if let ms { $0.modelInitializationMs = ms } else { $0.sessionReuses += 1 } } }
+
+    /// The first run after a load is slower (memory, regular expressions, thread start), so a syllable is rendered and thrown away.
+    private func warmUp(_ quiet: EMACancellation) {
+        _ = engines.matcher(config: config)
+        guard !engines.isLoaded else { return }
+        let ticket = engines.currentTicket, voice = engines.lastVoice(config: config)
+        // Nobody waits for this load, so any request for another voice may stop it.
+        var answer = engines.optional(voice, units: 1, ticket: ticket, config: config, isAbandoned: { true })
+        if case .refused? = answer { answer = nil }
+        guard case .ready(let lease, let loadMs) = answer ?? engines.builtIn(asked: voice, ticket: ticket, config: config, isAbandoned: { true }) else { return }
+        // Also when the listener is faster: iOS may end an idle process at any time, which must not look like a crash.
+        defer { lease.finish(spokenToEnd: false) }
+        update { if let loadMs { $0.modelInitializationMs = loadMs } }
+        _ = try? lease.engine?.speak("a", voice: lease.voice, options: EMASynthesisOptions(), endPause: false, cancellation: quiet, onPiece: { _ in }, emit: { _ in true })
     }
 
-    private func currentMatcher() -> PronunciationMatcher {
-        var rules: [PronunciationHint] = []
-        var status = "none"
-        if let url = config.dictionarySnapshotURL {
-            let result = DictionarySnapshot.read(from: url)
-            switch result.status {
-            case .loaded(let count, let age): rules = result.rules; status = "snapshot(\(count),\(age)d)"
-            case .missing: status = "snapshot-missing"
-            case .corrupt: status = "snapshot-corrupt"
-            case .unsupportedSchema: status = "snapshot-schema"
-            }
-        }
-        if rules.isEmpty, let bundled = config.bundledDictionaryURL,
-           let data = try? Data(contentsOf: bundled), let list = try? JSONDecoder().decode([PronunciationHint].self, from: data) {
-            rules = list; status += "+bundled"
-        }
-        let signature = "\(status)-\(rules.count)-\(DictionarySnapshot.digest(rules))"
-        state.lock(); defer { state.unlock() }
-        diag.dictionaryStatus = status
-        if signature != matcherSignature, let compiled = try? PronunciationMatcher(rules: rules) { matcher = compiled; matcherSignature = signature }
-        return matcher
-    }
-
-    private func run(_ request: NativeSpeechRequest, generation: UInt64, slot: UInt32, outputRate: Double,
-                     cancellation: EMACancellation, markers: @escaping @Sendable (SpeechMarker) -> Void) {
-        let stream = streamPointer
-        defer { if ema_stream_is_current(stream, generation) != 0 { ema_stream_finish(stream, slot, generation) } }
-        guard ema_stream_is_current(stream, generation) != 0 else { return }
-        var chosen = optionalVoice(request.voiceIdentifier)
-        // Loaded before parsing, as before, so a missing model fails the request without any output.
-        if chosen == nil, ensureSynthesizer() == nil { return }
-        let matcher = currentMatcher()
-        let resampler = StreamingResampler(inputRate: 48_000, outputRate: outputRate)
-        var outputSamples = 0
-        var scratch: [Float] = []
-        scratch.reserveCapacity(Int(outputRate) * 5)
-        var gain = Float(request.volume)
-
-        func write(_ pcm: UnsafeBufferPointer<Float>) -> Bool {
-            scratch.removeAll(keepingCapacity: true)
-            resampler.process(pcm, into: &scratch)
-            if gain != 1 { for i in scratch.indices { scratch[i] *= gain } }
-            var offset = 0
-            var lastProgress = Date()
-            while offset < scratch.count {
-                if cancellation.isCancelled || ema_stream_is_current(stream, generation) == 0 { return false }
-                let n = scratch[offset...].withUnsafeBufferPointer { ema_stream_write(stream, slot, generation, $0.baseAddress, $0.count) }
-                if n == 0 {
-                    if Date().timeIntervalSince(lastProgress) > config.consumerStallTimeout { fail("consumer-stalled"); return false }
-                    usleep(1500); continue
-                }
-                lastProgress = Date()
-                offset += n
-            }
-            outputSamples += scratch.count
-            return true
-        }
-        func silence(ms: Int) -> Bool {
-            let n = Int(Double(ms) / 1000 * 48_000)
-            return [Float](repeating: 0, count: n).withUnsafeBufferPointer { write($0) }
-        }
-
-        var parsed: ParsedSpeech
-        if request.isSSML || SSMLParser.isSSML(request.text) { parsed = SSMLParser.parse(request.text) }
-        else { parsed = ParsedSpeech(items: [SpeechItem(kind: .text(request.text), rate: 1, volume: 1, sourceRange: 0..<request.text.utf16.count)], degradations: [], language: nil) }
-        if !parsed.degradations.isEmpty { state.lock(); diag.degradations.formUnion(parsed.degradations); state.unlock() }
-
-        var combined = EMASynthesisStats()
-        func setEngine(_ name: String) { state.lock(); diag.engine = name; state.unlock() }
-        /// Speaks one section and returns the timing. `onStart` runs before an engine begins, a second time after a fallback.
-        func speak(_ spoken: String, options: EMASynthesisOptions, endPause: Bool, onStart: () -> Void,
-                   onPiece: (EMAPieceInfo) -> Void) throws -> EMASynthesisStats {
-            onStart()
-            if let voice = chosen {
-                setEngine(voice.engine is EnpeEngine ? "enpe" : "antalia")
-                do {
-                    return try voice.engine.speak(matcher.apply(spoken), voice: voice.voice, options: options, endPause: endPause, cancellation: cancellation,
-                                                  onPiece: onPiece, emit: { write($0) })
-                } catch EMAError.cancelled { throw EMAError.cancelled }
-                // The built-in voice reads the section from its start: a repeated sentence is better than a missing one.
-                catch { fallBack("synthesis-" + Self.category(error)); chosen = nil; onStart() }
-            }
-            guard let synth = ensureSynthesizer() else { throw EMAError.modelMissing("ema") }
-            setEngine("ema")
-            return try synth.stream(pieces: try synth.pieces(spoken, speed: options.speed, matcher: matcher), options: options, cancellation: cancellation,
-                                    onPiece: onPiece, emit: { write($0) })
-        }
-        do {
-            for item in parsed.items {
-                switch item.kind {
-                case .pause(let ms): if !silence(ms: ms) { throw EMAError.cancelled }
-                case .mark(let name): markers(SpeechMarker(kind: .mark(name), sampleOffset: outputSamples, range: nil))
-                case .text(let text):
-                    gain = Float(request.volume * item.volume)
-                    let speed = min(max(request.rate * item.rate, 0.5), 2.0)
-                    let base = item.sourceRange?.lowerBound ?? 0
-                    let sections = TextSplitter.split(text, maximum: config.maximumSectionCharacters)
-                    for (index, section) in sections.enumerated() {
-                        var wordStarts: [Int] = []          // output sample offsets of spoken words
-                        var sectionStart = outputSamples
-                        var pieceOffset = 0.0
-                        let stats = try speak(Self.spokenForm(section.text), options: EMASynthesisOptions(speed: speed, seed: request.seed),
-                                              endPause: index < sections.count - 1,
-                                              onStart: { sectionStart = outputSamples; pieceOffset = 0; wordStarts = [] }) { info in
-                            for s in info.startsSeconds { wordStarts.append(sectionStart + Int((pieceOffset + s) * outputRate)) }
-                            pieceOffset += info.seconds
-                        }
-                        if item.sourceRange != nil {
-                            for (range, start) in Self.alignWords(section: section, base: base, starts: wordStarts) { markers(SpeechMarker(kind: .word, sampleOffset: start, range: range)) }
-                        }
-                        combined.samples += stats.samples; combined.textMs += stats.textMs; combined.soundMs += stats.soundMs
-                        combined.decodeMs += stats.decodeMs; combined.totalMs += stats.totalMs; combined.windows += stats.windows; combined.pieces += stats.pieces
-                        if combined.firstDecoderMs == 0 { combined.firstDecoderMs = stats.firstDecoderMs; combined.timeToFirstPCMMs = stats.timeToFirstPCMMs }
-                    }
-                }
-            }
-            state.lock(); diag.completed += 1; diag.lastStats = combined; state.unlock()
-        } catch EMAError.cancelled {
-            state.lock(); diag.cancelled += 1; state.unlock()
-        } catch { fail(Self.category(error)) }
-    }
+    // MARK: Text
 
     /// Text that is a single letter/symbol, or only symbols, gets an accessibility reading.
     static func spokenForm(_ text: String) -> String {
         if let single = SpokenSymbols.reading(forSingle: text) { return single }
         if SpokenSymbols.isSymbolOnly(text) { return SpokenSymbols.readSymbols(text) }
         return text
-    }
-
-    /// Approximate word alignment: original words are mapped to spoken words proportionally.
-    static func alignWords(section: TextSplitter.Section, base: Int, starts: [Int]) -> [(Range<Int>, Int)] {
-        guard !starts.isEmpty else { return [] }
-        let units = Array(section.text.utf16)
-        var words: [Range<Int>] = []
-        var i = 0
-        while i < units.count {
-            while i < units.count && (units[i] == 0x20 || units[i] == 0x0A || units[i] == 0x09) { i += 1 }
-            let s = i
-            while i < units.count && !(units[i] == 0x20 || units[i] == 0x0A || units[i] == 0x09) { i += 1 }
-            if i > s { words.append((base + section.range.lowerBound + s)..<(base + section.range.lowerBound + i)) }
-        }
-        return words.enumerated().map { index, range in
-            (range, starts[min(starts.count - 1, index * starts.count / max(words.count, 1))])
-        }
     }
 
     static func category(_ error: Error) -> String {
@@ -368,4 +335,17 @@ public final class NativeSpeechService: @unchecked Sendable {
         default: return "other"
         }
     }
+}
+
+/// Why a request ended without being spoken.
+struct SpeechFailure: Error { let reason: String }
+
+/// Foundation on Apple systems leaves temporary objects behind until the thread's pool is drained. Reading a long article is
+/// one block of work, so without this they would pile up in a process that has little memory to spare.
+func withPool(_ work: () -> Void) {
+    #if canImport(ObjectiveC)
+    autoreleasepool(invoking: work)
+    #else
+    work()
+    #endif
 }

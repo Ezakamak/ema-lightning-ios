@@ -22,16 +22,23 @@ typedef struct {
     int32_t enable_mem_pattern;   // 1 = ORT default
     int32_t graph_optimization;   // 0 disable, 1 basic, 2 extended, 99 all
     int32_t execution_provider;   // 0 CPU (production), 1 CoreML, 2 XNNPACK (experimental, benchmark only)
+    int32_t allow_spinning;       // 1 = ORT default: worker threads busy-wait between operations, 0 = they sleep
 } ema_ort_config;
 
 const char *ema_ort_version(void);
+/// Asked before each session of a load is created; non-zero ends the load with EMA_ORT_CANCELLED. NULL = never stop.
+typedef int32_t (*ema_ort_should_stop)(void *context);
 int32_t ema_ort_create(const char *text_model, const char *sound_model, const char *decoder_model,
-                       const ema_ort_config *config, ema_ort_runtime **out, char *error, size_t error_len);
+                       const ema_ort_config *config, ema_ort_should_stop should_stop, void *stop_context,
+                       ema_ort_runtime **out, char *error, size_t error_len);
 void ema_ort_destroy(ema_ort_runtime *runtime);
 
 ema_ort_run *ema_ort_run_create(ema_ort_runtime *runtime);
 /// Thread-safe: asks a running inference that uses this handle to stop as soon as possible.
 void ema_ort_run_terminate(ema_ort_run *run);
+/// For the inferences that follow with this handle: 1 = the session returns its unused working memory when it is done,
+/// 0 = it keeps it for the next inference (ORT default). Not while an inference is running.
+void ema_ort_run_shrink(ema_ort_run *run, int32_t shrink);
 void ema_ort_run_release(ema_ort_run *run);
 
 /// text.onnx: ids[1,L] -> h[1,L,224] (kept as an opaque tensor), dur[1,L] copied into dur_out[L].
@@ -102,10 +109,14 @@ int32_t ema_onnx_tensor_info(const ema_ort_tensor *tensor, int32_t *type, int64_
 /// Read-only elements, valid until the tensor is released. NULL on failure.
 const void *ema_onnx_tensor_data(const ema_ort_tensor *tensor);
 
+/// Asks the allocator to return freed memory to the system. ONNX Runtime frees large blocks, which the allocator would
+/// otherwise keep: the process would still count as large, and the check before the next load would see too little memory.
+void ema_memory_give_back(void);
+
 // ---------------- Render-safe PCM stream ----------------
 /// A small pool of per-request single-producer/single-consumer float rings. Each request owns a
 /// slot, so late output of a cancelled request can only ever land in a slot the renderer no
-/// longer reads. The render function never blocks, locks or allocates.
+/// longer reads. The render function never blocks, locks or allocates. One slot is enough for one producer thread.
 typedef struct ema_stream ema_stream;
 
 typedef struct {
@@ -114,6 +125,12 @@ typedef struct {
     uint64_t dropped_samples;      // samples discarded by cancellation or replacement
     uint64_t completed_requests;
     uint64_t cancelled_requests;
+    // How the host pulls, for the diagnostics report.
+    uint64_t render_calls, requested_frames;
+    uint64_t short_calls;          // got some audio, but less than asked for, before the end of the request
+    uint64_t silent_calls;         // got no audio although the request had not ended
+    uint64_t completion_calls;     // were told that the request is over
+    uint64_t largest_call;         // frames of the largest call
 } ema_stream_stats;
 
 ema_stream *ema_stream_create(size_t slot_capacity_samples, uint32_t slot_count);
@@ -124,6 +141,11 @@ size_t ema_stream_capacity(const ema_stream *stream);
 /// generation and the slot to write to, or 0 when every slot is still held by a producer that has
 /// not yet noticed it was replaced (retry shortly; not an error).
 uint64_t ema_stream_begin(ema_stream *stream, uint32_t *slot);
+/// Control thread. Makes a new request current without a slot: never waits and never fails. The previous request is silent at
+/// once; render calls wait for the producer to take a slot. Whoever announces must see to it that a producer comes.
+uint64_t ema_stream_announce(ema_stream *stream);
+/// Producer. Takes a slot for an announced request (1), or returns 0 when other producers still hold every slot.
+int32_t ema_stream_acquire(ema_stream *stream, uint64_t generation, uint32_t *slot);
 /// Control thread. Silences the current request immediately.
 void ema_stream_cancel(ema_stream *stream);
 int32_t ema_stream_is_current(const ema_stream *stream, uint64_t generation);
@@ -141,6 +163,7 @@ uint64_t ema_stream_pending(const ema_stream *stream, uint32_t slot);
 
 /// Render thread. Fills `out` (zero padded). Sets *complete to 1 when the current request has been
 /// rendered to its end, was cancelled, or none is active. Returns real (non-padding) samples.
+/// A call belongs to the request that is current when it begins and never returns audio of a later one.
 uint32_t ema_stream_render(ema_stream *stream, float *out, uint32_t frames, int32_t *complete);
 /// Offline hosts (speech synthesis providers are rendered offline): waits up to timeout_ms for real audio instead of
 /// returning silence, so a producer that is momentarily behind never inserts a gap. Returns early when the request

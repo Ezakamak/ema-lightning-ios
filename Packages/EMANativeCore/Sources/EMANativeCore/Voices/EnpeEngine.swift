@@ -20,7 +20,8 @@ final class EnpeEngine: VoiceEngine {
     private let steps: Int
     private let schedule: [Float]
 
-    init(directory: URL, configuration: EMASynthesizer.Configuration) throws {
+    /// `shouldStop` is asked before each session; true ends the load with `EMAError.cancelled`.
+    init(directory: URL, configuration: EMASynthesizer.Configuration, shouldStop: () -> Bool = { false }) throws {
         guard let data = try? Data(contentsOf: directory.appendingPathComponent("config.json")) else { throw EMAError.modelMissing("config.json") }
         guard let config = try? JSONDecoder().decode(Config.self, from: data),
               config.sample_rate == EnpeDSP.sourceRate, config.n_mels == EnpeDSP.mels, config.hop_length == EnpeDSP.hop, config.n_fft == EnpeDSP.fftSize,
@@ -31,19 +32,29 @@ final class EnpeEngine: VoiceEngine {
         self.ids = ids
         steps = max(1, config.recommended_steps ?? 6)
         schedule = EnpeDSP.swaySchedule(steps: steps, sway: config.sway_s ?? -0.7)
-        encoder = try ONNXGraph(directory.appendingPathComponent("encoder.onnx"), configuration: configuration)
-        decoder = try ONNXGraph(directory.appendingPathComponent("decoder_step.onnx"), configuration: configuration)
-        vocoder = try ONNXGraph(directory.appendingPathComponent("vocos_spec.onnx"), configuration: configuration)
+        func graph(_ name: String) throws -> ONNXGraph {
+            if shouldStop() { throw EMAError.cancelled }
+            return try ONNXGraph(directory.appendingPathComponent(name), configuration: configuration)
+        }
+        encoder = try graph("encoder.onnx")
+        decoder = try graph("decoder_step.onnx")
+        vocoder = try graph("vocos_spec.onnx")
     }
 
-    func speak(_ text: String, voice: String, options: EMASynthesisOptions, endPause: Bool, cancellation: EMACancellation,
-               onPiece: (EMAPieceInfo) -> Void, emit: (UnsafeBufferPointer<Float>) -> Bool) throws -> EMASynthesisStats {
+    func speak(_ text: String, matcher: PronunciationMatcher, voice: String, options: EMASynthesisOptions, endPause: Bool, cancellation: EMACancellation,
+               onPlan: (Int) -> Void, onPiece: (EMAPieceInfo) -> Void, emit: (UnsafeBufferPointer<Float>) -> Bool) throws -> EMASynthesisStats {
         guard let speaker = config.voice_map[voice] else { throw EMAError.modelMissing("voice") }
         let run = try ONNXRun(cancellation)
         var progress = VoiceProgress()
         var rng = EnpeDSP.Mulberry32(seed: UInt32(truncatingIfNeeded: options.seed))
-        let sentences = EnpeText.prepare(text)
-        let gap = [Float](repeating: 0, count: Int((Double(EnpeDSP.sourceRate) * EnpeDSP.sentenceGapSeconds).rounded()))
+        var sentences = EnpeText.prepare(matcher.apply(text))
+        if let limits = options.limits { sentences = limits.chunks(sentences, joining: false) }
+        onPlan(sentences.reduce(0) { $0 + VoiceProgress.words($1.unicodeScalars.filter { ids[$0] != nil }) })
+        /// `limits` also cuts inside a sentence, where the pause between two sentences would be too long.
+        func gap(after sentence: String) -> [Float] {
+            let seconds = options.limits == nil || sentence.last.map(".!?".contains) == true ? EnpeDSP.sentenceGapSeconds : sentence.last == "," ? 0.12 : 0.04
+            return [Float](repeating: 0, count: Int((Double(EnpeDSP.sourceRate) * seconds).rounded()))
+        }
         for (index, sentence) in sentences.enumerated() {
             if cancellation.isCancelled { throw EMAError.cancelled }
             let symbols = sentence.unicodeScalars.filter { ids[$0] != nil }
@@ -59,7 +70,7 @@ final class EnpeEngine: VoiceEngine {
                 }
                 return starts
             }
-            if index < sentences.count - 1 || endPause { wave.audio += gap }
+            if index < sentences.count - 1 || endPause { wave.audio += gap(after: sentence) }
             let audio = EnpeDSP.upsample2x(wave.audio)
             onPiece(EMAPieceInfo(text: sentence, startsSeconds: wave.starts, seconds: Double(audio.count) / 48_000))
             try progress.deliver(audio, emit: emit)
@@ -85,7 +96,7 @@ final class EnpeEngine: VoiceEngine {
         var x = EnpeDSP.gaussian(count: mels * frames, scale: 0.667, rng: &rng)
         for step in 0..<steps {
             let out = try decoder.run([("x_t", ONNXTensor(x, shape: shape)), ("mu_y", meanTensor), ("t", ONNXTensor([schedule[step]], shape: [1])),
-                                       ("spk_dec", encoded[2])], outputs: ["vel"], with: run)
+                                       ("spk_dec", encoded[2])], outputs: ["vel"], with: run, again: step < steps - 1)
             EnpeDSP.eulerStep(&x, velocity: try out[0].floats(count: x.count), dt: schedule[step + 1] - schedule[step])
         }
         stats.soundMs += lap()

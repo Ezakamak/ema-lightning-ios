@@ -55,8 +55,8 @@ public struct SystemVoiceCatalog: Codable, Equatable, Sendable {
         encoder.outputFormatting = [.sortedKeys]
         try encoder.encode(self).write(to: url, options: .atomic)
         #if os(iOS)
-        // Readable while the device is locked after the first unlock (VoiceOver works on a locked phone).
-        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: url.path)
+        // Readable also before the first unlock after a restart, when VoiceOver already speaks. It names public voice packs only.
+        try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.none], ofItemAtPath: url.path)
         #endif
     }
     /// Voices of complete packs, with their system identifiers.

@@ -83,6 +83,9 @@ public final class NativeVoiceRenderer: @unchecked Sendable {
     public struct Configuration: Sendable {
         /// Intra-op threads; 0 lets ONNX Runtime decide.
         public var threads: Int32 = 0
+        /// ONNX Runtime lets its threads busy-wait between operations by default. Measured on Linux with the same threads: without it
+        /// every voice was as fast and needed a third to two thirds less CPU time, and the audio was bit-identical.
+        public var spinning = false
         /// Networks are dropped after this long without a render. 0 keeps them.
         public var idleRelease: TimeInterval = 90
         /// The web workers stop at 180 s because of WebAssembly memory. 1,000 characters of figures speak for more than six minutes.
@@ -184,13 +187,16 @@ public final class NativeVoiceRenderer: @unchecked Sendable {
         let start = DispatchTime.now()
         var options = EMASynthesizer.Configuration()
         options.threads = configuration.threads
+        options.spinning = configuration.spinning
+        // Between two parts of a book the networks need no working memory: at rest half as much stays allocated.
+        options.returnsMemory = true; options.memoryPattern = false
         let made: Engine
         switch source.family {
         case .ema: made = .ema(try EMASynthesizer(modelDirectory: source.directory, configuration: options))
         case .enpe: made = .voice(try EnpeEngine(directory: source.directory, configuration: options))
         case .antalia: made = .voice(try AntaliaEngine(directory: source.directory, configuration: options))
-        case .yazgi: made = .yazgi(configuration.threads > 0 ? try YazgiSynthesizer(directory: source.directory, threads: Int(configuration.threads))
-                                                             : try YazgiSynthesizer(directory: source.directory))
+        case .yazgi: made = .yazgi(configuration.threads > 0 ? try YazgiSynthesizer(directory: source.directory, threads: Int(configuration.threads), spinning: configuration.spinning)
+                                                             : try YazgiSynthesizer(directory: source.directory, spinning: configuration.spinning))
         }
         engine = (source, made)
         lock.lock(); loaded = source; lock.unlock()

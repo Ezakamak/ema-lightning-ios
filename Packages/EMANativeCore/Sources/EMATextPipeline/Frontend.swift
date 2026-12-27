@@ -110,14 +110,29 @@ public enum Chunker {
         return trailing.replace(piece, with: "") + "."
     }
 
-    /// `text` is frontend output (vocabulary characters only, all BMP).
-    public static func chunk(_ text: String, speed: Double) -> [Piece] {
+    /// Where the first piece of a system request ends sooner than it has to: after about `limit` letters, at the end of a
+    /// sentence or else at a comma. nil = no such place. EMA starts to sound before a piece is finished, so a cut at a mere
+    /// space would cost more than it gains.
+    static func earlyCut(_ rest: [UInt16], limit: Int) -> (cut: Int, pause: Double)? {
+        let far = limit * 3 / 2
+        guard rest.count > far else { return nil }
+        let head = String(utf16CodeUnits: Array(rest.prefix(far + 1)), count: far + 1)
+        func ends(_ k: Int) -> [Int] { cuts[k].0.matches(head).map { $0.result.range.location + $0.result.range.length }.filter { $0 >= limit / 2 } }
+        let sentences = ends(0)
+        if let end = sentences.last(where: { $0 <= limit }) ?? sentences.first { return (end, cuts[0].1) }
+        return ends(1).last { $0 <= limit }.map { ($0, cuts[1].1) }
+    }
+
+    /// `text` is frontend output (vocabulary characters only, all BMP). `limits` shortens the first piece of a system request.
+    public static func chunk(_ text: String, speed: Double, limits: ChunkLimits? = nil) -> [Piece] {
         let limit = Int((min(maxLetters, lettersPerSecond * maxSeconds * speed)).rounded(.down))
         var pieces: [Piece] = []
         var rest = Array(text.utf16).trimmedJS()
         while !rest.isEmpty {
             var cut = rest.count, pause = 0.0
-            if rest.count > limit {
+            // At a slow rate the normal limit is short already; the early piece must not be longer than it.
+            if let limits, limits.lead == 0, pieces.isEmpty, let early = earlyCut(rest, limit: min(limits.first, limit * 2 / 3)) { (cut, pause) = early }
+            else if rest.count > limit {
                 cut = limit
                 let head = String(utf16CodeUnits: Array(rest.prefix(limit + 1)), count: min(limit + 1, rest.count))
                 for (pattern, gap) in cuts {

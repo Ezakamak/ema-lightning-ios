@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import XCTest
 import Foundation
+import CEMACore
+import EMATextPipeline
 @testable import EMANativeCore
 
 /// Measures the native engine and writes JSON. Runs only when EMA_BENCH_OUT is set (CI benchmark step); otherwise skipped,
@@ -81,5 +83,33 @@ final class BenchmarkTests: XCTestCase {
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: URL(fileURLWithPath: out))
         print(String(decoding: data, as: UTF8.self))
+    }
+
+    /// Private memory of each voice at rest and at its peak: the source of `SpeechEngineStore.measuredMemory`. Set
+    /// MALLOC_MMAP_THRESHOLD_=65536 MALLOC_TRIM_THRESHOLD_=65536 MALLOC_ARENA_MAX=1, or freed blocks stay in the numbers.
+    func testMemoryOfEachVoice() throws {
+        guard ProcessInfo.processInfo.environment["EMA_BENCH_OUT"] != nil else { throw XCTSkip("EMA_BENCH_OUT not set; benchmark not run") }
+        func anonymousMB() -> Int {
+            let status = (try? String(contentsOfFile: "/proc/self/status", encoding: .utf8)) ?? ""
+            return status.split(separator: "\n").first { $0.hasPrefix("RssAnon:") }.flatMap { Int($0.split(whereSeparator: { !$0.isNumber }).first ?? "") }.map { $0 / 1024 } ?? 0
+        }
+        final class Peak: @unchecked Sendable { let lock = NSLock(); var top = 0, stop = false }
+        let sentence = "Dün akşam arkadaşlarımla buluşup uzun uzun sohbet ettikten sonra eve dönerken yolda gördüğüm eski kitapçıya girip yıllardır aradığım o romanı sonunda bulduğum için çok sevindim ve hemen satın aldım. "
+        let text = "Bugün hava çok güzel. " + sentence + "Sonra da eve gittim. " + sentence
+        let engines: [(String, String, () throws -> VoiceEngine)] = [
+            ("ema", "", { try EMASynthesizer(modelDirectory: ServiceTests.models, configuration: .background) }),
+            ("enpe", "kadin_1", { try EnpeEngine(directory: AlternativeVoiceParityTests.pack("enpe"), configuration: .background) }),
+            ("antalia", "antalia_erkek", { try AntaliaEngine(directory: AlternativeVoiceParityTests.pack("antalia"), configuration: .background) })]
+        for (name, voice, make) in engines {
+            ema_memory_give_back()       // what the voice before left behind
+            let before = anonymousMB(), engine = try make(), peak = Peak()
+            Thread.detachNewThread { while true { let now = anonymousMB(); peak.lock.lock(); peak.top = max(peak.top, now); let stop = peak.stop; peak.lock.unlock(); if stop { return }; usleep(1_500) } }
+            for speed in [1.0, 0.75, 0.5] {
+                _ = try engine.speak(text, voice: voice, options: EMASynthesisOptions(speed: speed, limits: ChunkLimits().at(speed: speed, lead: 0)), endPause: false,
+                                     cancellation: EMACancellation(), onPiece: { _ in }, emit: { _ in true })
+            }
+            peak.lock.lock(); peak.stop = true; let top = peak.top; peak.lock.unlock()
+            print("VOICE-MEMORY \(name) rest=\(anonymousMB() - before) MB peak=\(top - before) MB (used by the speech service: \(SpeechEngineStore.measuredMemory[name]!))")
+        }
     }
 }

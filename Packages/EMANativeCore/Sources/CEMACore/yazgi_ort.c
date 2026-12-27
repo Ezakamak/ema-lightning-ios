@@ -59,15 +59,7 @@ int32_t ema_yazgi_create(const char *prefix_model, const char *talker_model, con
     OrtStatus *s;
 #define STEP(call) do { s = (call); if (s) { int32_t c = yz_fail(api, s, error, error_len); ema_yazgi_destroy(rt); return c; } } while (0)
     STEP(api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "yazgi", &rt->env));
-    STEP(api->CreateSessionOptions(&rt->options));
-    int32_t threads = config ? config->intra_op_threads : 0;
-    if (threads > 0) STEP(api->SetIntraOpNumThreads(rt->options, threads));
-    STEP(api->SetInterOpNumThreads(rt->options, 1));
-    int32_t level = config ? config->graph_optimization : 99;
-    GraphOptimizationLevel opt = level == 0 ? ORT_DISABLE_ALL : level == 1 ? ORT_ENABLE_BASIC : level == 2 ? ORT_ENABLE_EXTENDED : ORT_ENABLE_ALL;
-    STEP(api->SetSessionGraphOptimizationLevel(rt->options, opt));
-    if (config && !config->enable_cpu_arena) STEP(api->DisableCpuMemArena(rt->options));
-    if (config && !config->enable_mem_pattern) STEP(api->DisableMemPattern(rt->options));
+    STEP(ema_session_options(api, config, &rt->options));
     STEP(api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &rt->memory));
     STEP(api->CreateSession(rt->env, prefix_model, rt->options, &rt->prefix));
     STEP(api->CreateSession(rt->env, talker_model, rt->options, &rt->talker));

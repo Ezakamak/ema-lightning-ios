@@ -33,9 +33,12 @@ final class AntaliaEngine: VoiceEngine {
     private let bands: [AntaliaDSP.Band]
     private let symbolIDs: [Unicode.Scalar: Int64]
     private let frontend: AntaliaFrontend
+    /// The front end works for one thread at a time, but the store may hand this engine to two services.
+    private let frontendLock = NSLock()
     private let text, condition, flow, vocoder: ONNXGraph
 
-    init(directory: URL, configuration: EMASynthesizer.Configuration) throws {
+    /// `shouldStop` is asked before each session; true ends the load with `EMAError.cancelled`.
+    init(directory: URL, configuration: EMASynthesizer.Configuration, shouldStop: () -> Bool = { false }) throws {
         func read(_ name: String) throws -> Data {
             guard let data = try? Data(contentsOf: directory.appendingPathComponent(name)) else { throw EMAError.modelMissing(name) }
             return data
@@ -60,18 +63,26 @@ final class AntaliaEngine: VoiceEngine {
         symbolIDs = ids
         guard let frontend = try? AntaliaFrontend(data: try read("frontend-data.json.gz")) else { throw EMAError.modelMissing("frontend-data.json.gz") }
         self.frontend = frontend
-        text = try ONNXGraph(directory.appendingPathComponent("text.onnx"), configuration: configuration)
-        condition = try ONNXGraph(directory.appendingPathComponent("cond.onnx"), configuration: configuration)
-        flow = try ONNXGraph(directory.appendingPathComponent("flow.onnx"), configuration: configuration)
-        vocoder = try ONNXGraph(directory.appendingPathComponent("vocoder.onnx"), configuration: configuration)
+        func graph(_ name: String) throws -> ONNXGraph {
+            if shouldStop() { throw EMAError.cancelled }
+            return try ONNXGraph(directory.appendingPathComponent(name), configuration: configuration)
+        }
+        text = try graph("text.onnx")
+        condition = try graph("cond.onnx")
+        flow = try graph("flow.onnx")
+        vocoder = try graph("vocoder.onnx")
     }
 
-    func speak(_ raw: String, voice: String, options: EMASynthesisOptions, endPause: Bool, cancellation: EMACancellation,
-               onPiece: (EMAPieceInfo) -> Void, emit: (UnsafeBufferPointer<Float>) -> Bool) throws -> EMASynthesisStats {
+    private func modelText(_ raw: String) -> String { frontendLock.lock(); defer { frontendLock.unlock() }; return frontend.modelText(raw) }
+
+    func speak(_ raw: String, matcher: PronunciationMatcher, voice: String, options: EMASynthesisOptions, endPause: Bool, cancellation: EMACancellation,
+               onPlan: (Int) -> Void, onPiece: (EMAPieceInfo) -> Void, emit: (UnsafeBufferPointer<Float>) -> Bool) throws -> EMASynthesisStats {
         guard voice == Self.voice else { throw EMAError.modelMissing("voice") }
         let run = try ONNXRun(cancellation)
         var progress = VoiceProgress()
-        let chunks = AntaliaFrontend.split(frontend.modelText(raw))
+        let spoken = modelText(matcher.apply(raw))
+        let chunks = options.limits.map { AntaliaFrontend.split(spoken, limits: $0) } ?? AntaliaFrontend.split(spoken)
+        onPlan(chunks.reduce(0) { $0 + VoiceProgress.words(symbols($1)) })
         var noise = AntaliaDSP.TorchRandn(seed: UInt32(truncatingIfNeeded: options.seed))
         var chain = AntaliaDSP.OutputChain(bands: bands, deEss: manifest.options.deess, makeUp: manifest.options.makeup_db ?? 0)
         for (index, chunk) in chunks.enumerated() {
@@ -114,7 +125,7 @@ final class AntaliaEngine: VoiceEngine {
         let dt = try ONNXTensor([Float(step)], shape: [1]), guidance = try ONNXTensor([Float(d.cfg)], shape: [1])
         for i in 0..<d.steps {
             x = try flow.run([("x", x), ("ctok", conditioned[0]), ("cnull", conditioned[1]), ("t", ONNXTensor([Float(Double(i) * step)], shape: [1])),
-                              ("dt", dt), ("cfg", guidance)], outputs: ["x_next"], with: run)[0]
+                              ("dt", dt), ("cfg", guidance)], outputs: ["x_next"], with: run, again: i < d.steps - 1)[0]
         }
         stats.soundMs += lap()
         let spectrum = try vocoder.run([("z", x)], outputs: ["re", "im"], with: run)
