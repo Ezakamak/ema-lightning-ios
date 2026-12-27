@@ -18,12 +18,11 @@ final class SpeechUITests: XCTestCase {
         if driver.stop.waitForExistence(timeout: 1) { XCTAssertEqual(driver.stop.value as? String, "Hazırlanıyor") }
         XCTAssertTrue(driver.error.waitForExistence(timeout: 40))
         XCTAssertTrue(driver.error.label.contains("EMA_TEST_WORKER_ERROR"), driver.error.label)
-        // A real Worker error proves Read was not immediately routed to Stop.
-        XCTAssertTrue(driver.read.waitForExistence(timeout: 5)); XCTAssertTrue(driver.read.isEnabled)
-        // Retry and an explicit Stop leave the control usable as well.
-        app.buttons["problemAction"].tap()
+        // A real Worker error proves Read was not immediately routed to Stop. The main button offers to try again now.
+        XCTAssertTrue(driver.retry.waitForExistence(timeout: 5)); XCTAssertTrue(driver.retry.isEnabled)
+        driver.retry.tap()
         XCTAssertTrue(driver.error.waitForExistence(timeout: 40), "the retry met the same fault and says so")
-        XCTAssertTrue(driver.read.waitForExistence(timeout: 5)); XCTAssertTrue(driver.read.isEnabled)
+        XCTAssertTrue(driver.retry.waitForExistence(timeout: 5)); XCTAssertTrue(driver.retry.isEnabled)
     }
 
     /// Without Developer Mode a failure is one sentence with a way out, and no internal names.
@@ -33,11 +32,13 @@ final class SpeechUITests: XCTestCase {
         driver.read.tap()
         XCTAssertTrue(driver.error.waitForExistence(timeout: 40))
         for word in ["EMA_TEST", "Worker", "JavaScript", "WASM", "ONNX"] { XCTAssertFalse(driver.error.label.contains(word), driver.error.label) }
-        XCTAssertEqual(app.buttons["problemAction"].label, "Yeniden dene")
-        XCTAssertEqual(app.buttons["problemAlternative"].label, "Ses seç")
-        XCTAssertTrue(app.buttons["problemAction"].isHittable)
-        app.buttons.matching(NSPredicate(format: "label == %@", "Kapat")).firstMatch.tap()
+        // One place to try again: the main button. The message itself offers the other way out.
+        XCTAssertEqual(driver.retry.label, "Yeniden dene"); XCTAssertTrue(driver.retry.isHittable)
+        XCTAssertFalse(driver.read.exists)
+        XCTAssertEqual(app.buttons["problem-chooseVoice"].label, "Ses seç"); XCTAssertTrue(app.buttons["problem-chooseVoice"].isHittable)
+        app.buttons["closeNotice"].tap()
         driver.waitUntilGone(driver.error)
+        XCTAssertTrue(driver.read.waitForExistence(timeout: 5), "without the message the button reads again")
     }
 
     func testLegacyFormRowReallyDispatchesBothAutomaticButtonActions() {
@@ -51,7 +52,7 @@ final class SpeechUITests: XCTestCase {
 
     func testModernNavigationAndDeveloperModeIsOptIn() {
         driver.launch()
-        XCTAssertTrue(driver.element("exampleText").waitForExistence(timeout: 15))
+        XCTAssertTrue(driver.greeting.waitForExistence(timeout: 15))
         XCTAssertFalse(driver.element("diagnosticsPanel").exists)
         screenshot(name: "Studio-clean")
         driver.goToLibrary()
@@ -69,7 +70,8 @@ final class SpeechUITests: XCTestCase {
         // With the mode on, the page names the technical step while a text is prepared.
         driver.goToLibrary()
         driver.newText()
-        driver.write(AppDriver.shortText); driver.closeKeyboard()
+        // Long enough that the engine is still at work when the test looks, also when it is warm.
+        driver.write(AppDriver.longText); driver.closeKeyboard()
         driver.read.tap()
         XCTAssertTrue(driver.element("liveStage").waitForExistence(timeout: 5))
     }
@@ -137,19 +139,25 @@ final class SpeechUITests: XCTestCase {
         driver.launch()
         driver.write(AppDriver.longText); driver.closeKeyboard()
         driver.read.tap()
-        if driver.stop.waitForExistence(timeout: 2) { driver.stop.tap() }
-        XCTAssertTrue(driver.read.waitForExistence(timeout: 10) || driver.playPause.exists)
+        // The same button in the same place, whatever it says by the time the finger is down: the voice may be faster than the test.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: driver.dock.frame.midX, dy: driver.dock.frame.maxY - 40)).tap()
+        let quiet = XCTNSPredicateExpectation(predicate: NSPredicate { [driver] _, _ in driver.read.exists || driver.playPause.exists && driver.playPause.label == "Devam et" }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [quiet], timeout: 10), .completed, "nothing was stopped")
         XCTAssertFalse(driver.error.exists)
         XCTAssertTrue((driver.page.value as? String ?? "").hasPrefix("Sabah erkenden"))
     }
 
-    func testTheExampleReadsWithOneTouch() {
+    /// The voice introduces itself at once. The page stays empty and nothing lands in the library.
+    func testTheVoiceIntroducesItselfWithOneTouch() {
         driver.launch()
-        let example = driver.element("exampleText")
-        XCTAssertTrue(example.waitForExistence(timeout: 15))
-        example.tap()
-        driver.waitUntilItReads()
-        XCTAssertTrue((driver.page.value as? String ?? "").hasPrefix("Merhaba!"))
+        XCTAssertTrue(driver.greeting.waitForExistence(timeout: 15))
+        XCTAssertEqual(driver.greeting.label, "Önce sesimi dinle")
+        driver.greeting.tap()
+        driver.wait(driver.greeting, "label == %@", "Durdur", timeout: 3)
+        driver.wait(driver.greeting, "label == %@", "Önce sesimi dinle", timeout: 20)
+        XCTAssertEqual(driver.page.value as? String ?? "", "")
+        driver.goToLibrary()
+        XCTAssertTrue(app.staticTexts["Kitaplığın boş"].waitForExistence(timeout: 5))
     }
 
     /// The page has a button with a name instead of the system's arrow; the swipe from the edge must work all the same.
@@ -181,6 +189,45 @@ final class SpeechUITests: XCTestCase {
         driver.wait(driver.page, "value == %@", "Bu metin kaybolmamalı.", timeout: 5)
     }
 
+    /// A text that was written and never read has a place in the library, also when another one takes the page.
+    func testAnUnreadTextWaitsInTheLibrary() {
+        driver.launch()
+        driver.write("Mektubun ilk hâli."); driver.closeKeyboard()
+        driver.newText()
+        driver.write("Bambaşka bir not."); driver.closeKeyboard()
+        driver.goToLibrary()
+        let own = app.buttons["draft-page"]
+        XCTAssertTrue(own.waitForExistence(timeout: 5)); XCTAssertEqual(own.label, "Bambaşka bir not.")
+        let kept = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "draft-", "Mektubun ilk hâli.")).firstMatch
+        XCTAssertTrue(kept.exists, "the first text is gone")
+        kept.tap()
+        driver.wait(driver.page, "value == %@", "Mektubun ilk hâli.", timeout: 5)
+        // The two have changed places.
+        driver.goToLibrary()
+        XCTAssertEqual(app.buttons["draft-page"].label, "Mektubun ilk hâli.")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "draft-", "Bambaşka bir not.")).firstMatch.exists)
+    }
+
+    /// Correcting a word does not send the listener back to the first sentence.
+    func testCorrectingATextGoesOnAtTheSameSentence() {
+        driver.launch()
+        driver.write(AppDriver.longText); driver.closeKeyboard()
+        driver.read.tap(); driver.waitUntilItReads()
+        for _ in 0..<3 { app.buttons["nextButton"].tap() }
+        app.buttons["editText"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        // The caret stands at the sentence that was being heard, not at the end of the text.
+        driver.page.typeText("Evet. ")
+        let text = driver.page.value as? String ?? ""
+        XCTAssertFalse(text.hasSuffix("Evet. ") || text.hasPrefix("Evet. "), text)
+        XCTAssertTrue(text.contains("Evet. "), text)
+        driver.closeKeyboard()
+        driver.wait(app.staticTexts["dockStatus"], "label CONTAINS %@", "kaldığın yerden", timeout: 5)
+        driver.read.tap(); driver.waitUntilItReads()
+        let place = app.sliders["positionSlider"].value as? String ?? ""
+        XCTAssertFalse(place.hasPrefix("0 saniye") || place.hasPrefix("1 saniye"), "reading began again at the start: \(place)")
+    }
+
     func testDeletingARecordingAsksFirst() {
         driver.launch()
         driver.write(AppDriver.shortText); driver.closeKeyboard()
@@ -192,7 +239,13 @@ final class SpeechUITests: XCTestCase {
         app.buttons["Sil"].firstMatch.tap()
         let question = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "silinsin mi?")).firstMatch
         XCTAssertTrue(question.waitForExistence(timeout: 5), "deleting must ask")
-        XCTAssertTrue(row.exists, "nothing is deleted before the answer")
+        // Nothing is deleted before the answer. (While the question is open the page behind it is not in the tree.)
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        driver.waitUntilGone(question)
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "deleted without an answer")
+        row.swipeLeft()
+        app.buttons["Sil"].firstMatch.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
         app.buttons.matching(NSPredicate(format: "label == %@", "Sil")).allElementsBoundByIndex.last?.tap()
         driver.waitUntilGone(row)
         XCTAssertFalse(driver.playPause.exists, "the player must not hold a deleted recording")
@@ -280,7 +333,7 @@ final class AccessibilityUITests: XCTestCase {
 
     func testStudioAndSystemVoiceScreensPassAccessibilityAudit() throws {
         driver.launch()
-        XCTAssertTrue(driver.element("exampleText").waitForExistence(timeout: 15))
+        XCTAssertTrue(driver.greeting.waitForExistence(timeout: 15))
         try auditWholeScreen("page-empty", passes: 1)
         assertButtonsInsideWindow(minimum: 44)
         driver.write(AppDriver.shortText); driver.closeKeyboard()
@@ -345,7 +398,7 @@ final class AccessibilityUITests: XCTestCase {
         app.buttons["createAudiobook"].tap()
         driver.waitUntilItReads()
         XCTAssertTrue(app.buttons["chaptersButton"].exists)
-        XCTAssertTrue((app.buttons["chaptersButton"].value as? String ?? "").contains("1 / 5"))
+        XCTAssertTrue((app.buttons["chaptersButton"].value as? String ?? "").contains("bölüm 1, toplam 5"))
         attach("Audiobook-Job-Running")
         // Listening makes only what is heard next; sharing needs all of it.
         driver.goToLibrary()
@@ -361,7 +414,7 @@ final class AccessibilityUITests: XCTestCase {
         if start.waitForExistence(timeout: 5) { start.tap() }
         // Progress is one combined element with a value, not loose digits.
         let progress = driver.element("bookProgress")
-        if progress.waitForExistence(timeout: 5) { XCTAssertTrue((progress.value as? String ?? "").hasPrefix("Yüzde"), "\(String(describing: progress.value))") }
+        if progress.waitForExistence(timeout: 5) { XCTAssertTrue((progress.value as? String ?? "").hasPrefix("yüzde"), "\(String(describing: progress.value))") }
         XCTAssertTrue(finished.waitForExistence(timeout: 200), "the book was not finished")
         try auditWholeScreen("share-book", passes: 2)
         assertButtonsInsideWindow()
@@ -377,7 +430,7 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue(chapter.waitForExistence(timeout: 5))
         try auditWholeScreen("chapters", passes: 1)
         chapter.tap()
-        driver.wait(app.buttons["chaptersButton"], "value CONTAINS %@", "4 / 5", timeout: 10)
+        driver.wait(app.buttons["chaptersButton"], "value CONTAINS %@", "bölüm 4, toplam 5", timeout: 10)
     }
 
     func testAudiobookScreensAtLargestAccessibilityTextSize() throws {
@@ -453,7 +506,7 @@ final class AccessibilityUITests: XCTestCase {
         let row = driver.element("supportRow")
         driver.reveal(row)
         XCTAssertTrue(row.exists && row.isHittable, "support row not reachable")
-        XCTAssertEqual(row.label, "EMA Lightning’i Destekle")
+        XCTAssertEqual(row.label, "EMA Lightning’i destekle")
         XCTAssertEqual(row.elementType, .button)
         // The last row of the page: nothing that can be touched follows it.
         for button in app.collectionViews.firstMatch.buttons.allElementsBoundByIndex where button.exists && button.isHittable && button.identifier != "supportRow" {

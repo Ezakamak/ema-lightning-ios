@@ -92,6 +92,7 @@ struct ImportSheet: View {
                 VStack(alignment: .leading, spacing: 6) {
                     TextField("Kitap adı", text: title, axis: .vertical).font(.system(.title2, design: .serif).weight(.semibold)).accessibilityFocused($titleFocused).accessibilityIdentifier("bookTitle")
                     ImportFacts(chapters: session.document?.chapters.count ?? 0, seconds: session.seconds, voice: voice)
+                    Text("Yalnızca seslendirme hakkına sahip olduğun metinleri kullan.").font(.footnote).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
                     if let known = session.known { Label("Bu kitap kitaplığında var, adı “\(known.title)”.", systemImage: "books.vertical").font(.footnote).foregroundStyle(Color.primary).padding(.top, 4).accessibilityIdentifier("knownBook") }
                 }
                 .padding(.vertical, 6)
@@ -141,12 +142,11 @@ private struct ImportFacts: View {
         VStack(alignment: .leading, spacing: 4) {
             Text("\(chapters) bölüm, \(ListeningTime.approximate(seconds))").font(.subheadline)
             Text("\(voice) okur. Sonuna kadar dinlersen yaklaşık \(bytes.formatted(.byteCount(style: .file))) yer kaplar.").font(.footnote).foregroundStyle(Palette.secondary)
-            Text("Yalnızca seslendirme hakkına sahip olduğun metinleri kullan.").font(.footnote).foregroundStyle(Palette.secondary)
             if isShort { Label("Bu kitap için boş yer yetmeyebilir. Dinlemek için gereken kadar hazırlanır, hazır bölümler korunur.", systemImage: "externaldrive.badge.exclamationmark").font(.footnote).foregroundStyle(Palette.warning) }
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(chapters) bölüm, \(ListeningTime.spokenApproximate(seconds)). \(ReadingVoice.spoken(voice)) okur. Sonuna kadar dinlersen yaklaşık \(bytes.formatted(.byteCount(style: .file))) yer kaplar.\(isShort ? " Bu kitap için boş yer yetmeyebilir." : "") Yalnızca seslendirme hakkına sahip olduğun metinleri kullan.")
+        .accessibilityLabel("\(chapters) bölüm, \(ListeningTime.spokenApproximate(seconds)). \(ReadingVoice.spoken(voice)) okur. Sonuna kadar dinlersen yaklaşık \(bytes.formatted(.byteCount(style: .file))) yer kaplar.\(isShort ? " Bu kitap için boş yer yetmeyebilir." : "")")
         .task(id: bytes) {
             let free = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
             isShort = free.map { $0 < bytes + AudiobookJob.minimumFreeBytes } ?? false

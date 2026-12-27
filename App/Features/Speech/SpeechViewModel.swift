@@ -207,8 +207,6 @@ final class SpeechViewModel: ObservableObject {
         let packs = voicePacks ?? VoicePackStore()
         self.voicePacks = packs
         VoicePackCatalog.shared.adopt(packs)
-        // Whoever tried a voice and then downloaded its pack wants to read with it, on whatever page they are by then.
-        for pack in VoicePack.all { VoicePackCatalog.shared.store(for: pack).onInstalled = { [weak self] wanted in if let wanted { self?.select(.downloaded(wanted)) } } }
         SystemVoicePublisher.shared.start()
         alternativeVoiceID = defaults.string(forKey: Self.voiceKey).flatMap { id in VoicePack.pack(forVoice: id) != nil ? id : nil } ?? packs.pack.voices[0].id
         ema.voiceDirectory = { VoicePackCatalog.shared.installedDirectory(forVoice: $0) }
@@ -216,6 +214,8 @@ final class SpeechViewModel: ObservableObject {
         applyAcceleration()
         ema.onNativeTiming = { [weak self] timing in self?.noteLoadTiming(timing) }
         if defaults.string(forKey: Self.choiceKey) == "alternative", VoicePackCatalog.shared.isInstalled(voice: alternativeVoiceID) { choice = .alternative }
+        // Whoever tried a voice and then downloaded its pack wants to read with it, on whatever page they are by then.
+        for pack in VoicePack.all { VoicePackCatalog.shared.store(for: pack).onInstalled = { [weak self] wanted in if let wanted { self?.select(.downloaded(wanted)) } } }
         // Deleting the pack (or a failed refresh) must never leave the app pointing at a voice that is gone.
         packObservation = VoicePackCatalog.shared.stateChanges.sink { [weak self] change in
             if change.state == .notInstalled { self?.ema.packWasRemoved(change.packID) }

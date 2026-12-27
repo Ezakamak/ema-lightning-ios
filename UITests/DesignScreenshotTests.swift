@@ -29,7 +29,7 @@ final class DesignScreenshotTests: XCTestCase {
 
     func testPageAndLibrary() {
         driver.launch()
-        XCTAssertTrue(driver.element("exampleText").waitForExistence(timeout: 30)); pause()
+        XCTAssertTrue(driver.greeting.waitForExistence(timeout: 30)); pause()
         shot("01-bos-sayfa")
         driver.page.tap(); pause(1.2)
         shot("02-klavye-bos")
@@ -153,7 +153,7 @@ final class DesignScreenshotTests: XCTestCase {
 
     func testDarkAppearance() {
         driver.launch(AppDriver.dark)
-        XCTAssertTrue(driver.element("exampleText").waitForExistence(timeout: 30)); pause()
+        XCTAssertTrue(driver.greeting.waitForExistence(timeout: 30)); pause()
         shot("50-koyu-bos")
         driver.write(AppDriver.longText); driver.closeKeyboard()
         driver.read.tap(); driver.waitUntilItReads(); pause(5)
@@ -179,7 +179,7 @@ final class DesignScreenshotTests: XCTestCase {
 
     func testLargestText() {
         driver.launch(AppDriver.largestText)
-        XCTAssertTrue(driver.element("exampleText").waitForExistence(timeout: 30)); pause()
+        XCTAssertTrue(driver.greeting.waitForExistence(timeout: 30)); pause()
         shot("60-xxxl-bos")
         driver.write("Sabah erkenden kalkıp pencereyi açtım. Şehrin üzerinde ince bir sis vardı."); pause()
         shot("61-xxxl-klavye")

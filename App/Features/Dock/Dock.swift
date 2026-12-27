@@ -198,7 +198,11 @@ private struct MainButton: View {
     @Environment(\.dockWidth) private var width
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    private struct Look { var title: String?, symbol: String, label: String, inputs: [String], identifier: String, isQuiet = false }
+    private struct Look {
+        var title: String? = nil
+        var symbol: String, label: String, inputs: [String], identifier: String
+        var isQuiet = false
+    }
     private var look: Look {
         switch action.role {
         case .write: return Look(title: "Yaz", symbol: "square.and.pencil", label: "Yaz", inputs: ["Yaz"], identifier: "writeButton")
@@ -229,28 +233,42 @@ private struct MainButton: View {
         }
     }
 
-    var body: some View {
-        let look = look, isRound = look.title == nil, size = min(disc, width < 300 ? 72 : typeSize.isAccessibilitySize ? 84 : 92)
-        // Two long words side by side are wider than the middle when the letters are large.
-        let isTall = typeSize.isAccessibilitySize && action.role == .retry && !isRound
-        Button { action.perform() } label: {
-            HStack(spacing: 10) {
-                if action.role == .stop { ProgressView().controlSize(.small) }
-                else if !isTall { Image(systemName: look.symbol).font(isRound ? .title2.weight(.semibold) : .body.weight(.semibold)).contentTransition(.symbolEffect(.replace)) }
-                if let title = look.title { Text(isTall ? title.replacingOccurrences(of: " ", with: "\n") : title).multilineTextAlignment(.center).fixedSize() }
-            }
-            .font(.headline)
-            .padding(.horizontal, isRound ? 0 : isTall ? 16 : 22)
-            .frame(minWidth: isRound ? size : min(164, width * 0.5), minHeight: isRound ? size : 60).frame(width: isRound ? size : nil)
+    /// Two long words side by side are wider than the middle when the letters are large.
+    private var isTall: Bool { typeSize.isAccessibilitySize && action.role == .retry && action.mode != .transport }
+    private var size: CGFloat {
+        let limit: CGFloat = width < 300 ? 72 : typeSize.isAccessibilitySize ? 84 : 92
+        return min(disc, limit)
+    }
+    private func label(_ look: Look) -> some View {
+        let isRound = look.title == nil, side: CGFloat = isRound ? 0 : isTall ? 16 : 22
+        return HStack(spacing: 10) {
+            if action.role == .stop { ProgressView().controlSize(.small) }
+            else if !isTall { Image(systemName: look.symbol).font(isRound ? .title2.weight(.semibold) : .body.weight(.semibold)).contentTransition(.symbolEffect(.replace)) }
+            if let title = look.title { Text(isTall ? title.replacingOccurrences(of: " ", with: "\n") : title).multilineTextAlignment(.center).fixedSize() }
         }
-        .buttonStyle(MainButtonStyle(isQuiet: look.isQuiet))
-        .disabled(!action.isEnabled)
-        .accessibilityLabel(look.label).accessibilityValue(action.role == .stop ? (action.model.isSpeakingWithApple ? "Okuyor" : "Hazırlanıyor") : "").accessibilityHint(hint)
-        .accessibilityInputLabels(look.inputs)
-        .accessibilityAddTraits(startsSound ? .startsMediaSession : []).accessibilityIdentifier(look.identifier)
-        .accessibilityShowsLargeContentViewer { Label(look.label, systemImage: look.symbol) }
-        .keyboardShortcut(shortcut)
-        .sensoryFeedback(.impact(weight: .light), trigger: action.role) { old, new in old == .read && new == .stop || old == .resume && new == .pause || old == .pause && new == .resume }
+        .font(.headline)
+        .padding(.horizontal, side)
+        .frame(minWidth: isRound ? size : min(164, width * 0.5), minHeight: isRound ? size : 60)
+        .frame(width: isRound ? size : nil)
+    }
+    private var value: String { action.role != .stop ? "" : action.model.isSpeakingWithApple ? "Okuyor" : "Hazırlanıyor" }
+    private static func answers(_ old: MainAction.Role, _ new: MainAction.Role) -> Bool {
+        switch (old, new) { case (.read, .stop), (.retry, .stop), (.resume, .pause), (.pause, .resume): return true; default: return false }
+    }
+
+    var body: some View {
+        let look = look
+        Button { action.perform() } label: { label(look) }
+            .buttonStyle(MainButtonStyle(isQuiet: look.isQuiet))
+            .disabled(!action.isEnabled)
+            .keyboardShortcut(shortcut)
+            .accessibilityLabel(look.label).accessibilityValue(value).accessibilityHint(hint)
+            .accessibilityInputLabels(look.inputs)
+            .accessibilityAddTraits(startsSound ? .startsMediaSession : [])
+            .accessibilityIdentifier(look.identifier)
+            .accessibilityShowsLargeContentViewer { Label(look.label, systemImage: look.symbol) }
+            // The touch is answered before there is a sound.
+            .sensoryFeedback(.impact(weight: .light), trigger: action.role) { old, new in Self.answers(old, new) }
     }
 }
 

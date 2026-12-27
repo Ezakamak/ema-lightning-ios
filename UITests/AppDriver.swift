@@ -36,6 +36,10 @@ struct AppDriver {
     var playPause: XCUIElement { app.buttons["playPauseButton"] }
     var voice: XCUIElement { app.buttons["voiceButton"] }
     var error: XCUIElement { app.staticTexts["engineError"] }
+    var retry: XCUIElement { app.buttons["retryButton"] }
+    /// Only an empty page before the first reading has it.
+    var greeting: XCUIElement { app.buttons["listenToVoice"] }
+    func row(_ kind: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "\(kind)-")).firstMatch }
     func element(_ identifier: String) -> XCUIElement { app.descendants(matching: .any)[identifier] }
 
     // MARK: Waiting
@@ -133,10 +137,10 @@ struct AppDriver {
 enum SampleDocument {
     static func environment(_ name: String, _ data: Data) -> [String: String] { ["EMA_UI_DOCUMENT_NAME": name, "EMA_UI_DOCUMENT": data.base64EncodedString()] }
 
-    /// One long text, more than the 5,000 characters up to which a file is taken over as a plain text.
+    /// One long text, more than the 20,000 characters up to which a file is taken over as a plain text.
     static var longText: [String: String] {
         let paragraph = "Yokuşun başında bir an durdu. Eldivenlerini düzeltti, sonra bastonunun ucuyla kapıya hafifçe dokundu. Akşam güneşi çınarların arasından süzülüyordu.\n\n"
-        return environment("Uzun metin.txt", Data(String(repeating: paragraph, count: 40).utf8))
+        return environment("Uzun metin.txt", Data(String(repeating: paragraph, count: 160).utf8))
     }
     static let chapters: [(title: String, text: [String])] = [
         ("Vapur", ["Sabah vapuru iskeleye yanaştığında martılar çoktan uyanmıştı. Elif elindeki simidin yarısını denize attı, kalanını cebine koydu. Karşı kıyıya varmak yirmi dakika sürerdi; o yirmi dakikada insan bütün bir günü planlayabilirdi.",
