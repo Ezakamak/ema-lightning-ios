@@ -81,20 +81,44 @@ async function main() {
   const nextBuild = String(parts(highest)[0] + 1);
   if (process.env.GITHUB_ENV) fs.appendFileSync(process.env.GITHUB_ENV, 'NEXT_BUILD_NUMBER=' + nextBuild + '\n');
   if (process.env.BUILD_NUMBER && compare(process.env.BUILD_NUMBER, highest) <= 0) throw new Error('Requested build must exceed highest Apple build.');
+  // Public release metadata only: marketing version, build number, state.
+  const recent = await check('/v1/builds?filter[app]=' + exactApp.id + '&sort=-uploadedDate&limit=6&include=preReleaseVersion', jwt, 'Latest builds');
+  const marketing = build => recent.data?.included?.find(v => v.id === build.relationships?.preReleaseVersion?.data?.id)?.attributes?.version;
+  for (const b of recent.data?.data || [])
+    console.log('Uploaded: ' + JSON.stringify({ version: marketing(b), build: b.attributes.version, state: b.attributes.processingState, uploaded: b.attributes.uploadedDate, expired: b.attributes.expired }));
   const versions = await check('/v1/apps/' + exactApp.id + '/appStoreVersions?filter[platform]=IOS&limit=20', jwt, 'App Store versions');
   for (const v of versions.data?.data || []) {
     console.log('App Store version: ' + JSON.stringify({id:v.id, version:v.attributes.versionString, state:v.attributes.appStoreState}));
     const selected = await check('/v1/appStoreVersions/' + v.id + '/build', jwt, 'App Store selected build');
     console.log('Selected build: ' + JSON.stringify({id:selected.data?.data?.id,version:selected.data?.data?.attributes?.version}));
     const localizations = await check('/v1/appStoreVersions/' + v.id + '/appStoreVersionLocalizations', jwt, 'Version metadata');
-    for (const l of localizations.data?.data || []) console.log('Metadata: ' + JSON.stringify({id:l.id,locale:l.attributes.locale,description:!!l.attributes.description,keywords:!!l.attributes.keywords,supportUrl:l.attributes.supportUrl,marketingUrl:l.attributes.marketingUrl}));
+    for (const l of localizations.data?.data || []) {
+      console.log('Metadata: ' + JSON.stringify({id:l.id,locale:l.attributes.locale,description:!!l.attributes.description,keywords:!!l.attributes.keywords,supportUrl:l.attributes.supportUrl,marketingUrl:l.attributes.marketingUrl}));
+      if (v.attributes.appStoreState === 'REPLACED_WITH_NEW_VERSION') continue;
+      const sets = await check('/v1/appStoreVersionLocalizations/' + l.id + '/appScreenshotSets?limit=50', jwt, 'Screenshot sets');
+      for (const s of sets.data?.data || []) {
+        const shots = await check('/v1/appScreenshotSets/' + s.id + '/appScreenshots?limit=10', jwt, 'Screenshots');
+        console.log('Screenshots: ' + JSON.stringify({version:v.attributes.versionString,locale:l.attributes.locale,display:s.attributes.screenshotDisplayType,
+          files:(shots.data?.data || []).map(p => p.attributes.fileName + ' ' + p.attributes.imageAsset?.width + 'x' + p.attributes.imageAsset?.height + ' ' + p.attributes.assetDeliveryState?.state)}));
+      }
+    }
   }
   if (process.env.VERIFY_BUILD_NUMBER) {
     const expected = process.env.VERIFY_BUILD_NUMBER;
     if (!/^[0-9.]+$/.test(expected)) throw new Error('Invalid build number to inspect.');
     const result = await check('/v1/builds?filter[app]=' + exactApp.id + '&filter[version]=' + expected + '&limit=10', jwt, 'Uploaded build');
     const build = result.data?.data?.find(item => item.attributes?.version === expected);
-    if (!build) throw new Error('Uploaded build is not visible in App Store Connect yet.');
+    if (!build) {
+      // A rejected delivery never becomes a build; Apple keeps its state with the upload.
+      const uploads = await check('/v1/apps/' + exactApp.id + '/buildUploads?limit=5', jwt, 'Deliveries');
+      for (const u of uploads.data?.data || [])
+        console.log('Delivery: ' + JSON.stringify({ version: u.attributes.cfBundleShortVersionString, build: u.attributes.cfBundleVersion, state: u.attributes.state?.state, errors: u.attributes.state?.errors?.length }));
+      throw new Error('Uploaded build is not visible in App Store Connect yet.');
+    }
+    const release = await check('/v1/builds/' + build.id + '/preReleaseVersion', jwt, 'Marketing version');
+    const shown = release.data?.data?.attributes;
+    console.log('Build ' + expected + ': version ' + shown?.version + ', platform ' + shown?.platform);
+    if (process.env.VERIFY_VERSION && shown?.version !== process.env.VERIFY_VERSION) throw new Error('The build belongs to version ' + shown?.version + ', not ' + process.env.VERIFY_VERSION + '.');
     console.log('Apple build metadata: ' + JSON.stringify({id:build.id,...build.attributes}));
     const beta = await check('/v1/builds/' + build.id + '/buildBetaDetail', jwt, 'TestFlight availability');
     console.log('TestFlight: ' + JSON.stringify(beta.data?.data?.attributes));

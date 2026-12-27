@@ -1,9 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-version="${1:-1.3.0}"
+version="${1:-1.4.1}"
 if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Expected a version such as 1.3.0" >&2
+  echo "Expected a version such as 1.4.1" >&2
   exit 1
 fi
 scripts/prepare-assets.sh
