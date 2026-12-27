@@ -28,8 +28,11 @@ final class NativeEngineRouteTests: XCTestCase {
     func testWithLockdownModeOnEMASpeaksAndNothingIsAskedOfTheUser() async throws {
         let engine = EMASpeechEngine(fault: .lockdownMode, nativeFallback: true)
         mount(engine); defer { engine.stop() }
+        let support = await engine.webAssemblySupport(limit: 10)
+        XCTAssertEqual(support, .missing, "a web view in Lockdown Mode has no WebAssembly, and that is known before anything starts")
         let started = Date()
         let speech = try await engine.render(SpeechRequest(text: "Merhaba dünya. Bugün hava çok güzel."))
+        XCTAssertEqual(engine.diagnostics.trace?.records[.server]?.status, .waiting, "the loopback server was never started")
         print("NATIVE-ROUTE lockdown first=\(String(format: "%.2f", Date().timeIntervalSince(started)))s audio=\(String(format: "%.2f", Double(speech.sampleCount) / 48000))s rtf=\(String(format: "%.3f", engine.lastNativeRealTimeFactor ?? -1))")
         XCTAssertEqual(engine.lastBackend, .native)
         assertIsSpeech(speech, seconds: 1.5...6)
@@ -76,6 +79,17 @@ final class NativeEngineRouteTests: XCTestCase {
         XCTAssertEqual(engine.lastBackend, .native)
         assertIsSpeech(speech, seconds: 1...5)
         XCTAssertNotNil(engine.lastFallbackNote)
+    }
+
+    /// A page that contradicts the probe must not cost the listener the text.
+    func testAWrongAnswerAboutWebAssemblyIsCorrectedByTheEngine() async throws {
+        let engine = EMASpeechEngine(fault: .webAssemblyUnavailable, nativeFallback: true)
+        mount(engine); defer { engine.stop() }
+        let support = await engine.webAssemblySupport(limit: 10)
+        XCTAssertEqual(support, .available, "an ordinary web view has WebAssembly")
+        let speech = try await engine.render(SpeechRequest(text: "Merhaba dünya."))
+        XCTAssertEqual(engine.lastBackend, .native); assertIsSpeech(speech, seconds: 0.5...4)
+        XCTAssertNil(engine.diagnostics.trace?.firstFailure); XCTAssertNotNil(engine.lastFallbackNote)
     }
 
     /// iOS suspends the web content process with the screen: the part that was being made there is made natively, and back on the screen

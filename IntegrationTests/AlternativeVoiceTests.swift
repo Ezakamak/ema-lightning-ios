@@ -370,6 +370,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
             engine.activeVoice = voice
             let t0 = Date()
             let speech = try await engine.render(SpeechRequest(text: text))
+            XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
             let seconds = Double(speech.sampleCount) / Double(speech.sampleRate)
             durations[voice] = seconds
             print("ENPE-RENDER voice=\(voice) audio=\(String(format: "%.2f", seconds))s wall=\(String(format: "%.2f", Date().timeIntervalSince(t0)))s rms=\(String(format: "%.4f", speech.rms))")
@@ -382,6 +383,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         }
         engine.activeVoice = "kadin_1"
         let again = try await engine.render(SpeechRequest(text: text))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertEqual(Double(again.sampleCount) / 48000, durations["kadin_1"]!, accuracy: 0.0001, "seeded: same text, same voice, same length")
 
         // A book (render session, several parts) keeps the voice recorded in its manifest.
@@ -402,6 +404,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         // The default engine is untouched by all of this.
         engine.activeVoice = nil
         let ema = try await engine.render(SpeechRequest(text: "Merhaba dünya."))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertEqual(ema.sampleRate, 48000)
         XCTAssertGreaterThan(ema.rms, 1e-3)
 
@@ -435,6 +438,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         let text = "Randevunuz 14 Ekim Salı günü saat 15:30'da, Dr. Ayşe Yılmaz ile."
         let t0 = Date()
         let speech = try await engine.render(SpeechRequest(text: text))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         let seconds = Double(speech.sampleCount) / Double(speech.sampleRate)
         print("ANTALIA-RENDER audio=\(String(format: "%.2f", seconds))s wall=\(String(format: "%.2f", Date().timeIntervalSince(t0)))s rms=\(String(format: "%.4f", speech.rms))")
         XCTAssertEqual(speech.sampleRate, 48000)
@@ -445,6 +449,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         XCTAssertTrue(speech.normalizedText.contains("on dört ekim"), speech.normalizedText)
         XCTAssertTrue(speech.normalizedText.contains("doktor"), speech.normalizedText)
         let again = try await engine.render(SpeechRequest(text: text))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertEqual(again.sampleCount, speech.sampleCount, "seeded: same text, same samples")
 
         var manifest = AudiobookManifest(title: "Antalia deneme", chapters: [("Bir", "Merhaba dünya. Bu bir deneme cümlesidir."), ("İki", "Bugün hava çok güzel. Yarın görüşürüz.")])
@@ -463,6 +468,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
 
         engine.activeVoice = nil
         let ema = try await engine.render(SpeechRequest(text: "Merhaba dünya."))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertGreaterThan(ema.rms, 1e-3, "the default engine is untouched")
 
         let directory = try XCTUnwrap(store.installedDirectory)
@@ -497,6 +503,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
             engine.activeVoice = voice
             let t0 = Date()
             let speech = try await engine.render(SpeechRequest(text: text))
+            XCTAssertEqual(engine.lastBackend, .native)
             let seconds = Double(speech.sampleCount) / Double(speech.sampleRate)
             lengths[voice] = speech.sampleCount
             print("YAZGI-RENDER voice=\(voice) audio=\(String(format: "%.2f", seconds))s wall=\(String(format: "%.2f", Date().timeIntervalSince(t0)))s rtf=\(String(format: "%.2f", engine.lastNativeRealTimeFactor ?? -1)) rms=\(String(format: "%.4f", speech.rms))")
@@ -537,6 +544,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
 
         engine.activeVoice = nil
         let ema = try await engine.render(SpeechRequest(text: "Merhaba dünya."))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertGreaterThan(ema.rms, 1e-3, "the default engine is untouched")
 
         let directory = try XCTUnwrap(store.installedDirectory)

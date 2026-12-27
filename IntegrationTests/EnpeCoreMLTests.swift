@@ -68,11 +68,13 @@ final class EnpeCoreMLTests: XCTestCase {
         engine.nativeEnabled = false
         let t0 = Date()
         let onnx = try await engine.render(SpeechRequest(text: text))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         let onnxWall = Date().timeIntervalSince(t0)
 
         engine.nativeEnabled = true
         let t1 = Date()
         let native = try await engine.render(SpeechRequest(text: text))
+        XCTAssertEqual(engine.lastBackend, .coreML)
         let firstWall = Date().timeIntervalSince(t1)
         XCTAssertNotNil(engine.lastNativeTiming, "the Core ML path was not used")
         let t2 = Date()
@@ -128,6 +130,7 @@ final class EnpeCoreMLTests: XCTestCase {
         // EMA (default voice) is unaffected.
         engine.activeVoice = nil
         let ema = try await engine.render(SpeechRequest(text: "Merhaba dünya."))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertGreaterThan(ema.rms, 1e-3)
     }
 }

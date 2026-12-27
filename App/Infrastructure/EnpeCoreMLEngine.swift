@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import Foundation
 import CoreML
-import JavaScriptCore
+import EMATextPipeline
 import os
 import SpeechCore
 
 /// Native renderer for the optional Enpe AI voices: the three networks run in Core ML (CPU, GPU and Neural Engine as chosen by
-/// Core ML), the pure signal processing is `SpeechCore.EnpeDSP`, and the Turkish text rules come from the very same
-/// `enpe-engine.js` the WebKit path uses, evaluated in JavaScriptCore (no web view, no WebAssembly) so both paths read text identically.
+/// Core ML), the pure signal processing is `SpeechCore.EnpeDSP`, and the Turkish text rules are those of the native
+/// engine (`EnpeText`), which is tested letter by letter against the `enpe-engine.js` of the WebKit path.
 ///
 /// The Core ML packages are converted from the pinned Enpe ONNX files by `scripts/coreml/enpe_coreml.py`: INT8 weights are expanded to
 /// float32 and stored as float16, and every network exists in a few fixed-size buckets with padding masks, so a sentence shorter than
@@ -91,7 +91,6 @@ actor EnpeCoreMLEngine {
     private(set) var choice: ComputeChoice
     private var config: Config?
     private var tokenIDs: [String: Int] = [:]
-    private var script: JSContext?
     private var models: [String: MLModel] = [:]
     /// Device state source (thermal, low-power mode, background, memory warnings). Replaceable in tests.
     private let runtime: EnpeRuntimeMonitor
@@ -233,35 +232,11 @@ actor EnpeCoreMLEngine {
         return loaded
     }
 
-    private func textRules() throws -> JSContext {
-        if let script { return script }
-        guard let url = Bundle.main.url(forResource: "enpe-engine", withExtension: "js", subdirectory: "EMA/alt") else {
-            throw Failure(message: "enpe-engine.js pakette bulunamadı.")
-        }
-        // The module keeps its `export` keywords for the browser; JavaScriptCore evaluates a plain script.
-        var source = try String(contentsOf: url, encoding: .utf8)
-        source = source.replacingOccurrences(of: "\nexport ", with: "\n")
-        if source.hasPrefix("export ") { source.removeFirst("export ".count) }
-        guard let context = JSContext() else { throw Failure(message: "JavaScriptCore bağlamı oluşturulamadı.") }
-        var scriptError: String?
-        context.exceptionHandler = { _, exception in scriptError = exception?.toString() }
-        context.evaluateScript(source)
-        context.evaluateScript("globalThis.__prepare = (text, rules) => EnpeEngine.prototype.prepare.call({}, text, rules);")
-        if let scriptError { throw Failure(message: "Metin kuralları yüklenemedi: \(scriptError)") }
-        script = context
-        return context
-    }
-
-    /// Sentences the networks will read (same rules and sentence splitting as the WebKit path); the text itself is never logged.
+    /// Sentences the networks will read: the user's dictionary and the text rules of the native engine, which follow `enpe-engine.js` letter
+    /// by letter (parity fixtures). The text itself is never logged.
     func prepare(_ text: String, pronunciations: [[String: String]]) throws -> [String] {
-        let context = try textRules()
-        var scriptError: String?
-        context.exceptionHandler = { _, exception in scriptError = exception?.toString() }
-        guard let function = context.objectForKeyedSubscript("__prepare"),
-              let result = function.call(withArguments: [text, pronunciations]), let sentences = result.toArray() as? [String] else {
-            throw Failure(message: "Metin hazırlanamadı\(scriptError.map { ": " + $0 } ?? "").")
-        }
-        return sentences
+        let hints = pronunciations.compactMap { rule in rule["word"].flatMap { word in rule["pronunciation"].map { PronunciationHint(word: word, pronunciation: $0) } } }
+        return EnpeText.prepare(try PronunciationMatcher(rules: hints).apply(text))
     }
 
     /// Compute units for the next sentence: the requested choice, lowered when the device is hot, in low-power mode or in the background.

@@ -22,6 +22,7 @@ final class EMAIntegrationTests: XCTestCase {
 
         for text in ["Merhaba dünya.", "Saat 14:30, fiyat 125 TL. İstanbul ve Iğdır."] {
             let speech = try await engine.render(SpeechRequest(text: text))
+            XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
             XCTAssertEqual(speech.sampleRate, 48000)
             XCTAssertGreaterThan(speech.sampleCount, 4800)
             XCTAssertGreaterThan(speech.rms, 1e-5)
@@ -45,6 +46,7 @@ final class EMAIntegrationTests: XCTestCase {
         }
         engine.stop()
         let recovered = try await engine.render(SpeechRequest(text: "Yeniden merhaba."))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertGreaterThan(recovered.sampleCount, 4800)
     }
 

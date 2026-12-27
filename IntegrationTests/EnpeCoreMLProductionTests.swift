@@ -367,6 +367,7 @@ final class EnpeCoreMLProductionTests: XCTestCase {
 
         let speech = try await engine.render(SpeechRequest(text: "Merhaba dünya."))
         XCTAssertGreaterThan(speech.sampleCount, 4800, "the request still produced speech, through ONNX/WebKit")
+        XCTAssertEqual(engine.lastBackend, .webAssembly)
         XCTAssertNil(engine.lastNativeTiming, "damaged Core ML files produced no Core ML result")
         let note = try XCTUnwrap(engine.lastFallbackNote)
         XCTAssertTrue(note.contains("modelFiles"), note)

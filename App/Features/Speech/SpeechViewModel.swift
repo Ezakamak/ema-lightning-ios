@@ -721,6 +721,8 @@ final class SpeechViewModel: ObservableObject {
                     let started = Date()
                     do {
                         let speech = try await self.ema.render(request)
+                        // Another engine stepped in: its time says nothing about this unit.
+                        guard self.ema.lastBackend == .coreML else { throw EnpeCoreMLEngine.Failure(message: "Core ML bu birimle çalışmadı.") }
                         walls.append(Date().timeIntervalSince(started))
                         audioSeconds = Double(speech.sampleCount) / Double(speech.sampleRate)
                         if run == 2 { breakdown = self.ema.lastNativeTiming?.summary ?? "" }
@@ -833,6 +835,7 @@ final class SpeechViewModel: ObservableObject {
                     let started = Date()
                     do {
                         let speech = try await self.ema.renderLowPriority(request)
+                        guard self.ema.lastBackend == .coreML else { throw EnpeCoreMLEngine.Failure(message: "Core ML bu birimle çalışmadı.") }
                         walls.append(Date().timeIntervalSince(started)); audio = Double(speech.sampleCount) / Double(speech.sampleRate)
                     } catch is CancellationError { return }
                     catch {

@@ -81,8 +81,10 @@ public enum NativeRenderError: LocalizedError, Equatable, Sendable {
 /// No UIKit: the app forwards memory warnings and background changes. Renders run on an own serial queue.
 public final class NativeVoiceRenderer: @unchecked Sendable {
     public struct Configuration: Sendable {
-        /// Intra-op threads; 0 lets ONNX Runtime decide.
-        public var threads: Int32 = 0
+        /// Intra-op threads; 0 lets ONNX Runtime take every core. Linux, 4 cores: against two threads that saved at most 12 % of the time
+        /// for 1.6 to 1.8 times the CPU, and with other work on the cores it was slower than ONE thread (the workers spin while they wait).
+        /// Two is a starting value until an iPhone, with its slower efficiency cores, has been measured.
+        public var threads: Int32 = 2
         /// Networks are dropped after this long without a render. 0 keeps them.
         public var idleRelease: TimeInterval = 90
         /// The web workers stop at 180 s because of WebAssembly memory. 1,000 characters of figures speak for more than six minutes.
@@ -165,12 +167,15 @@ public final class NativeVoiceRenderer: @unchecked Sendable {
 
     // MARK: Models
 
-    /// Needed on top of what the process uses now: weights in memory, plus working buffers (docs: measured on Linux, factor 2 + 40 MB).
+    /// Growth of the process while a voice speaks 1,000 characters, measured on Linux (one thread, x86-64) plus about 10 %. The file size
+    /// is no guide: Antalia's files are 31 MB, its flow and vocoder graphs need nearly ten times that for a 300-character chunk.
     static func requiredMemory(_ source: NativeVoiceSource) -> Int {
-        let bytes = source.requiredFiles.reduce(0) { sum, name in
-            sum + ((try? FileManager.default.attributesOfItem(atPath: source.directory.appendingPathComponent(name).path)[.size] as? NSNumber)?.intValue ?? 0)
+        switch source.family {
+        case .ema: return 165 * 1_048_576
+        case .enpe: return 200 * 1_048_576
+        case .antalia: return 330 * 1_048_576
+        case .yazgi: return 345 * 1_048_576
         }
-        return bytes * 2 + 40 * 1_048_576
     }
 
     private func load(_ source: NativeVoiceSource, token: EMACancellation) throws -> (engine: Engine, milliseconds: Double) {
