@@ -369,7 +369,7 @@ final class Player: ObservableObject {
     }
 
     private func tick(exactly: Bool = false) {
-        let timeline = currentTimeline
+        let timeline = currentTimeline, chapterBefore = chapter
         let here: Place
         if stream.isActive { here = stream.sample(); restingPlace = here } else { here = ended ? timeline.place(at: timeline.total) : restingPlace }
         showChapter(at: here.part)
@@ -394,7 +394,8 @@ final class Player: ObservableObject {
         if let sleepEnd { clock.set(\.sleepLeft, max(0, sleepEnd.timeIntervalSinceNow)) }
         let sentence = text.passage(at: here, length: timeline.length(of: here.part))
         if sentence != passage { passage = sentence }
-        if Date().timeIntervalSince(lastSave) > 10, phase == .playing { savePlace() }
+        // At once with a new chapter: the library names the chapter that is being read.
+        if phase == .playing, chapter != chapterBefore || Date().timeIntervalSince(lastSave) > 10 { savePlace() }
     }
 
     private func reachedEnd() {

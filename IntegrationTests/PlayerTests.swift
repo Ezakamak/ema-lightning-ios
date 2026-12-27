@@ -209,6 +209,18 @@ final class PlayerTests: XCTestCase {
         player.close()
     }
 
+    func testTheLibraryKnowsTheNextChapterAsSoonAsItIsRead() async throws {
+        let player = makePlayer(), id = UUID()
+        player.open(try book(id))
+        XCTAssertEqual(player.chapter, 0)
+        for _ in 0..<20 where player.chapter == 0 { try await render(player.stream, seconds: 0.5) }
+        XCTAssertEqual(player.phase, .playing); XCTAssertEqual(player.chapter, 1)
+        let saved = try XCTUnwrap(player.progress.entry(id))
+        XCTAssertTrue(player.chapters[1].parts.contains(saved.place.part), "still in part \(saved.place.part)")
+        XCTAssertEqual(saved.fraction, player.clock.fraction, accuracy: 0.1)
+        player.close()
+    }
+
     func testMissingPartsAreAskedForAndAJumpLandsOnTheSentence() async throws {
         let player = makePlayer()
         var asked: [Int] = []
