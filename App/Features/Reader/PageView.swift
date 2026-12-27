@@ -143,7 +143,13 @@ private struct PagePlaceholder: View {
     let isWriting: Bool
     let write: () -> Void
     let example: () -> Void
+    @Environment(\.dockInset) private var dockInset
     var body: some View {
+        // At the largest text sizes these few words are longer than the page.
+        ScrollView { words.padding(.bottom, dockInset + 12) }.scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden)
+            .contentShape(Rectangle()).onTapGesture(perform: write)
+    }
+    private var words: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(isWriting ? "Yaz ya da yapıştır." : "Merhaba.\nBir metin yaz, yapıştır ya da dosya aç, sana okuyayım.")
                 .font(.system(isWriting ? .title3 : .title, design: .serif)).foregroundStyle(Palette.secondary)
@@ -157,8 +163,6 @@ private struct PagePlaceholder: View {
         .padding(.horizontal, Metrics.margin).padding(.top, 8)
         .frame(maxWidth: Metrics.readable, alignment: .leading)
         .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: write)
         .accessibilityElement(children: .contain)
     }
 }

@@ -144,7 +144,7 @@ private struct StatusWords: View {
     let text: String
     var body: some View {
         (Text(voice ?? "").font(.system(.subheadline, design: .serif).weight(.semibold)).foregroundStyle(.primary) + Text(text).font(.subheadline).foregroundStyle(Palette.secondary))
-            .lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
+            .lineLimit(1).minimumScaleFactor(0.6)
             .frame(maxWidth: .infinity, minHeight: 28).padding(.horizontal, 12)
             .accessibilityIdentifier("dockStatus")
     }
@@ -173,7 +173,7 @@ private struct NowReading: View {
         if dragged != nil { return ListeningTime.clock(position) }
         if player.phase == .finished { return ListeningTime.short(clock.duration / max(0.1, player.speed)) }
         // Until every part is rendered the end is an estimate, and it is written like one.
-        return (clock.isExact ? "" : "~") + ListeningTime.short(left) + (player.chapters.count > 1 ? " · bölüm sonuna" : " kaldı")
+        return (clock.isExact ? "" : "~") + ListeningTime.short(left) + " kaldı"
     }
     private var spokenState: String {
         switch player.phase {
@@ -208,10 +208,10 @@ private struct NowReading: View {
     }
     private func line(_ text: Text, chevron: Bool) -> some View {
         HStack(spacing: 6) {
-            text.lineLimit(1)
+            text.lineLimit(1).minimumScaleFactor(0.7)
             if chevron { Image(systemName: "chevron.up").font(.caption2.weight(.bold)).accessibilityHidden(true) }
             Spacer(minLength: 8)
-            Text(time).monospacedDigit().lineLimit(1).fixedSize().accessibilityHidden(true)
+            Text(time).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1).accessibilityHidden(true)
         }
         .font(.subheadline).foregroundStyle(Palette.secondary)
         .padding(.horizontal, 12).frame(minHeight: 32).contentShape(Rectangle())

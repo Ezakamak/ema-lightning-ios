@@ -135,6 +135,7 @@ private struct RowMenu<Items: View>: View {
     var body: some View {
         Menu { items } label: {
             Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Palette.secondary).frame(width: Metrics.touch, height: Metrics.touch).contentShape(Rectangle())
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
         .menuStyle(.button).buttonStyle(PlainPressStyle()).offset(x: 12).accessibilityHidden(true)
     }
