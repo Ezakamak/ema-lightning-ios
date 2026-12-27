@@ -31,7 +31,19 @@ try:
     if not selected:
         raise RuntimeError(f'Requested simulator {requested} unavailable; available: {runtimes}')
     family = os.environ.get('EMA_SIMULATOR_FAMILY', 'iPhone')  # 'iPad' runs the layout/accessibility tests on an iPad
-    runtime, device = next((r, d) for r in selected for d in devices[r] if family in d['name'])
+    exact = os.environ.get('EMA_SIMULATOR_DEVICE')              # e.g. 'iPhone 15 Pro Max' for the size checks
+    if exact:
+        runtime = selected[0]
+        device = next((d for d in devices[runtime] if d['name'] == exact), None)
+        if device is None:   # an older model that the image does not create by default
+            types = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devicetypes', '-j'], timeout=180))['devicetypes']
+            kind = next((t['identifier'] for t in types if t['name'] == exact), None)
+            if kind is None:
+                raise RuntimeError(f'No simulator device type named {exact}')
+            created = subprocess.check_output(['xcrun', 'simctl', 'create', exact, kind, runtime], timeout=180, text=True).strip()
+            device = {'name': exact, 'udid': created}
+    else:
+        runtime, device = next((r, d) for r in selected for d in devices[r] if family in d['name'])
     identifier = device['udid']
     print(f"Selected {runtime}: {device['name']} ({identifier})", flush=True)
     # A visible Simulator process also initializes the GUI services used by SpringBoard.

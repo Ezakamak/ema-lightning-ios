@@ -18,8 +18,17 @@ on:
         description: Only capture App Store Connect review screenshots of the tip sheet and the three purchase sheets (local StoreKit configuration) and skip every other job.
         type: boolean
         default: false
+      focused_tests:
+        description: Run only these tests on the simulator and skip every other job, e.g. "EMAIntegrationTests/NativeEngineRouteTests SpeechUITests/DesignScreenshotTests". For quick feedback; never a replacement for the full run.
+        type: string
+        default: ''
+      focused_devices:
+        description: JSON list of simulator device names for focused_tests (created when missing)
+        type: string
+        default: '["iPhone 17 Pro"]'
 concurrency:
-  group: native-speech-${{ github.ref }}
+  # A focused run never cancels the full run of the same branch, or another focused run.
+  group: native-speech-${{ github.ref }}-${{ inputs.focused_tests && github.run_id || 'full' }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -31,7 +40,7 @@ env:
 jobs:
   repository:
     name: Repository validation
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -44,7 +53,7 @@ jobs:
 
   webkit-engines:
     name: In-app engines in Chromium (EMA, Enpe, Antalia; WebAssembly preflight, progress watchdog)
-    if: ${{ !inputs.audit_probe }}
+    if: ${{ !inputs.audit_probe && !inputs.focused_tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -69,7 +78,7 @@ jobs:
 
   enpe-coreml:
     name: Enpe Core ML conversion + file manifest (runner timing only on request)
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -118,7 +127,7 @@ jobs:
 
   native-linux:
     name: Native core on Linux (real ONNX models)
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -191,7 +200,7 @@ jobs:
 
   ios:
     name: iOS build, extension embedding, simulator tests
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -234,7 +243,7 @@ jobs:
 
   simulator-tests:
     name: Simulator speech provider and accessibility tests
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 60
     needs: enpe-coreml
@@ -296,7 +305,7 @@ jobs:
 
   ipad-accessibility:
     name: iPad simulator accessibility and layout tests
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -340,7 +349,7 @@ jobs:
 
   ipa:
     name: Unsigned device IPA with embedded extension
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -367,7 +376,7 @@ jobs:
 
   speech-extension-probe:
     name: Apple speech extension declarations
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 20
     defaults:
@@ -414,7 +423,7 @@ jobs:
 
   audit-probe:
     name: Dynamic Type audit probe (diagnostic)
-    if: ${{ inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 75
     steps:
@@ -459,7 +468,7 @@ jobs:
 
   tip-screenshots:
     name: Tip jar review screenshots (simulator, local StoreKit configuration)
-    if: ${{ inputs.tip_screenshots }}
+    if: ${{ inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -501,3 +510,68 @@ jobs:
           path: |
             build/tip-screenshots
             build/tip-tests.log
+
+  focused:
+    name: Focused simulator tests (${{ matrix.device }})
+    if: ${{ inputs.focused_tests }}
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ${{ fromJSON(inputs.focused_devices || '["iPhone 17 Pro"]') }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - run: sudo xcode-select -s /Applications/Xcode_26.5.app/Contents/Developer
+      - name: Cache native frameworks (shared key)
+        id: native-cache
+        uses: actions/cache@v4
+        with:
+          path: Packages/EMANativeCore/Vendor
+          key: native-vendor-${{ runner.os }}-${{ hashFiles('scripts/fetch-onnxruntime.sh', 'scripts/build-normalizer-xcframework.sh', 'Native/EMANormalizerFFI/Cargo.lock', 'Native/EMANormalizerFFI/Cargo.toml', 'Native/EMANormalizerFFI/src/**', 'Native/EMANormalizerFFI/rust-toolchain.toml') }}
+      - name: Native dependencies
+        run: |
+          scripts/prepare-assets.sh
+          if [ '${{ steps.native-cache.outputs.cache-hit }}' != 'true' ]; then
+            scripts/fetch-onnxruntime.sh
+            scripts/build-normalizer-xcframework.sh
+          fi
+      - name: Run the requested tests
+        env:
+          EMA_SIMULATOR_RUNTIME: iOS-26-5
+          EMA_SIMULATOR_DEVICE: ${{ matrix.device }}
+          FOCUSED_TESTS: ${{ inputs.focused_tests }}
+          TEST_RUNNER_UI_SCREENSHOT_DIR: ${{ github.workspace }}/build/screenshots
+        run: |
+          set -o pipefail
+          mkdir -p build/screenshots
+          python3 scripts/boot-sync-simulator.py 2>&1 | tee build/focused-boot.log
+          device=$(cat build/simulator-id)
+          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+          only=()
+          for name in $FOCUSED_TESTS; do
+            [[ "$name" =~ ^[A-Za-z0-9_/]+$ ]] || { echo "::error::unexpected test name $name"; exit 1; }
+            only+=("-only-testing:$name")
+          done
+          # Ad hoc simulator signing embeds the entitlements: without it the App Group (shared voices, dictionary) does not exist.
+          xcodebuild test -project EMALightning.xcodeproj -scheme EMALightning -destination "platform=iOS Simulator,id=$device" \
+            "${only[@]}" -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 -parallel-testing-enabled NO \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES -resultBundlePath build/Focused.xcresult 2>&1 | tee build/focused-tests.log
+      - name: Results
+        if: always()
+        run: |
+          grep -E "Test Case .*(passed|failed|skipped)|: error:|\*\* (TEST|BUILD)" build/focused-tests.log | sort -u | head -200 || true
+          device=$(cat build/simulator-id 2>/dev/null || true)
+          [ -n "$device" ] && xcrun simctl spawn "$device" log show --last 40m --info --debug --style compact \
+            --predicate 'subsystem == "net.ekatech.ema-lightning-ios.speechprovider" OR process == "EMASpeechProvider" OR eventMessage CONTAINS[c] "EMASpeechProvider"' > build/provider-log.txt 2>&1 || true
+          ls -R build/screenshots | head -100
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-${{ strategy.job-index }}
+          path: |
+            build/screenshots
+            build/focused-tests.log
+            build/focused-boot.log
+            build/provider-log.txt
