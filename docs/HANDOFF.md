@@ -1,3 +1,16 @@
+# Handoff — 2026-12-27, night: 1.4.1 (36.1) (branch claude/awesome-clarke-6dhkv9)
+
+* **Release number: 1.4.1 (36.1)** (owner decision, not 1.5.0). TestFlight only; **never submitted for review**.
+* **In the app:** one page for writing, listening and books, one control strip, one library; the native engine (EMANativeCore) in the app for Lockdown Mode, a missing WebAssembly and the background, WebAssembly stays the default where it works; drafts, corrections that keep the place, resumed downloads. The points of the design review and their state: `docs/research/design-review-2026-12-27.md`.
+* **Speech extension:** one shared engine store, newest request wins, crash guard, memory thresholds, mapped model weights, a report in Tanılama that says why EMA spoke instead of the chosen voice. Details and the open device checks: `VOICEOVER-ALT-VOICES.tr.md`, `SYSTEM-SPEECH-DEVICE-TESTING`.
+* **Measured on Linux** (not a phone), before → after: Enpe 168 → 91 MB, long sentence to first sound 2568 → 1098 ms, short item 286 → 383 ms (**slower**, the price of the memory); Antalia 105 → 74 MB, 1895 → 735 ms, 219 → 235 ms.
+* **Measured on the simulator** (not a phone): EMA in the extension first sound 57–293 ms, about 72 MB; the app with Lockdown Mode on speaks natively, first sound 1.55 s, real-time factor 0.64; web engine 3.97 s cold, 0.32 s warm.
+* **Simulator limits:** the iOS 26 simulator does not list extension voices, so three provider tests skip there. iOS 17 and iOS 27 have not been looked at.
+* **Audit findings** of Apple's Dynamic Type check are measured: every text the audit names is looked up at the default and at the largest size and must grow by 1.4×; one that does not, or that is not found, is a failure.
+* **For a phone only:** everything in the "BEKLEYEN" lists of the two documents above: VoiceOver with a downloaded voice, memory and speed, locked screen, Lockdown Mode, sound from the lock screen.
+* **App Store pictures** of the final design: workflow "App Store pictures", run 52174482149 (`upload=false`), shown to the owner. Upload the same ones with `upload=true`, `app_version=1.4.1`, `recovery_run_id=52174482149`.
+* **For the owner to decide:** artwork and card texts of the support page (one card names "Album Gallery"), the sentence about the right to read a text in the import sheet.
+
 # Handoff — 2026-12-27, branch integration (branch claude/elegant-clarke-b8agwh)
 
 * Merged on top of main (tip jar, pronunciation rules): `claude/vibrant-maxwell-47uxso` (Yazgı) and `claude/funny-pascal-iaer39` (native Enpe/Antalia for the speech extension, WebAssembly preflight). **Not merged to main, no PR.**

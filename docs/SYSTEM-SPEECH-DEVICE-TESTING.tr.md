@@ -30,10 +30,12 @@ Durum değerleri: PASS / FAIL / BLOCKED / NOT RUN. Mevcut durum: **tümü NOT RU
 | 24 | Enpe ve Antalia ile VoiceOver: tepe bellek, ilk ses, üretim hızı çarpanı, kesinti | NOT RUN |
 | 25 | Seçili alternatif sesin paketi silinince VoiceOver EMA ile konuşmayı sürdürüyor | NOT RUN |
 | 26 | Eski sürümden güncelleme: indirilmiş paket yeniden indirme istemiyor | NOT RUN |
+| 27 | Yeniden başlat, kilidi açmadan VoiceOver'ı dinle: EMA okuyor; kilit açılınca seçili alternatif ses birkaç saniyede dönüyor | NOT RUN |
+| 28 | Alternatif sesle uzun metni 2 dakika duraklat, sürdür: kaldığı yerden devam ediyor, raporda beklenmedik kapanma yok | NOT RUN |
 
 ## Sesli kitap akışı — ek cihaz maddeleri (2026-12-18, hiçbiri çalıştırılmadı)
 
-Yukarıdaki 22 adım (23–26 alternatif sesler için eklendi) değişmedi. Aşağıdakiler yeni Uzun metin / sesli kitap özelliği içindir.
+Yukarıdaki 22 adım (23–28 alternatif sesler için eklendi) değişmedi. Aşağıdakiler yeni Uzun metin / sesli kitap özelliği içindir.
 
 | # | Madde | Durum |
 | --- | --- | --- |

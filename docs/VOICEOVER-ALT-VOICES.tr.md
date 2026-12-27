@@ -1,6 +1,6 @@
 # Alternatif sesleri VoiceOver'a taşıma — plan
 
-**Durum:** P0 sürüyor. Bu iş ürün davranışını henüz değiştirmedi; extension yalnızca `EMA Lightning – Türkçe` sesini sunuyor.
+**Durum:** P0–P7 kodda, P8 (cihaz) yapılmadı. Extension her zaman `EMA Lightning – Türkçe` sesini, kullanıcı seçeneği açarsa indirilmiş Enpe ve Antalia seslerini de sunar. Son durum aşağıda.
 
 **Neden ayrı bir iş?**
 - Extension'da WebKit yasak, ama Enpe ve Antalia bugün WKWebView/WASM ile çalışıyor.
@@ -36,12 +36,34 @@ P0–P7 kodda. P8 yapılmadı: hiçbir iPhone'da bellek, ilk ses süresi veya Vo
 
 - **Doğruluk (Linux):** 1.271 metinde iki ön yüzün çıktısı JavaScript ile aynı. Antalia sesi JS'e karşı 87–91 dB SNR. Enpe INT8 grafikleri WebAssembly ve yerel çekirdekte farklı yuvarlandığı için JS de yerel ONNX Runtime'da çalıştırılıp karşılaştırıldı: dört örneğin üçü 113 dB üstü, biri 31 dB. Son basamaktaki fark JS'in kendisini de 8 dB'ye düşürebiliyor, yani düşük değer tek başına hata göstermez.
 - **Sayılar:** Enpe sayı ve kısaltmaları cümle bölmeden önce açar (`spellOutTr` / `EnpeText.spellOut`); iki dosyadaki kurallar birlikte değişmeli.
-- **Bellek:** aynı anda tek model yüklü. Yüklemeden önce kalan pay `2 × paket boyutu + 40 MB` değilse EMA okur (Enpe ≈ 207 MB, Antalia ≈ 100 MB). Linux'ta yalnız model yükleme: Enpe 118 MB, Antalia 52 MB. Eşik tahmindir; P8'de ölçümle düzeltilecek.
+- **Bellek:** eşik ve koruma aşağıda, "VoiceOver'a hazırlık" bölümünde.
 - **Sessizlik koruması:** paket silinmiş, bozuk, sığmıyor veya üretim hata veriyorsa metni EMA okur. Neden, "Son okuma ölçümü"nde yazar.
 - **Kimlikler:** `net.ekatech.ema-lightning-ios.voice.tr-TR.enpe.<ses>` ve `….antalia.antalia_erkek`. Değişirse kullanıcının VoiceOver seçimi sıfırlanır.
+
+## VoiceOver'a hazırlık (2026-12-27)
+
+Aşağıdaki bütün ölçümler **Linux x86-64, 2 iş parçacığı** içindir. iPhone'da hiçbiri ölçülmedi.
+
+- **Tek motor kümesi:** iOS aynı süreçte ses başına bir ses birimi tutar; hepsi `SpeechEngineStore.process` üzerinden aynı ağları kullanır. Aynı anda bir model yüklüdür, ses değişince eskisi önce bırakılır.
+- **Ağırlıklar dosyada kalır:** Enpe ve Antalia ağırlıkları kopyalanmaz, `.onnx` dosyasından eşlenir (`ema_model.c`). Eşleme kurulamazsa model eskisi gibi kopyalanarak yüklenir. Paketi okuma sürerken silmek güvenlidir. EMA hız için kopyalı kalır.
+
+| Ses | En yüksek özel bellek, kopyalı → eşlenmiş | Yükleme | Kısa öğede ilk ses |
+|---|---|---|---|
+| Enpe | 168 → 91 MB | 338 → 183 ms | 286 → 383 ms |
+| Antalia | 105 → 74 MB | 811 → 603 ms | 219 → 235 ms |
+| EMA (kopyalı) | 88 MB | 962 ms | 73 ms |
+
+- **Bellek eşiği:** yüklemeden önce iOS'in bildirdiği pay Enpe için 114 MB, Antalia için 93 MB değilse EMA okur. Her bölümden önce yeniden bakılır. Sayılar Linux ölçümünden gelir; P8'de düzeltilecek.
+- **Bellek uyarısı:** kritik uyarıda indirilen ses bir sonraki bölümden önce yerini EMA'ya bırakır ve 5 dakika denenmez. EMA okumanın ortasında bırakılmaz.
+- **Çökme koruması:** ses yüklenmeden veya öncekilerden uzun bir metin okunmadan önce dosyaya işaret konur. Süreç o sırada öldürülürse sonraki süreçte EMA okur; ses 10 dakika, sonra 1 gün, sonra 30 gün arayla yeniden denenir. Paket, uygulama veya iOS sürümü değişince sayım sıfırlanır. Dinleyici duraklattığında işaret kaldırılır.
+- **Kilitli cihaz:** yeniden başlatmadan sonra ilk kilit açılana kadar paketler okunamaz; EMA okur, ses kilit açıldıktan sonra birkaç saniye içinde döner.
+- **Harfler:** Enpe ve Antalia tek harfleri ve harf harf okunan metni uzatılmış ünlüyle alır (`SpokenSymbols.drawnOut`), EMA almaz.
+
+EMA'nın yerine okuduğu nedenler (`lastVoiceFallback`): `voice-not-installed`, `low-memory`, `memory-pressure`, `blocked-after-stop`, `device-locked`, `load-…`, `synthesis-…`.
 
 ### P8 için cihazda bakılacaklar
 
 1. Seçeneği aç; seslerin VoiceOver > Konuşma listesinde çıktığını doğrula.
 2. Her iki sesle kısa ve uzun metin okut; ardından Sistem Sesi ekranındaki "Son okuma ölçümü"nü kaydet: okuyan ses, tepe bellek, ilk ses, üretim hızı çarpanı (1'in altında olmalı), kesinti.
 3. Hızlı kaydırırken iptal, cihaz kilitliyken okuma, ses seçiliyken paketi silme.
+4. Raporda `peakFootprintMB` ve `availableMB`: eşlenen ağırlıkların iOS'te gerçekten sayılmadığını ve eşiklerin yeterli olduğunu doğrula. `unexpectedStops` 0 kalmalı.

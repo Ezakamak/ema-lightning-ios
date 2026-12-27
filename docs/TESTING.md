@@ -50,6 +50,35 @@ Core tests exercise all 20 stage transitions, measured durations, cancellation, 
 
 The final CI run and IPA link are recorded in the diagnostics PR. Physical iPhone 15 Pro Max / iOS 27 validation is pending. See [Turkish device diagnostics guide](DEVICE-DIAGNOSTICS.tr.md).
 
+## 1.4.1 (36.1)
+
+`native-speech-provider.yml` runs everything below; a single class can be run with its input `focused_tests` (`build` compiles only), on a
+chosen device and iOS version.
+
+| What | Where | Class |
+|---|---|---|
+| Player: speed, seek, waiting for a part, places, sleep timer, lock screen text | simulator, offline rendering | `PlayerTests`, `StreamingPlaybackTests` |
+| Native route: Lockdown Mode web view, failing web engine, background, warm engine, stop, downloaded voices | simulator | `NativeEngineRouteTests` |
+| The audio unit of the speech extension, run in the test process: sound, markers, cancelling, several units, a deleted voice | simulator | `ProviderAudioUnitTests` |
+| Core of the extension: engine store, memory limits, crash guard with a second process that is killed, request parsing; also with the thread and address sanitizers | Linux | `Packages/EMANativeCore/Tests` |
+| Settings, recordings and books written by the versions before this one (up to 1.4.1, build 35.1) | simulator | `UpgradeTests` |
+| Writing, reading, library, undo, draft, paste, edge swipe | iPhone 15 Pro Max, iPhone SE | `SpeechUITests` |
+| Apple's accessibility audit on every screen, touch targets, largest text | iPhone 15 Pro Max, iPhone SE, iPad | `AccessibilityUITests`, `DynamicTypeLayoutUITests` |
+| Pictures for a design review (by hand) | any simulator | `DesignScreenshotTests` |
+
+Apple's Dynamic Type audit reports ordinary text as "unsupported" when the rows above it grow and push it off the screen while the audit
+measures (`AuditProbeUITests.testNoteBelowRowsThatGrow…` shows it with plain rows). `auditWholeScreen` does not ignore such a finding: it starts
+the app at the largest text size and measures the same element, which has to have grown by at least 1.4 times.
+
+iOS 26 simulators do not list the voices of speech extensions, so `SpeechProviderTests` and `SystemSpeechPathTests` are skipped there with that
+reason. How iOS itself hosts the extension can only be seen on an iPhone.
+
+Lockdown Mode is simulated with WebKit's own switch (`isLockdownModeEnabled = true`), which removes WebAssembly from the web view as on a
+locked-down phone. That is not the same as a phone in Lockdown Mode.
+
+Only an iPhone can show: Lockdown Mode as a whole, audio with the screen locked for a long time, calls and headphones, listening quality,
+memory, heat and battery, VoiceOver with the system voices. See [the checklist](SYSTEM-SPEECH-DEVICE-TESTING.tr.md).
+
 ## 1.3.0 native engine and speech provider
 
 Automated (workflow `native-speech-provider.yml`):

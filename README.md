@@ -16,11 +16,11 @@ An offline Turkish system voice for Spoken Content and VoiceOver, backed by a na
 
 [Sistem sesi (TR)](docs/SYSTEM-SPEECH.tr.md) · [System voice (EN)](docs/SYSTEM-SPEECH.en.md) · [Native engine](docs/NATIVE-ENGINE.md) · [Benchmarks](docs/NATIVE-ENGINE-BENCHMARKS.md) · [Cihaz test planı](docs/SYSTEM-SPEECH-DEVICE-TESTING.tr.md)
 
-## Studio 0.3.0
+## 1.4.1: yeni tasarım / new design
 
-Oluştur · Geçmiş · Ayarlar; yerel kayıt arşivi, MP3 ve ilerleyen metinli MP4
-paylaşımı, varsayılan kapalı Geliştirici Modu. / Create, local history, MP3 and
-caption-video export, and opt-in developer diagnostics.
+Yazılan sayfa aynı zamanda dinlenen sayfadır; denetimler her sayfada altta, aynı yerdedir. Kayıtlar ve kitaplar tek Kitaplık'tadır. Kilit Modu
+açıkken uygulama yerel motorla okur. / The page that is written on is the page that is listened to, with the same control strip at the bottom
+of every page and one library for recordings and books. With Lockdown Mode on, the app reads with its native engine.
 
 [Telaffuz sözlüğü (TR)](docs/PRONUNCIATION.tr.md) · [Pronunciation guide (EN)](docs/PRONUNCIATION.en.md)
 
@@ -28,7 +28,7 @@ caption-video export, and opt-in developer diagnostics.
 MP4 metin zamanlaması yaklaşıktır; kesin kelime hizalaması değildir.
 MP3 encoder: separate LGPL-3.0 lamejs; application code remains Apache-2.0.
 
-## Sesli kitap / Audiobook (unreleased)
+## Sesli kitap / Audiobook
 
 Uzun metin ve kitaplar (TXT, EPUB, metin katmanlı PDF) bölümlere ayrılır, cihazda çevrimdışı seslendirilir, kaldığı yerden sürdürülebilir ve WAV/M4A/MP3 olarak paylaşılır. Taranmış PDF için OCR yok; DRM/parola korumalı dosyalar açılmaz. Cihaz doğrulaması bekliyor. / Long texts and books are imported, split into chapters, synthesized offline and resumably, and exported; not yet device-verified.
 [Görev envanteri](docs/TASKS.md) · [Devir notu](docs/HANDOFF.md) · [Model değerlendirmesi](docs/MODEL-EVALUATION.tr.md)
@@ -49,9 +49,9 @@ Successful `vMAJOR.MINOR.PATCH` tag builds prepare a **draft** [Release](https:/
 
 **Unsigned IPA doğrudan kurulmaz; önce kendi Apple kimliğinizle imzalanmalıdır. / An unsigned IPA must be signed with your own Apple identity before installation.** Building in GitHub Actions needs no signing certificate or Apple Developer secret.
 
-## iPad App Store ekran görüntüleri
+## App Store görselleri / App Store pictures
 
-[Otomatik Türkçe iPad ekran görüntüleri ve isteğe bağlı API yüklemesi](docs/IPAD-SCREENSHOTS.tr.md).
+[App Store görsellerini çekme ve yükleme](docs/APP-STORE-PICTURES.tr.md).
 Actions artifact çıktısı; yeni IPA veya TestFlight gönderimi gerekmez.
 
 ## Kaynaklar ve teşekkür / Credits
