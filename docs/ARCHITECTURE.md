@@ -41,9 +41,37 @@ prose formatting and longest whole-word hints before the unchanged normalizer.
 Personal text is not inserted into JavaScript source. History/captions keep the
 original request, and diagnostics omit the dictionary content.
 
-The persistent on-screen WebKit host is 32×24 inside the Create tab icon; the
-separate recording-count bar is removed. It stays in the window across tab
-changes, and host attachment/deadline validation remains active.
+The persistent on-screen WebKit host (38×26) is the wave in the control strip,
+which lies outside the navigation and is created once. It stays in the window
+whatever page or sheet is open, and host attachment/deadline validation remains
+active.
+
+## One page, one strip (1.5.0)
+
+`RootView` holds a `NavigationStack` with the library as its root and the page on
+top; the app opens on the page. `PageModel` is the only navigation state. The page
+is one `UITextView` (`PageTextView`) for writing and for reading: sentences come
+from `PassageMap`, the sentence being heard from `Player.passage`. `Dock` shows one
+of five states (empty, ready, preparing, transport, elsewhere) derived from the
+page, the text and the player; there is no separate player screen.
+
+`Player` owns what is heard, whatever its source: a text that is still being
+rendered, a recording or a book. It drives `StreamingPlayback`, the lock screen
+(`NowPlaying`), Magic Tap and the sleep timer, and keeps the place of every track
+(`ListeningProgress`). `SpeechViewModel` makes the audio: it renders the parts that
+the player asks for. At normal speed the audio does not pass through the speed unit.
+
+## Which engine speaks in the app (1.5.0)
+
+`EngineRouting` (SpeechCore, pure) orders the engines for every request:
+WebAssembly in WebKit where it exists, Core ML first for Enpe voices in builds that
+carry the converted models, ONNX Runtime in the app process (`NativeVoiceRenderer`)
+otherwise. A probe in the idle web view answers whether WebAssembly exists before
+anything starts; Lockdown Mode removes it. A failure of one engine moves the same
+request to the next one before anything was heard; failures of the text itself do
+not. When the app leaves the screen, iOS suspends the web content process, so the
+part in progress is made again by the native engine and the text goes on. A web
+session stays warm for two minutes after a text.
 
 ## Native engine and system voice (1.3.0)
 

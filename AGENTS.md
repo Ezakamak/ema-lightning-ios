@@ -21,8 +21,13 @@
   speech provider and must stay in parity with it (`tests/test-normalizer-parity.mjs`, reference fixtures).
 - The speech provider extension and native core must stay offline, UI-free and must never log or store raw
   request text. The render path must not lock or allocate.
-- Keep an attached, visible WebKit viewport; it currently occupies the Create
-  tab icon. Do not remove the host or hide it in a 1×1 background when editing UI.
+- Keep an attached, visible WebKit viewport; it is the wave in the control strip
+  at the bottom of every page (`App/Features/Dock/Dock.swift`). Do not remove the
+  host, rebuild it while navigating or hide it in a 1×1 background when editing UI.
+- The native engine also speaks in the app when WebAssembly is missing (Lockdown
+  Mode), when the web engine fails and when the app is off the screen. Where
+  WebAssembly works, the web engine stays the default. Tests of the web path must
+  assert `lastBackend == .webAssembly`, or the fallback hides a failure.
 - Do not weaken `scripts/check-repository.py` or `scripts/verify-ipa.py`.
 
 ## Commit attribution
