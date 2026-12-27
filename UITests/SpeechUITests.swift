@@ -480,11 +480,7 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertTrue((app.buttons["chaptersButton"].value as? String ?? "").contains("bölüm 1, toplam 5"))
         attach("Audiobook-Job-Running")
         // Listening makes only what is heard next; sharing needs all of it.
-        driver.goToLibrary()
-        let book = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "book-")).firstMatch
-        XCTAssertTrue(book.waitForExistence(timeout: 10))
-        XCTAssertEqual(book.label, "Sahil Defteri"); XCTAssertTrue((book.value as? String ?? "").contains("Kitap"), "\(String(describing: book.value))")
-        try auditWholeScreen("library-with-book", passes: 1)
+        let book = bookInTheLibrary()
         if driver.playPause.exists { driver.playPause.tap() }      // the audit of a slow machine may outlast the sound
         // The menu by its visible button: a long press reaches the app as a tap when the machine stalls, and opens the book.
         app.buttons["Diğer, Sahil Defteri"].tap()
@@ -512,15 +508,29 @@ final class AccessibilityUITests: XCTestCase {
         driver.wait(app.buttons["chaptersButton"], "value CONTAINS %@", "bölüm 4, toplam 5", timeout: 10)
         app.buttons["chaptersButton"].tap()
         XCTAssertTrue(chapter.waitForExistence(timeout: 5))
-        try auditWholeScreen("chapters", passes: 1) { [driver] in
+        try auditWholeScreen("chapters", passes: 1) { [self] in
             driver.launch($0, fresh: false)
-            driver.goToLibrary()
-            let book = driver.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "book-")).firstMatch
-            XCTAssertTrue(book.waitForExistence(timeout: 10)); book.tap()
+            bookInTheLibrary().tap()
             let chapters = driver.app.buttons["chaptersButton"]
             XCTAssertTrue(chapters.waitForExistence(timeout: 20)); chapters.tap()
             XCTAssertTrue(driver.app.buttons["Vapur"].waitForExistence(timeout: 10))
         }
+    }
+
+    private func bookInTheLibrary() -> XCUIElement {
+        driver.goToLibrary()
+        let book = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "book-")).firstMatch
+        XCTAssertTrue(book.waitForExistence(timeout: 10))
+        XCTAssertEqual(book.label, "Sahil Defteri"); XCTAssertTrue((book.value as? String ?? "").contains("Kitap"), "\(String(describing: book.value))")
+        return book
+    }
+
+    func testTheLibraryWithABookPassesTheAuditWhileItIsRead() throws {
+        openReview()
+        app.buttons["createAudiobook"].tap()
+        driver.waitUntilItReads()
+        _ = bookInTheLibrary()
+        try auditWholeScreen("library-with-book", passes: 1) { [self] in driver.launch($0, fresh: false); _ = bookInTheLibrary() }
     }
 
     func testAudiobookScreensAtLargestAccessibilityTextSize() throws {
