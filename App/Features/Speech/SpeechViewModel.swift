@@ -58,9 +58,11 @@ enum ReadingVoice: Hashable {
 
 /// Why a text could not be read, in words that lead somewhere.
 struct SpeechProblem: Equatable {
-    enum Action: Equatable { case retry, chooseVoice, write, openAsBook }
+    enum Action: Equatable { case retry, chooseVoice, write, openAsBook, readWithEMA }
     var message: String
     var action: Action
+    /// A second way out, where there is one.
+    var alternative: Action?
 }
 
 @MainActor
@@ -355,7 +357,9 @@ final class SpeechViewModel: ObservableObject {
         let known = EngineFailureAdvice.kind(forDetail: detail).map(EngineFailureAdvice.message(for:))
         problem = !voiceIsReady(voice)
             ? SpeechProblem(message: "\(voice.name) bu cihazda yüklü değil. Sesi indir ya da başka bir sesle oku.", action: .chooseVoice)
-            : SpeechProblem(message: known ?? (EngineFailureAdvice.isAboutTheText(detail) ? "Bu metinde okunacak bir sözcük bulunamadı." : "Metin okunamadı. Yeniden dene; sorun sürerse başka bir ses seç."), action: .retry)
+            : EngineFailureAdvice.isAboutTheText(detail)
+            ? SpeechProblem(message: "Bu metinde okunacak bir sözcük bulunamadı.", action: .write)
+            : SpeechProblem(message: known ?? "Metin okunamadı. Yeniden dene ya da başka bir ses seç.", action: .retry, alternative: voice == .ema ? .chooseVoice : .readWithEMA)
         // Nothing was heard: the player has nothing to offer. Otherwise it waits where the sound ends, and `retry` goes on from there.
         if case .reading = player.track?.source, brokenJob == nil { player.close(); spokenText = nil } else { player.pause() }
     }

@@ -9,6 +9,7 @@ struct PageView: View {
     @ObservedObject var player: Player
     @ObservedObject var page: PageModel
     @ObservedObject var library: RecordingStore
+    @ObservedObject var settings: AppSettings
     let actions: TrackActions
     @Environment(\.dockInset) private var dockInset
     @State private var isAway = false
@@ -19,7 +20,7 @@ struct PageView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             PageTextView(text: shown == .track ? .constant(player.text.text) : $model.text, reading: reading, isEditable: shown == .draft,
-                         isFocused: $page.isWriting, isAway: $isAway, bottomInset: dockInset + 12,
+                         isFocused: $page.isWriting, isAway: $isAway, bottomInset: dockInset + 12, textScale: settings.textSize.scale,
                          accessibilityLabel: shown == .draft ? "Okunacak metin" : "Okunan metin",
                          onSentence: { player.play(passage: $0) }, onReadFrom: read)
                 .ignoresSafeArea(.container, edges: .vertical)
@@ -69,6 +70,10 @@ struct PageView: View {
         return player.chapters.count > 1 ? player.chapters[player.chapter].title : track.titleIsPrivate ? "" : track.title
     }
 
+    private var newText: some View {
+        Button("Yeni", action: actions.newText).accessibilityLabel("Yeni metin").accessibilityInputLabels(["Yeni", "Yeni metin"]).accessibilityIdentifier("newText")
+    }
+
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         if shown == .track, player.chapters.count > 1 {
             ToolbarItem(placement: .principal) { ChapterTitle(player: player) { page.sheet = .chapters } }
@@ -79,16 +84,12 @@ struct PageView: View {
             } else {
                 switch shown {
                 case .reading:
-                    Button("Düzenle") { player.pause(); page.isEditing = true; page.isWriting = true }.accessibilityIdentifier("editText")
-                    PageMenu(model: model, player: player, page: page, library: library, actions: actions)
-                case .track:
-                    PageMenu(model: model, player: player, page: page, library: library, actions: actions)
-                case .draft:
-                    if !model.text.isEmpty {
-                        Button("Yeni metin", systemImage: "square.and.pencil") { actions.newText() }.accessibilityIdentifier("newText")
-                    }
-                    PageMenu(model: model, player: player, page: page, library: library, actions: actions)
+                    Button("Düzenle") { player.pause(); page.isEditing = true; page.isWriting = true }.accessibilityIdentifier("editText").accessibilityHint("Okumayı duraklatır ve metni değiştirmeni sağlar")
+                    newText
+                case .draft: if !model.text.isEmpty { newText }
+                case .track: EmptyView()
                 }
+                PageMenu(model: model, player: player, page: page, library: library, settings: settings, actions: actions)
             }
         }
     }
@@ -122,12 +123,12 @@ private struct PagePlaceholder: View {
     let example: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(isWriting ? "Yaz veya yapıştır." : "Metni yaz, yapıştır ya da dosya aç.")
+            Text(isWriting ? "Yaz ya da yapıştır." : "Merhaba.\nBir metin yaz, yapıştır ya da dosya aç, sana okuyayım.")
                 .font(.system(isWriting ? .title3 : .title, design: .serif)).foregroundStyle(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if !isWriting {
-                Text("Burada okunur, internete gönderilmez.").font(.footnote).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
-                Button("Önce örneği dinle", action: example).buttonStyle(TileButtonStyle()).padding(.top, 6).accessibilityIdentifier("exampleText")
+                Text("Metnin bu telefonda okunur, internete gönderilmez.").font(.footnote).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+                Button("Önce sesimi dinle", action: example).buttonStyle(TileButtonStyle()).padding(.top, 6).accessibilityIdentifier("exampleText")
                     .accessibilityAddTraits(.startsMediaSession)
             }
         }

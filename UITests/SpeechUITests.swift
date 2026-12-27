@@ -37,6 +37,7 @@ final class SpeechUITests: XCTestCase {
         XCTAssertTrue(driver.error.waitForExistence(timeout: 40))
         for word in ["EMA_TEST", "Worker", "JavaScript", "WASM", "ONNX"] { XCTAssertFalse(driver.error.label.contains(word), driver.error.label) }
         XCTAssertEqual(app.buttons["problemAction"].label, "Yeniden dene")
+        XCTAssertEqual(app.buttons["problemAlternative"].label, "Ses seç")
         XCTAssertTrue(app.buttons["problemAction"].isHittable)
         app.buttons.matching(NSPredicate(format: "label == %@", "Kapat")).firstMatch.tap()
         driver.waitUntilGone(driver.error)
@@ -70,7 +71,7 @@ final class SpeechUITests: XCTestCase {
         driver.wait(toggle, "value == %@", "1", timeout: 5)
         // With the mode on, the page names the technical step while a text is prepared.
         driver.goToLibrary()
-        app.buttons["newText"].tap()
+        driver.newText()
         driver.write(AppDriver.shortText); driver.closeKeyboard()
         driver.read.tap()
         XCTAssertTrue(driver.element("liveStage").waitForExistence(timeout: 5))
@@ -113,9 +114,11 @@ final class SpeechUITests: XCTestCase {
         app.buttons["openPage"].tap()
         XCTAssertTrue(driver.page.waitForExistence(timeout: 5))
         XCTAssertTrue((driver.page.value as? String ?? "").hasPrefix("Sabah erkenden"))
-        driver.wait(driver.playPause, "label == %@", "Devam et", timeout: 60)   // heard to the end
-        driver.playPause.tap()
-        driver.wait(driver.playPause, "label == %@", "Duraklat", timeout: 10)
+        // Heard to the end: the page is ready to be read again, and that needs no new synthesis.
+        XCTAssertTrue(driver.read.waitForExistence(timeout: 90), "the reading did not end")
+        driver.wait(app.staticTexts["dockStatus"], "label CONTAINS %@", "Bitti", timeout: 5)
+        driver.read.tap()
+        driver.wait(driver.playPause, "label == %@", "Duraklat", timeout: 5)
     }
 
     /// The main point of the native engine: with Lockdown Mode on, WebKit has no WebAssembly and the app still reads.
@@ -161,7 +164,7 @@ final class SpeechUITests: XCTestCase {
         driver.launch(fresh: false)
         XCTAssertTrue(driver.page.waitForExistence(timeout: 15))
         XCTAssertEqual(driver.page.value as? String, "Bu metin kaybolmamalı.")
-        app.buttons["newText"].tap()
+        driver.newText()
         XCTAssertTrue(app.buttons["undoButton"].waitForExistence(timeout: 5))
         XCTAssertEqual(driver.page.value as? String ?? "", "")
         app.buttons["undoButton"].tap()

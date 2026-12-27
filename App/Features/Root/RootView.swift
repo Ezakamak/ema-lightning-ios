@@ -54,14 +54,16 @@ struct RootView: View {
         .task {
             ExportCoordinator.cleanOldExports()
             MagicTap.action = { magicTap() }
+            page.offerHints(isUpdate: !model.library.recordings.isEmpty)
             await model.restoreLast()
             #if DEBUG
             if let url = UITestDocument.url { open(url) }
             #endif
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { model.enteredBackground() } else if phase == .active { model.becameActive() }
+            if phase == .background { model.enteredBackground() } else if phase == .active { model.becameActive(); page.lookAtClipboard() }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in page.lookAtClipboard() }
         .onChange(of: player.phase) { _, phase in Announcer.shared.speechIsAudible = phase == .playing }
         .onChange(of: model.problem) { _, problem in if let problem { Announcer.shared.say(problem.message, .failure) } }
     }
@@ -71,7 +73,7 @@ struct RootView: View {
             LibraryPage(model: model, player: player, library: model.library, books: model.books, progress: player.progress, page: page, actions: actions)
                 .navigationDestination(for: PageModel.Route.self) { route in
                     switch route {
-                    case .page: PageView(model: model, player: player, page: page, library: model.library, actions: actions)
+                    case .page: PageView(model: model, player: player, page: page, library: model.library, settings: settings, actions: actions)
                     case .voices: VoicesPage(model: model, page: page)
                     case .pack(let id): if let pack = VoicePack.all.first(where: { $0.id == id }) { PackPage(pack: pack) }
                     case .settings: SettingsPage(settings: settings, model: model, page: page)

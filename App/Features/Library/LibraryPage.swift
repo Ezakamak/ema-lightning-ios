@@ -2,7 +2,8 @@
 import SpeechCore
 import SwiftUI
 
-/// Everything that has been read or imported. A tap on a row plays it and opens its page; the button at its end plays it from here.
+/// Everything that has been read or imported, set like a table of contents. A tap on a row plays it and opens its page; the button at its
+/// end holds the rest.
 @MainActor
 struct LibraryPage: View {
     @ObservedObject var model: SpeechViewModel
@@ -22,10 +23,10 @@ struct LibraryPage: View {
     var body: some View {
         List {
             if !foundBooks.isEmpty {
-                Section { ForEach(foundBooks) { book in bookRow(book) } } header: { LibraryHeader("Kitaplar") }
+                Section { ForEach(foundBooks) { book in bookRow(book) } } header: { SectionTitle("Kitaplar") }
             }
             if !foundRecordings.isEmpty {
-                Section { ForEach(foundRecordings) { recording in recordingRow(recording) } } header: { LibraryHeader("Kayıtlar") }
+                Section { ForEach(foundRecordings) { recording in recordingRow(recording) } } header: { SectionTitle("Kayıtlar") }
             }
         }
         .listStyle(.plain)
@@ -35,7 +36,11 @@ struct LibraryPage: View {
         .navigationTitle("Kitaplık").navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("Yeni metin", systemImage: "square.and.pencil", action: actions.newText).accessibilityIdentifier("newText")
+                Menu("Ekle", systemImage: "plus") {
+                    Button("Yeni metin", systemImage: "square.and.pencil", action: actions.newText).accessibilityIdentifier("newText")
+                    Button("Dosya aç…", systemImage: "doc", action: actions.openFile).accessibilityIdentifier("openFileMenu")
+                }
+                .accessibilityIdentifier("addMenu")
                 Button("Ayarlar", systemImage: "gearshape") { page.go(.settings) }.accessibilityIdentifier("settingsButton")
             }
         }
@@ -72,8 +77,13 @@ struct LibraryPage: View {
             BookRow(book: book, state: state(source), entry: progress.entry(book.id), speed: player.speed, isPreparing: model.renderingBook == book.id && !book.isReady)
         }
         .buttonStyle(PlainPressStyle())
-        .overlay(alignment: .topTrailing) { RowPlayButton(state: state(source)) { model.listen(toBook: book.id) }.padding(.top, 10) }
+        .overlay(alignment: .topTrailing) { RowMenu { BookMenuItems(book: book, model: model, actions: actions) }.padding(.top, 6) }
+        .overlay(alignment: .bottomTrailing) {
+            if model.renderingBook == book.id, !book.isReady { Button("Durdur") { model.pausePreparing() }.font(.footnote.weight(.semibold)).buttonStyle(RowTextButtonStyle()).accessibilityHidden(true) }
+        }
         .accessibilityAction(named: state(source) == .playing ? "Duraklat" : "Oynat") { model.listen(toBook: book.id) }
+        .accessibilityAction(named: "Yeniden adlandır") { actions.rename(.book(book)) }
+        .modifier(PreparingAction(book: book, model: model))
         .swipeActions { Button("Sil", systemImage: "trash", role: .destructive) { actions.delete(.book(book)) }
             Button("Paylaş", systemImage: "square.and.arrow.up") { actions.share(.book(book)) }.tint(.gray) }
         .contextMenu { BookMenuItems(book: book, model: model, actions: actions) }
@@ -87,43 +97,52 @@ struct LibraryPage: View {
             RecordingRow(recording: recording, state: state(source))
         }
         .buttonStyle(PlainPressStyle())
-        .overlay(alignment: .trailing) { RowPlayButton(state: state(source)) { model.listen(to: recording) } }
+        .overlay(alignment: .topTrailing) { RowMenu { recordingItems(recording) }.padding(.top, 6) }
         .accessibilityAction(named: state(source) == .playing ? "Duraklat" : "Oynat") { model.listen(to: recording) }
         .swipeActions { Button("Sil", systemImage: "trash", role: .destructive) { actions.delete(.recording(recording)) }
             Button("Paylaş", systemImage: "square.and.arrow.up") { actions.share(.recording(recording)) }.tint(.gray) }
-        .contextMenu {
-            Button("Paylaş…", systemImage: "square.and.arrow.up") { actions.share(.recording(recording)) }
-            if !recording.textIsExcerpt { Button("Metni düzenle", systemImage: "pencil.line") { actions.editText(recording) } }
-            Button("Yeniden adlandır…", systemImage: "character.cursor.ibeam") { actions.rename(.recording(recording)) }
-            Button("Sil…", systemImage: "trash", role: .destructive) { actions.delete(.recording(recording)) }
-        }
+        .contextMenu { recordingItems(recording) }
         .accessibilityAction(named: "Yeniden adlandır") { actions.rename(.recording(recording)) }
         .accessibilityIdentifier("recording-\(recording.id.uuidString)")
         .listRowInsets(EdgeInsets(top: 0, leading: Metrics.margin, bottom: 0, trailing: Metrics.margin))
     }
 }
 
-enum RowState: Equatable { case resting, paused, playing }
-
-private struct LibraryHeader: View {
-    let title: String
-    init(_ title: String) { self.title = title }
-    var body: some View {
-        Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.secondary).textCase(nil)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4).accessibilityAddTraits(.isHeader)
+/// What the "…" of a recording holds, the same as a long press.
+private extension LibraryPage {
+    @ViewBuilder func recordingItems(_ recording: SpeechRecording) -> some View {
+        Button("Paylaş…", systemImage: "square.and.arrow.up") { actions.share(.recording(recording)) }
+        if !recording.textIsExcerpt { Button("Metni düzenle", systemImage: "pencil.line") { actions.editText(recording) } }
+        Button("Yeniden adlandır…", systemImage: "character.cursor.ibeam") { actions.rename(.recording(recording)) }
+        Button("Sil…", systemImage: "trash", role: .destructive) { actions.delete(.recording(recording)) }
+    }
+}
+/// Preparing a whole book, for screen readers an action of its row.
+private struct PreparingAction: ViewModifier {
+    let book: BookStore.Book
+    let model: SpeechViewModel
+    func body(content: Content) -> some View {
+        if book.isReady { content }
+        else if model.renderingBook == book.id { content.accessibilityAction(named: "Hazırlamayı durdur") { model.pausePreparing() } }
+        else { content.accessibilityAction(named: "Tamamını hazırla") { model.prepare(book: book.id) } }
     }
 }
 
-/// Plays or pauses a row without leaving the list. For screen readers this is an action of the row, not a second stop.
-private struct RowPlayButton: View {
-    let state: RowState
-    let action: () -> Void
+enum RowState: Equatable { case resting, paused, playing }
+
+/// The "…" of a row. Screen readers have the same as actions of the row, not as a second stop.
+private struct RowMenu<Items: View>: View {
+    @ViewBuilder let items: Items
     var body: some View {
-        Button(action: action) {
-            Image(systemName: state == .playing ? "pause.fill" : "play.fill").font(.body).foregroundStyle(state == .resting ? Color.primary : Palette.brandInk)
-                .frame(width: Metrics.touch, height: Metrics.touch).background(Palette.tile, in: Circle()).contentShape(Circle())
+        Menu { items } label: {
+            Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(Palette.secondary).frame(width: Metrics.touch, height: Metrics.touch).contentShape(Rectangle())
         }
-        .buttonStyle(PlainPressStyle()).accessibilityHidden(true)
+        .menuStyle(.button).buttonStyle(PlainPressStyle()).offset(x: 12).accessibilityHidden(true)
+    }
+}
+private struct RowTextButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.padding(.horizontal, 12).frame(minHeight: Metrics.touch).contentShape(Rectangle()).opacity(configuration.isPressed ? 0.5 : 1).offset(x: 12)
     }
 }
 
@@ -133,10 +152,10 @@ private struct RecordingRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(recording.title).font(.system(.body, design: .serif).weight(state == .resting ? .regular : .semibold)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading)
-            Text(detail).font(.footnote).foregroundStyle(Palette.secondary)
+            (Text(Image(systemName: state == .playing ? "pause.fill" : "play.fill")).font(.caption2) + Text("  " + detail)).font(.footnote).foregroundStyle(state == .resting ? Palette.secondary : Palette.brandInk)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.vertical, 12).padding(.trailing, 58)
+        .padding(.vertical, 12).padding(.trailing, 44)
         .marginMark(state != .resting)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(recording.title)
@@ -168,13 +187,14 @@ private struct BookRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(book.title).font(.system(.title3, design: .serif).weight(.semibold)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading).padding(.trailing, 58)
-            Text(isPreparing && entry != nil ? preparing : book.voiceName).font(.footnote).foregroundStyle(Palette.secondary).padding(.trailing, 58)
+            Text(book.title).font(.system(.title3, design: .serif).weight(.semibold)).foregroundStyle(.primary).lineLimit(2).multilineTextAlignment(.leading).padding(.trailing, 44)
+            Text(isPreparing && entry != nil ? preparing : book.voiceName).font(.footnote).foregroundStyle(Palette.secondary).padding(.trailing, 44)
             ChapterProgress(starts: book.chapterStarts, parts: book.parts, heard: entry?.isFinished == true ? 1 : entry?.fraction ?? 0, ready: book.readyFraction)
                 .padding(.top, 10).padding(.bottom, 4)
             AdaptiveStack(horizontalAlignment: .leading, spacing: 8, verticalSpacing: 2) {
-                Text(chapterText).frame(maxWidth: .infinity, alignment: .leading)
-                if entry?.isFinished != true { Text("\(ListeningTime.short(left))\(entry == nil ? "" : " kaldı")") }
+                (Text(Image(systemName: state == .playing ? "pause.fill" : "play.fill")).font(.caption2) + Text("  " + chapterText)).foregroundStyle(state == .resting ? Palette.secondary : Palette.brandInk)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if entry?.isFinished != true, !isPreparing { Text("\(ListeningTime.short(left))\(entry == nil ? "" : " kaldı")") }
             }
             .font(.footnote).foregroundStyle(Palette.secondary)
         }
@@ -188,7 +208,8 @@ private struct BookRow: View {
     }
 }
 
-/// One line per chapter: dark where it has been heard, grey where the sound is ready.
+/// One line per chapter: crimson where it has been heard, a grey line where the sound is ready, dots where it still has to be made. The
+/// three differ in shape too, not only in colour.
 private struct ChapterProgress: View {
     let starts: [Int], parts: Int
     let heard: Double, ready: Double
@@ -201,10 +222,12 @@ private struct ChapterProgress: View {
                 let from = bounds[index] * size.width + (index == 0 ? 0 : gap / 2), to = bounds[index + 1] * size.width - (index == bounds.count - 2 ? 0 : gap / 2)
                 guard to > from else { continue }
                 let track = Path(roundedRect: CGRect(x: from, y: 0, width: to - from, height: size.height), cornerRadius: size.height / 2)
-                context.fill(track, with: .color(Palette.tile))
+                let made = max(ready, heard) * size.width
+                var dot = max(from + 1, made + 5)
+                while dot + 2 <= to { context.fill(Path(ellipseIn: CGRect(x: dot, y: size.height / 2 - 1, width: 2, height: 2)), with: .color(Palette.secondary)); dot += 6 }
                 var clipped = context
                 clipped.clip(to: track)
-                clipped.fill(Path(CGRect(x: 0, y: 0, width: ready * size.width, height: size.height)), with: .color(Palette.secondary.opacity(0.35)))
+                clipped.fill(Path(CGRect(x: 0, y: size.height / 2 - 1, width: made, height: 2)), with: .color(Palette.secondary))
                 clipped.fill(Path(CGRect(x: 0, y: 0, width: heard * size.width, height: size.height)), with: .color(Palette.brandInk))
             }
         }

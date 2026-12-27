@@ -21,6 +21,8 @@ struct PageTextView: UIViewRepresentable {
     /// True after the reader scrolled away from the sentence being heard.
     @Binding var isAway: Bool
     var bottomInset: CGFloat
+    /// The reader's own size, on top of the text size of the phone.
+    var textScale: CGFloat = 1
     var accessibilityLabel: String
     var onSentence: (Int) -> Void
     /// UTF-16 offset of the caret or of the start of the selection.
@@ -43,6 +45,7 @@ struct PageTextView: UIViewRepresentable {
         let coordinator = context.coordinator, before = coordinator.parent
         coordinator.parent = self
         if view.accessibilityLabel != accessibilityLabel { view.accessibilityLabel = accessibilityLabel }
+        if view.textScale != textScale { view.textScale = textScale }
         if text != coordinator.content, !view.isComposing { coordinator.replaceText(with: text) }
         let editable = isEditable && reading == nil
         if view.isEditable != editable { view.isEditable = editable; view.isSelectable = true }
@@ -175,6 +178,7 @@ final class PageUITextView: UITextView {
     private let margin = UIView()
     private(set) var markedRange: NSRange?
     var isComposing: Bool { markedTextRange != nil }
+    var textScale: CGFloat = 1 { didSet { restyle(); if let markedRange { mark(markedRange); coordinator?.follow(animated: false) } } }
     var bottomInset: CGFloat = 0 { didSet { contentInset.bottom = bottomInset; verticalScrollIndicatorInsets.bottom = bottomInset; keepCaretVisible() } }
 
     init() {
@@ -190,7 +194,7 @@ final class PageUITextView: UITextView {
         isFindInteractionEnabled = true
         tintColor = Palette.UI.brandInk
         typingAttributes = plainAttributes
-        font = Self.pageFont
+        font = pageFont
         margin.backgroundColor = Palette.UI.brandInk
         margin.layer.cornerRadius = 1.5
         margin.isUserInteractionEnabled = false
@@ -201,20 +205,20 @@ final class PageUITextView: UITextView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     /// The page is set like a book: New York, a little larger than body text, following the user's text size without a limit.
-    static var pageFont: UIFont {
+    private var pageFont: UIFont {
         let large = UITraitCollection(preferredContentSizeCategory: .large)
         let plain = UIFontDescriptor.preferredFontDescriptor(withTextStyle: .title3, compatibleWith: large)
-        return UIFontMetrics(forTextStyle: .title3).scaledFont(for: UIFont(descriptor: plain.withDesign(.serif) ?? plain, size: 0))
+        return UIFontMetrics(forTextStyle: .title3).scaledFont(for: UIFont(descriptor: plain.withDesign(.serif) ?? plain, size: plain.pointSize * textScale))
     }
     var plainAttributes: [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineHeightMultiple = 1.18
         paragraph.paragraphSpacing = 4
-        return [.font: Self.pageFont, .foregroundColor: UIColor.label, .paragraphStyle: paragraph]
+        return [.font: pageFont, .foregroundColor: UIColor.label, .paragraphStyle: paragraph]
     }
     private func restyle() {
         let whole = NSRange(location: 0, length: textStorage.length)
-        textStorage.addAttribute(.font, value: Self.pageFont, range: whole)
+        textStorage.addAttribute(.font, value: pageFont, range: whole)
         typingAttributes = plainAttributes
         setNeedsLayout()
     }

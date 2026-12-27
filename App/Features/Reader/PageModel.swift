@@ -22,6 +22,9 @@ final class PageModel: ObservableObject {
     @Published var isEditing = false
     @Published var isWriting = false
     @Published var isPickingFile = false
+    /// Whether there is a text to paste. Asking this does not read the clipboard and brings up no question.
+    @Published private(set) var clipboardHasText = UIPasteboard.general.hasStrings
+    func lookAtClipboard() { let has = UIPasteboard.general.hasStrings; if has != clipboardHasText { clipboardHasText = has } }
     /// The last text that was replaced or cleared, for "Geri al".
     @Published private(set) var undo: Undo?
     struct Undo: Equatable { let message: String, text: String, id = UUID() }
@@ -48,4 +51,35 @@ final class PageModel: ObservableObject {
         }
     }
     func dropUndo() { undoTimer?.cancel(); undo = nil }
+
+    // MARK: Said once
+
+    enum Hint: String {
+        /// People who know the app with its three tabs look for two of them.
+        case movedToLibrary
+        case voiceOver
+        var message: String {
+            switch self {
+            case .movedToLibrary: return "Geçmiş ve Ayarlar artık Kitaplık’ta. Kayıtların yerinde."
+            case .voiceOver: return "EMA, VoiceOver’ın sesi olabilir."
+            }
+        }
+        var action: String { self == .movedToLibrary ? "Kitaplığı aç" : "Nasıl yapılır?" }
+        fileprivate var key: String { "hint.\(rawValue).v1" }
+    }
+    @Published private(set) var hint: Hint?
+    func dropHint() { hint = nil }
+    /// Called once at launch. `isUpdate`: something from an earlier version is on the device.
+    func offerHints(isUpdate: Bool, defaults: UserDefaults = .standard) {
+        func isDue(_ hint: Hint, _ condition: Bool) -> Bool {
+            guard condition, !defaults.bool(forKey: hint.key) else { return false }
+            defaults.set(true, forKey: hint.key)
+            return true
+        }
+        let moved = isDue(.movedToLibrary, isUpdate)
+        // Only this very first launch can tell an update from a user who has made recordings since.
+        defaults.set(true, forKey: Hint.movedToLibrary.key)
+        if moved { hint = .movedToLibrary } else if isDue(.voiceOver, UIAccessibility.isVoiceOverRunning) { hint = .voiceOver }
+        if let hint { Announcer.shared.say(hint.message + " Ayrıntısı ekranın altında.") }
+    }
 }

@@ -54,7 +54,7 @@ struct AppDriver {
 
     func write(_ text: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(page.waitForExistence(timeout: 30), "no page", file: file, line: line)
-        page.tap()
+        if !app.keyboards.firstMatch.exists { page.tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard", file: file, line: line)
         page.typeText(text)
     }
@@ -74,6 +74,14 @@ struct AppDriver {
             _ = app.navigationBars["Kitaplık"].waitForExistence(timeout: 3)
         }
         XCTAssertTrue(app.navigationBars["Kitaplık"].exists, "library not reached", file: file, line: line)
+    }
+    /// A new, empty page from wherever the app is.
+    func newText(file: StaticString = #filePath, line: UInt = #line) {
+        if app.buttons["addMenu"].exists { app.buttons["addMenu"].tap() }
+        let button = app.buttons["newText"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "no way to a new text", file: file, line: line)
+        button.tap()
+        XCTAssertTrue(page.waitForExistence(timeout: 5), file: file, line: line)
     }
     func goToSettings(file: StaticString = #filePath, line: UInt = #line) {
         goToLibrary(file: file, line: line)

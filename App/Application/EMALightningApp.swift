@@ -160,8 +160,15 @@ struct EMALightningApp: App {
         let model = SpeechViewModel()
         #endif
         _model = StateObject(wrappedValue: model)
+        Self.setTitles()
         // Local listener only (no product request): finishes tips completed outside the support sheet, e.g. Ask to Buy.
         TipJarStore.shared.startTransactionListener()
+    }
+    /// The large titles of the pages are set in the typeface of the texts. Only the font: bars keep the look of the system.
+    private static func setTitles() {
+        let plain = UIFontDescriptor.preferredFontDescriptor(withTextStyle: .largeTitle, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
+        guard let serif = plain.withDesign(.serif)?.withSymbolicTraits(.traitBold) else { return }
+        UINavigationBar.appearance().largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: UIFont(descriptor: serif, size: 0))]
     }
     #if DEBUG
     /// UI tests start like a new user: no texts, recordings, books or settings. Downloaded voices stay, they take minutes to load.

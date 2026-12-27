@@ -20,10 +20,18 @@ struct PageMenu: View {
     @ObservedObject var player: Player
     @ObservedObject var page: PageModel
     @ObservedObject var library: RecordingStore
+    @ObservedObject var settings: AppSettings
     let actions: TrackActions
 
     var body: some View {
         Menu {
+            ControlGroup {
+                Button("Küçült", systemImage: "textformat.size.smaller") { if let size = settings.textSize.previous { settings.textSize = size } }
+                    .disabled(settings.textSize.previous == nil).accessibilityLabel("Yazıyı küçült")
+                Button("Büyüt", systemImage: "textformat.size.larger") { if let size = settings.textSize.next { settings.textSize = size } }
+                    .disabled(settings.textSize.next == nil).accessibilityLabel("Yazıyı büyüt")
+            }
+            .menuActionDismissBehavior(.disabled)
             if player.track != nil { SleepMenu(player: player) }
             switch player.track?.source {
             case .recording(let id):

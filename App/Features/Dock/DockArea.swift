@@ -17,13 +17,18 @@ struct DockArea: View {
             if let problem = model.problem {
                 Notice(text: settings.developerMode ? model.errorMessage ?? problem.message : problem.message, symbol: "exclamationmark.circle", identifier: "engineError") {
                     Button(title(problem.action)) { solve(problem.action) }.accessibilityIdentifier("problemAction")
+                    if let other = problem.alternative { Button(title(other)) { solve(other) }.accessibilityIdentifier("problemAlternative") }
                 } close: { model.errorMessage = nil }
             } else if let undo = page.undo {
                 Notice(text: undo.message, symbol: nil, identifier: "undoNotice") {
                     Button("Geri al") { model.text = undo.text; page.dropUndo(); page.openPage(showingTrack: false) }.accessibilityIdentifier("undoButton")
                 } close: { page.dropUndo() }
+            } else if let hint = page.hint {
+                Notice(text: hint.message, symbol: nil, identifier: "hint") {
+                    Button(hint.action) { page.dropHint(); if hint == .voiceOver { page.go(.systemVoice) } else { page.path = [] } }.accessibilityIdentifier("hintAction")
+                } close: { page.dropHint() }
             } else if settings.developerMode, model.isGenerating { StageLine(diagnostics: model.diagnostics, progress: model.progressText) }
-            Dock(model: model, player: player, page: page, paste: paste)
+            Dock(model: model, player: player, page: page, readsOnPaste: settings.readsOnPaste, paste: paste)
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: 560)
@@ -31,11 +36,18 @@ struct DockArea: View {
         .animation(reduceMotion ? nil : .snappy(duration: 0.28), value: page.undo)
     }
     private func title(_ action: SpeechProblem.Action) -> String {
-        switch action { case .retry: return "Yeniden dene"; case .chooseVoice: return "Sesler"; case .write: return "Yaz"; case .openAsBook: return "Kitap olarak aç" }
+        switch action {
+        case .retry: return "Yeniden dene"
+        case .chooseVoice: return "Ses seç"
+        case .write: return "Metne dön"
+        case .openAsBook: return "Kitap olarak aç"
+        case .readWithEMA: return "EMA ile oku"
+        }
     }
     private func solve(_ action: SpeechProblem.Action) {
         switch action {
         case .retry: model.retry()
+        case .readWithEMA: model.select(.ema); model.speak()
         case .chooseVoice: model.errorMessage = nil; page.go(.voices)
         case .write: model.errorMessage = nil; page.openPage(showingTrack: false); page.isWriting = true
         case .openAsBook:
@@ -52,19 +64,17 @@ private struct Notice<Action: View>: View {
     @ViewBuilder let action: Action
     let close: () -> Void
     var body: some View {
-        AdaptiveStack(horizontalAlignment: .leading, spacing: 12, verticalSpacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                if let symbol { Image(systemName: symbol).foregroundStyle(Palette.warning).accessibilityHidden(true) }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 10) {
+                if let symbol { Image(systemName: symbol).font(.body).foregroundStyle(Palette.warning).frame(minHeight: Metrics.touch).accessibilityHidden(true) }
                 Text(text).font(.subheadline).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).accessibilityIdentifier(identifier)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 4) {
-                action.buttonStyle(TileButtonStyle()).fixedSize()
+                    .padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
                 Button(action: close) { Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary).frame(width: Metrics.touch, height: Metrics.touch).contentShape(Rectangle()) }
                     .buttonStyle(PlainPressStyle()).accessibilityLabel("Kapat")
             }
+            FlowRow(spacing: 8) { action.buttonStyle(TileButtonStyle()) }.padding(.bottom, 4)
         }
-        .padding(.leading, 18).padding(.trailing, 8).padding(.vertical, 8)
+        .padding(.leading, 18).padding(.trailing, 6).padding(.vertical, 6)
         .floatingSurface(cornerRadius: 26)
         .transition(.opacity)
         .accessibilityElement(children: .contain)

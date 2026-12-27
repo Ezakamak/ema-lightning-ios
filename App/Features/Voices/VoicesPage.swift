@@ -19,10 +19,10 @@ struct VoicesPage: View {
     var body: some View {
         List {
             Section {
-                SimpleVoiceRow(title: "EMA", detail: "Uygulamayla gelir, indirme gerekmez", isSelected: model.voice == .ema, isSpeaking: preview.playing == .ema) { choose(.ema) }
+                SimpleVoiceRow(title: "EMA", detail: "Uygulamayla gelir, indirme gerekmez", voice: .ema, size: 84, isSelected: model.voice == .ema, isSpeaking: preview.playing == .ema) { choose(.ema) }
                     .accessibilityIdentifier("voice-ema")
                 ForEach(VoicePack.all) { pack in PackBlock(pack: pack, store: catalog.store(for: pack), model: model, preview: preview, page: page, choose: choose) }
-                SimpleVoiceRow(title: "Apple sesi", detail: "Yalnızca önizleme: kaydedilmez ve paylaşılmaz", isSelected: model.voice == .apple, isSpeaking: false) { choose(.apple) }
+                SimpleVoiceRow(title: "Apple sesi", detail: "Yalnızca önizleme: kaydedilmez ve paylaşılmaz", voice: nil, isSelected: model.voice == .apple, isSpeaking: false) { choose(.apple) }
                     .accessibilityIdentifier("voice-apple")
             } header: {
                 Text("Bir sese dokun: kendini tanıtır ve seçilir.").font(.subheadline).foregroundStyle(Palette.secondary).textCase(nil).padding(.bottom, 4)
@@ -77,18 +77,22 @@ struct LinkRow: View {
 
 private struct SimpleVoiceRow: View {
     let title: String, detail: String
+    let voice: ReadingVoice?
+    var size: CGFloat = 0
     let isSelected: Bool, isSpeaking: Bool
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline).foregroundStyle(.primary)
-                    Text(detail).font(.footnote).foregroundStyle(Palette.secondary)
+            HStack(spacing: 16) {
+                if let voice { VoiceTile(voice: voice, size: size, isSelected: isSelected, isSpeaking: isSpeaking) }
+                AdaptiveStack(horizontalAlignment: .leading, spacing: 12, verticalSpacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(voice == nil ? .headline : .system(.title2, design: .serif).weight(.semibold)).foregroundStyle(.primary)
+                        Text(detail).font(.footnote).foregroundStyle(Palette.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if isSelected { SelectedMark() }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if isSpeaking { SpeakingMark() }
-                if isSelected { SelectedMark() }
             }
             .padding(.vertical, 12)
         }
@@ -101,12 +105,8 @@ private struct SimpleVoiceRow: View {
 private struct SelectedMark: View {
     var body: some View { Label("Seçili", systemImage: "checkmark").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.brandInk).fixedSize() }
 }
-private struct SpeakingMark: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View { Image(systemName: "waveform").foregroundStyle(Palette.brandInk).symbolEffect(.variableColor.iterative, isActive: !reduceMotion) }
-}
 
-/// One downloadable pack: its voices as round buttons, and what can be done with it.
+/// One downloadable pack: its voices, and what can be done with it.
 @MainActor
 private struct PackBlock: View {
     let pack: VoicePack
@@ -136,7 +136,7 @@ private struct PackBlock: View {
         VStack(alignment: .leading, spacing: 12) {
             AdaptiveStack(horizontalAlignment: .leading, spacing: 12, verticalSpacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(pack.engineName).font(.headline)
+                    Text(pack.engineName).font(.system(.title3, design: .serif).weight(.semibold))
                     Text(detail).font(.footnote).foregroundStyle(isFailed ? Palette.warning : Palette.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -178,30 +178,21 @@ private struct PackBlock: View {
     }
 
     private var voices: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 14) {
             ForEach([true, false], id: \.self) { female in
                 let group = pack.voices.filter { $0.isFemale == female }
-                if !group.isEmpty {
-                    AdaptiveStack(horizontalAlignment: .leading, spacing: 12, verticalSpacing: 6) {
-                        Text(female ? "Kadın" : "Erkek").font(.subheadline).foregroundStyle(Palette.secondary).frame(minWidth: 52, alignment: .leading).accessibilityHidden(true)
-                        FlowRow(spacing: 8) { ForEach(Array(group.enumerated()), id: \.element.id) { index, voice in chip(voice, number: index + 1) } }
-                    }
-                }
+                if !group.isEmpty { FlowRow(spacing: 8) { ForEach(group) { tile($0) } } }
             }
         }
     }
-    private func chip(_ voice: AlternativeVoice, number: Int) -> some View {
+    private func tile(_ voice: AlternativeVoice) -> some View {
         let selected = isSelected(voice), speaking = preview.playing == .downloaded(voice.id)
         return Button { wanted = voice.id; choose(.downloaded(voice.id)) } label: {
-            ZStack {
-                Text("\(number)").font(.headline).opacity(speaking ? 0 : 1)
-                if speaking { Image(systemName: "stop.fill").font(.footnote) }
+            VStack(spacing: 6) {
+                VoiceTile(voice: .downloaded(voice.id), isSelected: selected, isSpeaking: speaking)
+                Text(voice.title).font(.footnote.weight(selected ? .semibold : .regular)).foregroundStyle(selected ? Color.primary : Palette.secondary).fixedSize()
             }
-            .foregroundStyle(selected ? Color.white : .primary)
-            .frame(minWidth: Metrics.touch, minHeight: Metrics.touch).padding(.horizontal, 2)
-            .background(selected ? Palette.brandFill : Palette.tile, in: Capsule())
-            .overlay(Capsule().strokeBorder(Palette.brandInk, lineWidth: speaking && !selected ? 2 : 0))
-            .contentShape(Capsule())
+            .frame(minWidth: 68)
         }
         .buttonStyle(PlainPressStyle())
         .accessibilityLabel(pack.voices.count == 1 ? "\(pack.engineName) \(voice.title)" : voice.title)
