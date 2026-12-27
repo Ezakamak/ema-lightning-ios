@@ -122,12 +122,12 @@ private struct PagePlaceholder: View {
     let example: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(isWriting ? "Yaz veya yapıştır." : "Metni yaz, yapıştır veya dosya aç.")
+            Text(isWriting ? "Yaz veya yapıştır." : "Metni yaz, yapıştır ya da dosya aç.")
                 .font(.system(isWriting ? .title3 : .title, design: .serif)).foregroundStyle(Palette.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             if !isWriting {
-                Text("Metin bu cihazda okunur, internete gönderilmez.").font(.footnote).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
-                Button("Örnek metni dinle", action: example).buttonStyle(TileButtonStyle()).padding(.top, 6).accessibilityIdentifier("exampleText")
+                Text("Burada okunur, internete gönderilmez.").font(.footnote).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+                Button("Önce örneği dinle", action: example).buttonStyle(TileButtonStyle()).padding(.top, 6).accessibilityIdentifier("exampleText")
                     .accessibilityAddTraits(.startsMediaSession)
             }
         }

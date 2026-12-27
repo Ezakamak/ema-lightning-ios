@@ -200,11 +200,15 @@ final class PageUITextView: UITextView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// Books and long texts are read here: a little larger than body text, following the user's text size without a limit.
-    static var pageFont: UIFont { .preferredFont(forTextStyle: .title3) }
+    /// The page is set like a book: New York, a little larger than body text, following the user's text size without a limit.
+    static var pageFont: UIFont {
+        let large = UITraitCollection(preferredContentSizeCategory: .large)
+        let plain = UIFontDescriptor.preferredFontDescriptor(withTextStyle: .title3, compatibleWith: large)
+        return UIFontMetrics(forTextStyle: .title3).scaledFont(for: UIFont(descriptor: plain.withDesign(.serif) ?? plain, size: 0))
+    }
     var plainAttributes: [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineHeightMultiple = 1.12
+        paragraph.lineHeightMultiple = 1.18
         paragraph.paragraphSpacing = 4
         return [.font: Self.pageFont, .foregroundColor: UIColor.label, .paragraphStyle: paragraph]
     }

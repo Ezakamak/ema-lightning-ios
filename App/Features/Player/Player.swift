@@ -112,7 +112,8 @@ final class Player: ObservableObject {
     private var release: Task<Void, Never>?
     private static let speedKey = "player.speed.v1", lastKey = "player.last.v1"
 
-    init(stream: StreamingPlayback = StreamingPlayback(), defaults: UserDefaults = .standard) {
+    init(stream given: StreamingPlayback? = nil, defaults: UserDefaults = .standard) {
+        let stream = given ?? StreamingPlayback()
         self.stream = stream; self.defaults = defaults
         progress = ListeningProgress(defaults: defaults)
         let saved = defaults.double(forKey: Self.speedKey)

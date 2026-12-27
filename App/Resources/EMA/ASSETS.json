@@ -467,8 +467,8 @@
     },
     {
       "path": "viewport.css",
-      "bytes": 818,
-      "sha256": "a85d03d21c5d450e1508bfaf94b3a23f56fd45fed45985595d6c3fe28f61545a"
+      "bytes": 782,
+      "sha256": "9059fda09ddac16b6a5dbd544c5ace294a8a68e2c54da3a943e103881bb1c538"
     },
     {
       "path": "worker.js",
