@@ -348,11 +348,11 @@ final class VoicePackStore: ObservableObject {
             guard let self else { return }
             var comesBack = false
             do {
-                try await self.install()
-                self.state = .installed; self.news = .ready
+                try await self.installThroughBreaks()
+                self.state = .installed; self.news = .ready; self.lastFailure = nil
                 self.onInstalled?(self.wanted)
             } catch is CancellationError {
-                self.state = .notInstalled
+                self.state = .notInstalled; self.lastFailure = nil
             } catch {
                 self.lastFailure = (error as? LocalizedError)?.failureReason ?? (error as NSError).domain + " \((error as NSError).code)"
                 self.state = .failed(Self.message(for: error)); self.news = .failed(Self.message(for: error))
@@ -364,6 +364,20 @@ final class VoicePackStore: ObservableObject {
             self.task = nil; self.letSleep()
             if comesBack { self.download() }
         }
+    }
+
+    /// Seconds to wait before each new attempt when the connection breaks. Nobody should have to press a button for a server that does not
+    /// answer for a moment; what is here already is not loaded again.
+    var pausesAfterABreak: [Double] = [3, 10, 30]
+    private func installThroughBreaks() async throws {
+        for pause in pausesAfterABreak {
+            do { return try await install() }
+            catch let error as URLError where [.timedOut, .networkConnectionLost, .cannotConnectToHost, .secureConnectionFailed].contains(error.code) && UIApplication.shared.applicationState == .active {
+                lastFailure = "\((error as NSError).domain) \(error.code.rawValue)"
+                try await Task.sleep(for: .seconds(pause))
+            }
+        }
+        try await install()
     }
 
     /// What the user can do about it, in one or two short sentences.

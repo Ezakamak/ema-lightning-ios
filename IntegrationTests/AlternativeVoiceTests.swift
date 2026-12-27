@@ -68,6 +68,41 @@ final class VoicePackStoreTests: XCTestCase {
         XCTAssertEqual(VoicePackStore.message(for: URLError(.notConnectedToInternet)), "İnternet bağlantısı yok. Bağlanınca yeniden dene.")
     }
 
+    /// The connection breaks twice; the third attempt completes the pack, and the file that was here already is not asked for again.
+    @MainActor
+    func testABrokenConnectionIsTriedAgainByItself() async throws {
+        let payloads = ["a.bin": Data(repeating: 3, count: 6_000), "b.bin": Data(repeating: 7, count: 3_000)]
+        let (remote, root) = try directories(); defer { try? FileManager.default.removeItem(at: remote.deletingLastPathComponent()); BreakingURLProtocol.answer = nil }
+        let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [BreakingURLProtocol.self]
+        let store = VoicePackStore(pack: makePack(payloads), rootDirectory: root, session: URLSession(configuration: config))
+        store.pausesAfterABreak = [0.05, 0.05, 0.05]
+        var asked: [String] = []
+        BreakingURLProtocol.answer = { name in
+            asked.append(name)
+            if name == "b.bin", asked.count < 4 { throw URLError(.secureConnectionFailed) }
+            return payloads[name] ?? Data()
+        }
+        await store.downloadAndWait()
+        XCTAssertEqual(store.state, .installed); XCTAssertNil(store.lastFailure)
+        XCTAssertEqual(asked, ["a.bin", "b.bin", "b.bin", "b.bin"])
+    }
+    /// Without the internet there is nothing to wait for, and a server that never answers is given up.
+    @MainActor
+    func testNoInternetIsSaidAtOnceAndABrokenConnectionIsGivenUpInTheEnd() async throws {
+        let config = URLSessionConfiguration.ephemeral; config.protocolClasses = [BreakingURLProtocol.self]
+        defer { BreakingURLProtocol.answer = nil }
+        for (code, attempts) in [(URLError.Code.notConnectedToInternet, 1), (.networkConnectionLost, 3)] {
+            let (remote, root) = try directories(); defer { try? FileManager.default.removeItem(at: remote.deletingLastPathComponent()) }
+            let store = VoicePackStore(pack: makePack(["a.bin": Data(repeating: 3, count: 600)]), rootDirectory: root, session: URLSession(configuration: config))
+            store.pausesAfterABreak = [0.05, 0.05]
+            var asked = 0
+            BreakingURLProtocol.answer = { _ in asked += 1; throw URLError(code) }
+            await store.downloadAndWait()
+            XCTAssertEqual(asked, attempts, "\(code)")
+            XCTAssertEqual(store.state, .failed(VoicePackStore.message(for: URLError(code))))
+        }
+    }
+
     // MARK: Shared folder (App Group) and system voices
 
     /// A sparse file has the right size without using disk space; `isComplete` looks at sizes only.
@@ -589,4 +624,21 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         do { _ = try await engine.render(SpeechRequest(text: "Merhaba.")); XCTFail("a deleted voice must not render") }
         catch { XCTAssertTrue(error.localizedDescription.contains("yüklü değil"), error.localizedDescription) }
     }
+}
+
+/// Answers for a server; an error breaks the connection.
+private final class BreakingURLProtocol: URLProtocol {
+    static var answer: ((String) throws -> Data)?
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func startLoading() {
+        guard let url = request.url else { return }
+        do {
+            let data = try Self.answer?(url.lastPathComponent) ?? Data()
+            if let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: nil) { client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed) }
+            client?.urlProtocol(self, didLoad: data)
+            client?.urlProtocolDidFinishLoading(self)
+        } catch { client?.urlProtocol(self, didFailWithError: error) }
+    }
+    override func stopLoading() {}
 }

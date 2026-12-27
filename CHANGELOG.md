@@ -31,6 +31,8 @@
 * A corrected text could go on in the middle of the changed word; it goes on at the beginning of that sentence.
 * No half lines under the bar when the keyboard comes or goes, at the end of a text, or on a turned phone; there the line in the margin stood beside the wrong sentence.
 * Sheets on iPad had two background colours. At the largest letters "Metne dön" ran out of its button.
+* A download that loses its connection, or meets a server that does not answer for a moment, tries again by itself after 3, 10 and 30 seconds and goes on where it was.
+* A request keeps the dictionary it was begun with, also when a new one arrives while the engine gets ready. The library names the new chapter as soon as it is read.
 
 ### Tests and tools
 * `ProviderAudioUnitTests` run the audio unit of the extension in the simulator: same sound for any block size, markers in order, quick swiping, two units at once, a deleted voice.
