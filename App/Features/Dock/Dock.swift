@@ -65,7 +65,7 @@ struct Dock: View {
         switch mode {
         case .empty: return page.clipboardHasText ? (nil, readsOnPaste ? "Kopyaladığın metin hemen okunur" : "Kopyaladığın metin sayfaya gelir") : nil
         case .ready:
-            if model.textIsLoaded, player.phase == .finished { return (nil, "Bitti, Kitaplık’a kaydedildi") }
+            if model.textIsLoaded, player.phase == .finished { return (nil, "Bitti, kitaplığa kaydedildi") }
             return (model.voice.name, ", " + ListeningTime.approximate(ReadingEstimate.seconds(characters: model.text.count) / player.speed))
         case .preparing: return model.isSpeakingWithApple ? ("Apple sesi", " okuyor") : (nil, "Hazırlanıyor, ilk cümle bitince başlar")
         case .elsewhere, .transport: return nil

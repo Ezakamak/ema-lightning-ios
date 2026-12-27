@@ -181,10 +181,19 @@ final class EMAIntegrationTests: XCTestCase {
 
     @MainActor
     func testUnmountedWebViewTimesOutAndReturnsControl() async throws {
-        let engine = EMASpeechEngine(timing: EMATiming(overall: 10, overrides: [.webView: 0.2]))
+        let engine = EMASpeechEngine(timing: EMATiming(overall: 10, overrides: [.webView: 0.2]), nativeFallback: false)
         do { _ = try await engine.render(SpeechRequest(text: "Merhaba.")); XCTFail("Unmounted WebView must not silently load") }
         catch { XCTAssertEqual(engine.diagnostics.trace?.firstFailure, .webView) }
         XCTAssertTrue(engine.diagnostics.report().contains("WKWebView"))
+    }
+
+    /// The same situation in the app: the user hears the text anyway, from the native engine.
+    @MainActor
+    func testWithoutAWebViewTheNativeEngineReads() async throws {
+        let engine = EMASpeechEngine(timing: EMATiming(overall: 60, overrides: [.webView: 0.2]))
+        let speech = try await engine.render(SpeechRequest(text: "Merhaba."))
+        XCTAssertEqual(engine.lastBackend, .native)
+        XCTAssertGreaterThan(speech.sampleCount, 10_000)
     }
 
     @MainActor

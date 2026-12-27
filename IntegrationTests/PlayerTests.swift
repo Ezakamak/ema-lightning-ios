@@ -81,6 +81,33 @@ final class PlayerTests: XCTestCase {
         XCTAssertEqual(ends, 1); XCTAssertFalse(stream.isActive)
     }
 
+    /// Nothing is swallowed after a jump or a break, at normal and at other speeds: the first sound of the new place is heard.
+    func testTheBeginningIsHeardAfterEveryJump() async throws {
+        for rate in [Float(1), 1.5] {
+            let stream = StreamingPlayback(manual: true)
+            stream.rate = rate
+            // A click at the start of every second.
+            let frames = 6 * 48_000
+            var samples = [Int16](repeating: 0, count: frames)
+            for second in 0..<6 { for i in 0..<480 { samples[second * 48_000 + i] = Int16(20_000 * sin(Double(i) * 2 * .pi * 1000 / 48_000)) } }
+            var data = WAVFile.header(dataLength: UInt32(frames * 2), sampleRate: 48_000, channels: 1)
+            samples.withUnsafeBytes { data.append(contentsOf: $0) }
+            let url = folder.appendingPathComponent("clicks-\(rate).wav")
+            try data.write(to: url)
+            try stream.begin(expected: [.init(seconds: 6, characters: 100)], files: [url])
+            _ = try stream.renderManually(seconds: 0.4)
+            for second in [3.0, 1.0, 4.0] {
+                stream.seek(to: .init(part: 0, offset: second))
+                let sound = try stream.renderManually(seconds: 0.4)
+                XCTAssertGreaterThan(sound.map(abs).max() ?? 0, 0.2, "the click at \(second) s was swallowed at speed \(rate)")
+            }
+            stream.pause(); stream.seek(to: .init(part: 0, offset: 2)); stream.resume()
+            let sound = try stream.renderManually(seconds: 0.4)
+            XCTAssertGreaterThan(sound.map(abs).max() ?? 0, 0.2, "the click was swallowed after a pause at speed \(rate)")
+            stream.stop()
+        }
+    }
+
     func testPauseHoldsThePlace() async throws {
         let stream = StreamingPlayback(manual: true)
         defer { stream.stop() }
@@ -188,7 +215,7 @@ final class PlayerTests: XCTestCase {
         player.open(try book(id, rendered: 1))
         XCTAssertEqual(asked, [1], "the first missing part ahead of the listener")
         player.go(toChapter: 1)
-        XCTAssertEqual(asked.last, 2); XCTAssertEqual(player.phase, .preparing)
+        XCTAssertEqual(asked.last, 2); XCTAssertEqual(player.phase, .waiting, "something has been heard already: this is a break, not a start")
         try player.partIsReady(2, of: .book(id), at: try tone(2), seconds: 2)
         XCTAssertEqual(player.phase, .playing); XCTAssertEqual(player.chapter, 1)
         XCTAssertFalse(player.clock.isExact, "one part of the chapter is still an estimate")

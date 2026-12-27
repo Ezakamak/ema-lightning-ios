@@ -35,8 +35,8 @@ final class StreamingPlayback: ObservableObject {
     /// Playback stopped because of an error or because the system took the audio away for good.
     var onFailure: ((String) -> Void)?
 
-    /// 1 = normal speed. Changes apply at once, without a gap.
-    var rate: Float = 1 { didSet { applyRate() } }
+    /// 1 = normal speed. Changes apply at once; only leaving and reaching normal speed rearranges the player, which takes a moment.
+    var rate: Float = 1 { didSet { if rate != oldValue { applyRate() } } }
 
     /// Decoded audio kept on the player at once; the rest waits on disk.
     private let windowSeconds: Double
@@ -48,6 +48,8 @@ final class StreamingPlayback: ObservableObject {
     private var engine: AVAudioEngine?
     private var node: AVAudioPlayerNode?
     private var pitch: AVAudioUnitTimePitch?
+    /// The audio goes through the speed unit.
+    private var usesPitch = false
     private var format: AVAudioFormat?
 
     /// File of every part; nil while it is not rendered.
@@ -226,7 +228,7 @@ final class StreamingPlayback: ObservableObject {
     /// Drops what is scheduled and sets the clock to `place`.
     private func move(to place: Place) {
         generation += 1                      // completion callbacks of the cleared buffers are ignored
-        node?.stop()
+        clearPlayer()
         pendingBuffers = 0; inFlightSeconds = 0; reader = nil
         let part = min(max(0, place.part), max(0, files.count - 1))
         let target = Place(part: part, offset: min(max(0, part == place.part ? place.offset : 0), timeline.length(of: part)))
@@ -286,7 +288,8 @@ final class StreamingPlayback: ObservableObject {
         pendingBuffers += 1
         inFlightSeconds += seconds; runScheduled += seconds
         let token = generation
-        node.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+        // "Played back" is only reported for a real output.
+        node.scheduleBuffer(buffer, completionCallbackType: manual ? .dataRendered : .dataPlayedBack) { [weak self] _ in
             Task { @MainActor in self?.played(seconds, token: token) }
         }
     }
@@ -309,7 +312,7 @@ final class StreamingPlayback: ObservableObject {
         }
         // The node's clock would run on through the silence. It starts again with the next part.
         let next = cursor.frame < 0 ? runStart : Place(part: cursor.part)
-        if runScheduled > 0 { generation += 1; node?.stop() }
+        if runScheduled > 0 { generation += 1; clearPlayer() }
         cursor = (next.part, next.offset > 0 ? -1 : 0)
         runStart = next; runScheduled = 0; held = next
         if !isPaused, !isWaiting { isWaiting = true }
@@ -329,17 +332,42 @@ final class StreamingPlayback: ObservableObject {
 
     private func applyRate() {
         pitch?.rate = rate
-        pitch?.bypass = rate == 1            // untouched audio at normal speed
+        guard engine != nil, usesPitch != (rate != 1) else { return }
+        guard isActive else { connect(); return }
+        let here = sample(), mid = stoppedMidSentence
+        connect()
+        move(to: here)
+        stoppedMidSentence = mid
+        do { try advance() } catch { fail(error) }
+    }
+
+    /// At normal speed the audio does not touch the speed unit at all: it is exactly what was rendered, and the clock is exact. The unit
+    /// reads about 80 ms ahead even when it is bypassed.
+    private func connect() {
+        guard let engine, let node, let pitch, let format else { return }
+        engine.stop()
+        engine.disconnectNodeOutput(node); engine.disconnectNodeOutput(pitch)
+        usesPitch = rate != 1
+        if usesPitch {
+            engine.connect(node, to: pitch, format: format)
+            engine.connect(pitch, to: engine.mainMixerNode, format: format)
+        } else { engine.connect(node, to: engine.mainMixerNode, format: format) }
+    }
+
+    /// Takes everything off the player. Started again on a running engine, the reading ahead of the speed unit would swallow the
+    /// beginning of the new place, so with it the engine starts afresh.
+    private func clearPlayer() {
+        node?.stop()
+        if usesPitch { engine?.stop() }
     }
 
     private func buildGraph(format incoming: AVAudioFormat) throws {
         let engine = AVAudioEngine(), node = AVAudioPlayerNode(), pitch = AVAudioUnitTimePitch()
         engine.attach(node); engine.attach(pitch)
-        engine.connect(node, to: pitch, format: incoming)
-        engine.connect(pitch, to: engine.mainMixerNode, format: incoming)
+        pitch.rate = rate
         if manual { try engine.enableManualRenderingMode(.offline, format: incoming, maximumFrameCount: 4096) }
         self.engine = engine; self.node = node; self.pitch = pitch; self.format = incoming
-        applyRate()
+        connect()
     }
 
     private func ensureRunning() throws {
