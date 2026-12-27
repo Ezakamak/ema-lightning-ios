@@ -107,18 +107,19 @@ final class VoicePackStoreTests: XCTestCase {
 
     func testEveryPackIsPinnedHashedAndConsistent() throws {
         let packs = VoicePack.all
-        XCTAssertEqual(packs.map(\.id), ["enpe-turbo6", "antalia-mini"])
+        XCTAssertEqual(packs.map(\.id), ["enpe-turbo6", "antalia-mini", "yazgi-tts-1-int8"])
         XCTAssertEqual(Set(packs.map(\.id)).count, packs.count)
         XCTAssertEqual(Set(packs.map(\.serverDirectory)).count, packs.count, "each pack has its own loopback directory")
         let voiceIDs = packs.flatMap { $0.voices.map(\.id) }
         XCTAssertEqual(Set(voiceIDs).count, voiceIDs.count, "voice ids are unique across packs")
         for pack in packs {
             let url = pack.remoteFolder.absoluteString
-            // Exact hosts only: Hugging Face (resolve/<commit>) or the project's own R2 bucket (antalia-mini/<commit>, byte-identical mirror).
+            // Exact hosts only: Hugging Face (resolve/<commit>) or the project's own R2 bucket (antalia-mini/<commit>, byte-identical
+            // mirror; yazgi-tts-1/<source commit>/int8, the reproducible conversion of that exact source revision).
             let onHuggingFace = url.hasPrefix("https://huggingface.co/")
             let onR2 = url.hasPrefix("https://models.ekatech.net/")
             XCTAssertTrue(onHuggingFace || onR2, url)
-            XCTAssertNotNil(url.range(of: "/(resolve|antalia-mini)/[0-9a-f]{40}", options: .regularExpression), "pinned to a full 40-character commit, never a moving branch: \(url)")
+            XCTAssertNotNil(url.range(of: "/(resolve|antalia-mini|yazgi-tts-1)/[0-9a-f]{40}", options: .regularExpression), "pinned to a full 40-character commit, never a moving branch: \(url)")
             XCTAssertFalse(pack.files.isEmpty)
             XCTAssertEqual(Set(pack.files.map(\.name)).count, pack.files.count)
             for file in pack.files {
@@ -144,6 +145,16 @@ final class VoicePackStoreTests: XCTestCase {
         XCTAssertFalse(VoicePack.antalia2Mini.supportsCoreML, "the converted Core ML packages exist only for Enpe")
         XCTAssertEqual(VoicePack.antalia2Mini.workerFile(voice: "antalia_erkek"), "alt/antalia-worker.js?voice=antalia_erkek")
         XCTAssertEqual(VoicePack.enpeTurbo6.workerFile(voice: "erkek_3"), "alt/enpe-worker.js?voice=erkek_3")
+        // Yazgı: 8 voices, native ONNX Runtime only (no Worker, no Core ML), the pinned INT8 conversion of 87c89ad8.
+        XCTAssertEqual(VoicePack.pack(forVoice: "yazgi-female-02")?.id, "yazgi-tts-1-int8")
+        XCTAssertEqual(VoicePack.displayName(forVoice: "yazgi-male-01"), "Yazgı · Erkek 1")
+        XCTAssertEqual(VoicePack.yazgiTTS1.voices.count, 8)
+        XCTAssertEqual(VoicePack.yazgiTTS1.totalBytes, 97_173_533)
+        XCTAssertTrue(VoicePack.yazgiTTS1.isNativeOnly)
+        XCTAssertFalse(VoicePack.yazgiTTS1.supportsCoreML)
+        XCTAssertFalse(VoicePack.enpeTurbo6.isNativeOnly || VoicePack.antalia2Mini.isNativeOnly)
+        XCTAssertEqual(Set(VoicePack.yazgiTTS1.files.map(\.name)), ["manifest.json", "voices.f32", "prefix_embed.onnx", "talker.onnx", "tail.onnx", "codec_decoder.onnx"])
+        XCTAssertEqual(YazgiEngine.modelVoice("yazgi-male-03"), "male-03")
     }
 
     /// The Worker, engine files and licence texts every pack refers to are really in the app bundle.
@@ -151,7 +162,8 @@ final class VoicePackStoreTests: XCTestCase {
         let root = try XCTUnwrap(Bundle.main.url(forResource: "EMA", withExtension: nil))
         for pack in VoicePack.all {
             let worker = pack.workerFile(voice: "x").components(separatedBy: "?")[0]
-            XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(worker).path), worker)
+            // A native-only pack (Yazgı) renders in EMANativeCore and has no Worker by design.
+            if !pack.isNativeOnly { XCTAssertTrue(FileManager.default.fileExists(atPath: root.appendingPathComponent(worker).path), worker) }
             for (suffix, ext) in [("NOTICE", "md"), ("LICENSE", ""), ("model-card", "md")] {
                 XCTAssertNotNil(Bundle.main.url(forResource: "\(pack.licenseFilePrefix)-\(suffix)", withExtension: ext.isEmpty ? nil : ext, subdirectory: "EMA/licenses"), "\(pack.licenseFilePrefix)-\(suffix)")
             }
@@ -353,6 +365,81 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         store.delete()
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
         engine.activeVoice = "antalia_erkek"
+        do { _ = try await engine.render(SpeechRequest(text: "Merhaba.")); XCTFail("a deleted voice must not render") }
+        catch { XCTAssertTrue(error.localizedDescription.contains("yüklü değil"), error.localizedDescription) }
+    }
+
+    /// Yazgı-TTS-1 on the native ONNX Runtime path (EMANativeCore, iOS onnxruntime.xcframework incl. the INT8 MatMulInteger
+    /// kernels): pinned download from models.ekatech.net, hash verification, real renders of two voices, a cancel, a book
+    /// that keeps the voice, and deletion. Simulator, not device: speed and memory here say nothing about an iPhone.
+    @MainActor
+    func testYazgiVoicesDownloadRenderBookAndDelete() async throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent("yazgi-\(UUID().uuidString)", isDirectory: true)
+        let store = VoicePackStore(pack: .yazgiTTS1, rootDirectory: base.appendingPathComponent("voices", isDirectory: true))
+        let library = RecordingStore(directory: base.appendingPathComponent("library", isDirectory: true))
+        let engine = EMASpeechEngine()
+        engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
+        let window = mount(engine)
+        defer { engine.stop(); window.isHidden = true; try? FileManager.default.removeItem(at: base) }
+
+        let started = Date()
+        await store.downloadAndWait()
+        XCTAssertEqual(store.state, .installed, "download+verification: \(store.state)")
+        print("YAZGI-DOWNLOAD seconds=\(String(format: "%.1f", Date().timeIntervalSince(started))) bytes=\(store.pack.totalBytes)")
+
+        let text = "Siparişiniz 14 Ekim'de saat 15:30'da kargoya verildi. Tutar 1.299,90 TL."
+        var lengths: [String: Int] = [:]
+        for voice in ["yazgi-female-01", "yazgi-male-01"] {
+            engine.activeVoice = voice
+            let t0 = Date()
+            let speech = try await engine.render(SpeechRequest(text: text))
+            let seconds = Double(speech.sampleCount) / Double(speech.sampleRate)
+            lengths[voice] = speech.sampleCount
+            print("YAZGI-RENDER voice=\(voice) audio=\(String(format: "%.2f", seconds))s wall=\(String(format: "%.2f", Date().timeIntervalSince(t0)))s rtf=\(String(format: "%.2f", engine.lastYazgiRealTimeFactor ?? -1)) rms=\(String(format: "%.4f", speech.rms))")
+            XCTAssertEqual(speech.sampleRate, 48000)
+            XCTAssertGreaterThan(seconds, 3, "two sentences with a date, a time and a price")
+            XCTAssertLessThan(seconds, 20)
+            XCTAssertGreaterThan(speech.rms, 0.01)
+            XCTAssertEqual(speech.wav.count, 44 + speech.sampleCount * 2)
+            XCTAssertTrue(speech.normalizedText.contains("on dört Ekim"), speech.normalizedText)
+            XCTAssertTrue(speech.normalizedText.contains("lira"), speech.normalizedText)
+        }
+        engine.activeVoice = "yazgi-female-01"
+        let again = try await engine.render(SpeechRequest(text: text))
+        XCTAssertEqual(again.sampleCount, lengths["yazgi-female-01"], "fixed seed: same text and voice, same audio")
+
+        // Stop during a long render: the request ends with a cancellation, nothing plays, the engine stays usable.
+        let long = String(repeating: "Bu uzun bir deneme metnidir ve iptal edilmesi gerekir. ", count: 12)
+        let pending = Task { try await engine.render(SpeechRequest(text: long)) }
+        try await Task.sleep(for: .milliseconds(800))
+        engine.stop()
+        do { _ = try await pending.value; XCTFail("a stopped render must not return audio") }
+        catch { XCTAssertTrue(error is CancellationError || "\(error)".contains("Cancellation"), "\(error)") }
+        XCTAssertFalse(engine.isBusy)
+
+        var manifest = AudiobookManifest(title: "Yazgı deneme", chapters: [("Bir", "Merhaba dünya. Bu bir deneme cümlesidir."), ("İki", "Bugün hava çok güzel. Yarın görüşürüz.")])
+        manifest.voice = "yazgi-male-02"
+        engine.activeVoice = nil
+        let job = AudiobookJob(manifest: manifest, engine: engine)
+        defer { job.discard() }
+        job.start()
+        var waited = 0.0
+        while job.state == .running || job.state == .idle, waited < 300 { try await Task.sleep(for: .milliseconds(200)); waited += 0.2 }
+        XCTAssertEqual(job.state, .completed, job.status)
+        XCTAssertEqual(engine.activeVoice, "yazgi-male-02")
+        let recording = try await job.addToLibrary(library)
+        XCTAssertTrue(recording.engine.contains("Yazgı"), recording.engine)
+        XCTAssertGreaterThan(recording.duration, 3)
+
+        engine.activeVoice = nil
+        let ema = try await engine.render(SpeechRequest(text: "Merhaba dünya."))
+        XCTAssertGreaterThan(ema.rms, 1e-3, "the default engine is untouched")
+
+        let directory = try XCTUnwrap(store.installedDirectory)
+        store.delete()
+        engine.releaseYazgi()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
+        engine.activeVoice = "yazgi-female-01"
         do { _ = try await engine.render(SpeechRequest(text: "Merhaba.")); XCTFail("a deleted voice must not render") }
         catch { XCTAssertTrue(error.localizedDescription.contains("yüklü değil"), error.localizedDescription) }
     }

@@ -3,6 +3,7 @@
 // in production; other providers are benchmark experiments and rejected here.
 #include "ema_core.h"
 #include "onnxruntime_c_api.h"
+#include "ema_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,7 +16,6 @@ struct ema_ort_runtime {
     OrtMemoryInfo *memory;
 };
 struct ema_ort_tensor { OrtValue *value; const OrtApi *api; };
-struct ema_ort_run { OrtRunOptions *options; const OrtApi *api; };
 
 const char *ema_ort_version(void) { return OrtGetApiBase()->GetVersionString(); }
 

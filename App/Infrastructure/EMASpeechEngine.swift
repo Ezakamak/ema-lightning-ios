@@ -74,6 +74,8 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         var overallTimer: Task<Void, Never>?
         /// Set for the native Core ML path: no server, page or Worker exist for this operation.
         var native: EnpeCoreMLEngine?
+        /// Set for the optional Yazgı voices: native ONNX Runtime only, no WebKit fallback (see `VoicePack.isNativeOnly`).
+        var yazgi: YazgiEngine?
         var cancelNative: (() -> Void)?
         /// Background work (calibration) that any normal request may cancel.
         var lowPriority = false
@@ -241,6 +243,10 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         for value in pronunciations.privateValues { diagnostics.protect(value) }
         let speechLexicon = pronunciations.rulesForSpeech(request.text).map { ["word": $0.word, "pronunciation": $0.pronunciation] }
         let selection = try resolveVoice()
+        if let selection, VoicePack.pack(forVoice: selection.voice)?.isNativeOnly == true {
+            return try await performYazgi(yazgiRenderer(directory: selection.directory), request: request, traceID: traceID, selection: selection,
+                                          lexicon: speechLexicon, shouldPlay: shouldPlay, lowPriority: lowPriority, onRendered: onRendered)
+        }
         if let selection, VoicePack.pack(forVoice: selection.voice)?.supportsCoreML == true, let native = nativeRenderer(pack: selection.directory) {
             do {
                 let speech = try await performNative(native, request: request, traceID: traceID, selection: selection, lexicon: speechLexicon, shouldPlay: shouldPlay, lowPriority: lowPriority, onRendered: onRendered)
@@ -379,6 +385,69 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
     /// Stage timings of the most recent Core ML render (shown in Settings for the speed comparison; contains no text).
     private(set) var lastNativeTiming: EnpeCoreMLEngine.Timing?
 
+    // MARK: Native ONNX Runtime path (optional Yazgı voices)
+
+    private var yazgiEngine: YazgiEngine?
+    /// The loaded Yazgı engine for the installed pack folder (kept between requests; a new folder replaces it).
+    private func yazgiRenderer(directory: URL) -> YazgiEngine {
+        if let engine = yazgiEngine, engine.directory == directory { return engine }
+        let engine = YazgiEngine(directory: directory)
+        yazgiEngine = engine
+        return engine
+    }
+    /// Frees the Yazgı ONNX sessions when no render uses them (voice changed away from Yazgı, memory pressure).
+    func releaseYazgi() { yazgiEngine?.releaseIfIdle(); if !isBusy { yazgiEngine = nil } }
+    /// Real-time factor of the most recent Yazgı render (render seconds per audio second; no text). Shown in diagnostics.
+    private(set) var lastYazgiRealTimeFactor: Double?
+
+    private func performYazgi(_ engine: YazgiEngine, request: SpeechRequest, traceID: UUID, selection: (voice: String, directory: URL),
+                              lexicon: [[String: String]], shouldPlay: Bool, lowPriority: Bool, onRendered: ((RenderedSpeech) async throws -> Void)?) async throws -> RenderedSpeech {
+        let op = Operation(diagnosticID: traceID, voice: selection.voice, voiceDirectory: selection.directory)
+        op.yazgi = engine
+        op.lowPriority = lowPriority
+        active = op
+        let operationID = op.id
+        return try await withTaskCancellationHandler {
+            defer { teardown(op) }
+            op.overallTimer = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(self?.timing.overall ?? 180)) } catch { return }
+                self?.abort(operationID, error: Failure(message: "180 saniyelik genel işlem süresi aşıldı (Yazgı)."))
+            }
+            do {
+                let speech = try await renderYazgi(engine, text: request.text, voice: selection.voice, lexicon: lexicon, op: op)
+                try ensureActive(op)
+                try await onRendered?(speech)
+                try ensureActive(op)
+                if shouldPlay { try await play(speech, op: op) }
+                return speech
+            } catch {
+                if active?.id == operationID { abort(operationID, error: error) }
+                throw error
+            }
+        } onCancel: { [weak self] in
+            Task { @MainActor [weak self] in self?.abort(operationID, error: CancellationError()) }
+        }
+    }
+
+    /// One Yazgı render for `op`, validated exactly like the other paths (48 kHz mono PCM16, finite, not silent).
+    private func renderYazgi(_ engine: YazgiEngine, text: String, voice: String, lexicon: [[String: String]], op: Operation) async throws -> RenderedSpeech {
+        _ = diagnostics.update(.engine, .running, id: op.diagnosticID, detail: "Yazgı · ONNX Runtime (yerel)")
+        _ = diagnostics.update(.synthesis, .running, id: op.diagnosticID, detail: "Yazgı")
+        op.cancelNative = { engine.cancel() }
+        let output = try await engine.render(text: text, voice: voice, pronunciations: lexicon)
+        try ensureActive(op)
+        guard output.sampleCount > 4800, output.sampleCount <= 48000 * 180, output.wav.count == 44 + output.sampleCount * 2,
+              String(data: output.wav.prefix(4), encoding: .ascii) == "RIFF", output.sampleRate == 48000, output.rms.isFinite, output.rms > 1e-5 else {
+            throw Failure(message: "Yazgı çıktısı doğrulanamadı: geçerli, sessiz olmayan 48 kHz mono PCM16 WAV alınamadı.")
+        }
+        diagnostics.protect(output.normalizedText)
+        diagnostics.note("Yazgı: \(output.timing), gerçek zaman oranı \(String(format: "%.2f", output.realTimeFactor))", id: op.diagnosticID)
+        _ = diagnostics.update(.synthesis, .success, id: op.diagnosticID, detail: "\(output.sampleCount) sonlu ses örneği doğrulandı (Yazgı)")
+        _ = diagnostics.update(.engine, .success, id: op.diagnosticID)
+        lastYazgiRealTimeFactor = output.realTimeFactor
+        return RenderedSpeech(wav: output.wav, sampleCount: output.sampleCount, sampleRate: output.sampleRate, rms: output.rms, normalizedText: output.normalizedText)
+    }
+
     /// Loopback server → attached WebKit host → engine page with a ready bridge. Shared by single requests and render sessions.
     private func bootServerAndPage(_ op: Operation) async throws {
         let operationID = op.id
@@ -445,6 +514,12 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         let selection = try resolveVoice()
         let traceID = diagnostics.begin(engine: displayName, input: "")
         let op = Operation(diagnosticID: traceID, voice: selection?.voice, voiceDirectory: selection?.directory)
+        if let selection, VoicePack.pack(forVoice: selection.voice)?.isNativeOnly == true {
+            op.yazgi = yazgiRenderer(directory: selection.directory)   // the session is the exclusive claim; sessions stay loaded
+            active = op
+            _ = diagnostics.update(.engine, .running, id: traceID, detail: "Yazgı oturumu")
+            return RenderSession(engine: self, op: op)
+        }
         if let selection, VoicePack.pack(forVoice: selection.voice)?.supportsCoreML == true, let native = nativeRenderer(pack: selection.directory) {
             op.native = native   // no server, page or Worker: the session is just the exclusive claim on the engine
             active = op
@@ -495,6 +570,11 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         diagnostics.protect(request.text)
         for value in pronunciations.privateValues { diagnostics.protect(value) }
         let speechLexicon = pronunciations.rulesForSpeech(request.text).map { ["word": $0.word, "pronunciation": $0.pronunciation] }
+        if let yazgi = op.yazgi, let voice = op.voice {
+            // No fallback: Yazgı exists only on this path. A failure ends the session like any other part failure.
+            do { return try await renderYazgi(yazgi, text: request.text, voice: voice, lexicon: speechLexicon, op: op) }
+            catch { if active?.id == operationID { abort(operationID, error: error) }; throw error }
+        }
         if let native = op.native, let voice = op.voice {
             do {
                 let speech = try await renderNative(native, text: request.text, voice: voice, lexicon: speechLexicon, op: op)
@@ -651,7 +731,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         guard active?.id == op.id else { return }
         active = nil
         player?.delegate = nil; player?.stop(); player = nil
-        if op.native != nil { return }   // nothing was started in the web view
+        if op.native != nil || op.yazgi != nil { return }   // nothing was started in the web view
         if recycle { recycleWebView(); return }
         webView.stopLoading()
         webView.evaluateJavaScript("window.cancelSynthesis?.('\(op.id.uuidString)')")

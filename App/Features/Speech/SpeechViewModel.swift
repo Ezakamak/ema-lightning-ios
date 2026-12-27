@@ -151,6 +151,7 @@ final class SpeechViewModel: ObservableObject {
         if defaults.string(forKey: Self.choiceKey) == "alternative", VoicePackCatalog.shared.isInstalled(voice: alternativeVoiceID) { choice = .alternative }
         // Deleting the pack (or a failed refresh) must never leave the app pointing at a voice that is gone.
         packObservation = VoicePackCatalog.shared.stateChanges.sink { [weak self] change in
+            if change.packID == VoicePack.yazgiTTS1.id, change.state != .installed { self?.ema.releaseYazgi() }
             guard let self, self.choice == .alternative, change.state != .installed,
                   change.packID == VoicePack.pack(forVoice: self.alternativeVoiceID)?.id else { return }
             self.choice = .ema
@@ -186,6 +187,8 @@ final class SpeechViewModel: ObservableObject {
         isGenerating = true
         let selected = choice
         ema.activeVoice = currentAlternativeVoice
+        // Yazgı keeps ≈150 MB of ONNX sessions loaded between requests; free them once another voice is used.
+        if VoicePack.pack(forVoice: currentAlternativeVoice ?? "")?.kind != .yazgi { ema.releaseYazgi() }
         let fullText = text
         task = Task { [weak self] in
             await Task.yield() // Give SwiftUI a rendering opportunity before engine initialization.

@@ -36,3 +36,21 @@ print(f"Antalia paketi: {len(want)} dosya, {total} bayt ({total/1e6:.1f} MB)")
 if errors:
     print("\n".join("HATA: " + e for e in errors)); sys.exit(1)
 print("VoicePack.swift antalia-pack.json ile eşleşiyor.")
+
+# Yazgı-TTS-1: pinned INT8 conversion on the project's own host; no Worker, but licence texts must be bundled.
+yazgi = json.loads((Path(__file__).with_name("yazgi-pack.json")).read_text())
+block = swift[swift.index("static let yazgiTTS1"):]
+block = block[:block.index("consentLines")]
+if f'remoteFolder: URL(string: "{yazgi["primary_url"]}")' not in block or yazgi["source_revision"] not in yazgi["primary_url"]:
+    errors.append("Yazgı remoteFolder differs from yazgi-pack.json or is not pinned to the source revision")
+found = {m.group(1): (int(m.group(2).replace("_", "")), m.group(3)) for m in re.finditer(r'VoicePackFile\(name: "([^"]+)", bytes: ([0-9_]+), sha256: "([0-9a-f]{64})"\)', block)}
+want = {f["name"]: f for f in yazgi["files"]}
+if set(found) != set(want): errors.append(f"Yazgı file sets differ: swift={sorted(found)} json={sorted(want)}")
+for name, f in want.items():
+    if name in found and found[name] != (f["bytes"], f["sha256"]): errors.append(f"Yazgı {name}: size/sha256 differs")
+for rel in ["App/Resources/EMA/licenses/yazgi-tts-1-LICENSE", "App/Resources/EMA/licenses/yazgi-tts-1-NOTICE.md", "App/Resources/EMA/licenses/yazgi-tts-1-model-card.md"]:
+    if not (ROOT / rel).is_file(): errors.append(f"missing bundled file {rel}")
+print(f"Yazgı paketi: {len(want)} dosya, {sum(f['bytes'] for f in want.values())} bayt")
+if errors:
+    print("\n".join("HATA: " + e for e in errors)); sys.exit(1)
+print("VoicePack.swift yazgi-pack.json ile eşleşiyor.")
