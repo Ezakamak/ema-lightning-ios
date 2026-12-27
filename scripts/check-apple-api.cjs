@@ -92,7 +92,16 @@ async function main() {
     const selected = await check('/v1/appStoreVersions/' + v.id + '/build', jwt, 'App Store selected build');
     console.log('Selected build: ' + JSON.stringify({id:selected.data?.data?.id,version:selected.data?.data?.attributes?.version}));
     const localizations = await check('/v1/appStoreVersions/' + v.id + '/appStoreVersionLocalizations', jwt, 'Version metadata');
-    for (const l of localizations.data?.data || []) console.log('Metadata: ' + JSON.stringify({id:l.id,locale:l.attributes.locale,description:!!l.attributes.description,keywords:!!l.attributes.keywords,supportUrl:l.attributes.supportUrl,marketingUrl:l.attributes.marketingUrl}));
+    for (const l of localizations.data?.data || []) {
+      console.log('Metadata: ' + JSON.stringify({id:l.id,locale:l.attributes.locale,description:!!l.attributes.description,keywords:!!l.attributes.keywords,supportUrl:l.attributes.supportUrl,marketingUrl:l.attributes.marketingUrl}));
+      if (v.attributes.appStoreState === 'REPLACED_WITH_NEW_VERSION') continue;
+      const sets = await check('/v1/appStoreVersionLocalizations/' + l.id + '/appScreenshotSets?limit=50', jwt, 'Screenshot sets');
+      for (const s of sets.data?.data || []) {
+        const shots = await check('/v1/appScreenshotSets/' + s.id + '/appScreenshots?limit=10', jwt, 'Screenshots');
+        console.log('Screenshots: ' + JSON.stringify({version:v.attributes.versionString,locale:l.attributes.locale,display:s.attributes.screenshotDisplayType,
+          files:(shots.data?.data || []).map(p => p.attributes.fileName + ' ' + p.attributes.imageAsset?.width + 'x' + p.attributes.imageAsset?.height + ' ' + p.attributes.assetDeliveryState?.state)}));
+      }
+    }
   }
   if (process.env.VERIFY_BUILD_NUMBER) {
     const expected = process.env.VERIFY_BUILD_NUMBER;
