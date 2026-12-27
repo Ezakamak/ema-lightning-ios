@@ -595,6 +595,18 @@ final class AuditProbeUITests: XCTestCase {
     func testLongScrollViewPassesDynamicTypeAudit() throws { try audit("vstack-long") }
     func testFormWithCombinedHeaderPassesDynamicTypeAudit() throws { try audit("form-combine") }
     func testLongListWithBottomBarPassesDynamicTypeAudit() throws { try audit("list-long-inset") }
+    func testNoteBelowRowsPassesDynamicTypeAudit() throws { try audit("note") }
+    func testShortNotePassesDynamicTypeAudit() throws { try audit("note-short") }
+    func testNoteAsPlainTextPassesDynamicTypeAudit() throws { try audit("note-plain") }
+    func testNoteAcrossTheRowPassesDynamicTypeAudit() throws { try audit("note-wide") }
+    func testNoteInBodySizePassesDynamicTypeAudit() throws { try audit("note-body") }
+    func testNoteAboveTheRowsPassesDynamicTypeAudit() throws { try audit("note-first") }
+    func testNoteBelowAGrowingFieldPassesDynamicTypeAudit() throws { try audit("note-field") }
+    func testNoteAboveAMainActionPassesDynamicTypeAudit() throws { try audit("note-action") }
+    func testSystemEmptyViewPassesDynamicTypeAudit() throws { try audit("empty-system") }
+    func testOwnEmptyPagePassesDynamicTypeAudit() throws { try audit("empty-own") }
+    func testLineWithASmallerSymbolPassesDynamicTypeAudit() throws { try audit("symbol-small") }
+    func testLineWithASymbolOfItsSizePassesDynamicTypeAudit() throws { try audit("symbol-same") }
     func testRealReviewScreenWithoutBottomBarPassesDynamicTypeAudit() throws { try audit("review-real", extra: ["--probe-no-review-bar"]) }
 }
 

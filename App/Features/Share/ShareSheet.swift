@@ -69,7 +69,7 @@ private struct BookShare: View {
     let book: BookStore.Book
     @ObservedObject var model: SpeechViewModel
     var body: some View {
-        if let job = model.books.job(book.id) { BookShareList(job: job, model: model) } else { ContentUnavailableView("Kitap bulunamadı", systemImage: "book.closed") }
+        if let job = model.books.job(book.id) { BookShareList(job: job, model: model) } else { EmptyPage("Kitap bulunamadı", symbol: "book.closed") }
     }
 }
 

@@ -55,9 +55,7 @@ struct ImportSheet: View {
             Group {
                 if session.document != nil { review }
                 else if let problem = session.problem {
-                    ContentUnavailableView { Label("Dosya açılamadı", systemImage: "doc.questionmark") } description: { Text(problem).accessibilityIdentifier("importProblem") } actions: {
-                        Button("Kapat", action: close).buttonStyle(TileButtonStyle())
-                    }
+                    EmptyPage("Dosya açılamadı", symbol: "doc.questionmark", text: problem) { Button("Kapat", action: close) }.accessibilityIdentifier("importProblem")
                 } else {
                     VStack(spacing: 16) { ProgressView().controlSize(.large); Text("“\(session.name)” okunuyor").font(.headline).multilineTextAlignment(.center) }
                         .padding(Metrics.section).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityElement(children: .combine)

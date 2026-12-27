@@ -25,7 +25,11 @@ struct PageView: View {
                          accessibilityLabel: shown == .draft ? "Okunacak metin" : "Okunan metin",
                          onSentence: { player.play(passage: $0) }, onReadFrom: read)
                 .ignoresSafeArea(.container, edges: .vertical)
-            if shown == .draft, model.text.isEmpty { PagePlaceholder(isWriting: page.isWriting) { page.isWriting = true } example: { model.text = SpeechViewModel.exampleText; model.speak() } }
+            if shown == .draft, model.text.isEmpty {
+                PagePlaceholder(isWriting: page.isWriting) { page.isWriting = true } example: { model.text = SpeechViewModel.exampleText; model.speak() }
+                    // While writing the touches belong to the text view: holding a finger on it offers to paste.
+                    .allowsHitTesting(!page.isWriting).accessibilityHidden(page.isWriting)
+            }
         }
         .overlay(alignment: .bottom) {
             if isAway, reading?.current != nil {

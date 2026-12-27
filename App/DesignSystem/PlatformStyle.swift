@@ -93,6 +93,35 @@ struct PageSection<Rows: View>: View {
     }
 }
 
+/// What a page says while it has nothing to show, and the way out. The system's own view for this changes its layout at the
+/// accessibility sizes and does not pass Apple's Dynamic Type audit; this one only grows, and scrolls when it has to.
+struct EmptyPage<Actions: View>: View {
+    let title: String, symbol: String
+    var text: String?
+    var bottomInset: CGFloat = 0
+    let actions: Actions
+    @ScaledMetric(relativeTo: .title2) private var symbolSize: CGFloat = 40
+    init(_ title: String, symbol: String, text: String? = nil, bottomInset: CGFloat = 0, @ViewBuilder actions: () -> Actions = { EmptyView() }) {
+        self.title = title; self.symbol = symbol; self.text = text; self.bottomInset = bottomInset; self.actions = actions()
+    }
+    var body: some View {
+        GeometryReader { space in
+            ScrollView {
+                VStack(spacing: 8) {
+                    Image(systemName: symbol).font(.system(size: min(symbolSize, 80), weight: .light)).foregroundStyle(Palette.secondary).padding(.bottom, 4).accessibilityHidden(true)
+                    Text(title).font(.system(.title2, design: .serif).weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    if let text { Text(text).font(.subheadline).foregroundStyle(Palette.secondary) }
+                    actions.buttonStyle(TileButtonStyle()).padding(.top, 10)
+                }
+                .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                .padding(Metrics.section).padding(.bottom, bottomInset)
+                .frame(maxWidth: 440).frame(maxWidth: .infinity, minHeight: space.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+}
+
 /// Two lines are enough for a title until the text is so large that two lines are two words.
 struct TitleLines: ViewModifier {
     @Environment(\.dynamicTypeSize) private var typeSize

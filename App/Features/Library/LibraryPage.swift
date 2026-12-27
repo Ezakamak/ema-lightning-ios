@@ -14,6 +14,7 @@ struct LibraryPage: View {
     @ObservedObject var page: PageModel
     let actions: TrackActions
     @State private var search = ""
+    @Environment(\.dockInset) private var dockInset
 
     private var foundBooks: [BookStore.Book] { search.isEmpty ? books.books : books.books.filter { $0.title.localizedCaseInsensitiveContains(search) } }
     private var foundRecordings: [SpeechRecording] {
@@ -49,14 +50,14 @@ struct LibraryPage: View {
 
     @ViewBuilder private var emptyState: some View {
         if let message = library.errorMessage, library.recordings.isEmpty {
-            ContentUnavailableView("Kayıtlar açılamadı", systemImage: "exclamationmark.triangle", description: Text(message))
+            EmptyPage("Kayıtlar açılamadı", symbol: "exclamationmark.triangle", text: message, bottomInset: dockInset)
         } else if isEmpty {
-            ContentUnavailableView {
-                Label { Text("Kitaplığın boş").font(.system(.title2, design: .serif).weight(.semibold)) } icon: { Image(systemName: "books.vertical").foregroundStyle(Palette.secondary) }
-            } description: { Text("Okuttuğun her metin ve açtığın her kitap burada durur.").foregroundStyle(Palette.secondary) } actions: {
-                Button("Dosya aç", action: actions.openFile).buttonStyle(TileButtonStyle())
+            EmptyPage("Kitaplığın boş", symbol: "books.vertical", text: "Okuttuğun her metin ve açtığın her kitap burada durur.", bottomInset: dockInset) {
+                Button("Dosya aç", action: actions.openFile)
             }
-        } else if foundBooks.isEmpty, foundRecordings.isEmpty { ContentUnavailableView.search(text: search) }
+        } else if foundBooks.isEmpty, foundRecordings.isEmpty {
+            EmptyPage("Sonuç yok", symbol: "magnifyingglass", text: "“\(search)” ne bir başlıkta ne de bir metinde geçiyor.", bottomInset: dockInset)
+        }
     }
 
     private var isEmpty: Bool { books.books.isEmpty && library.recordings.isEmpty }
@@ -153,7 +154,7 @@ private struct RecordingRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(recording.name).font(.system(.body, design: .serif).weight(state == .resting ? .regular : .semibold)).foregroundStyle(.primary).modifier(TitleLines())
-            (Text(Image(systemName: state == .playing ? "pause.fill" : "play.fill")).font(.caption2) + Text("  " + detail)).font(.footnote).foregroundStyle(state == .resting ? Palette.secondary : Palette.brandInk)
+            Text("\(Image(systemName: state == .playing ? "pause.fill" : "play.fill"))  \(detail)").font(.footnote).imageScale(.small).foregroundStyle(state == .resting ? Palette.secondary : Palette.brandInk)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 12).padding(.trailing, 44)
@@ -193,7 +194,7 @@ private struct BookRow: View {
             ChapterProgress(starts: book.chapterStarts, parts: book.parts, heard: entry?.isFinished == true ? 1 : entry?.fraction ?? 0, ready: book.readyFraction)
                 .padding(.top, 10).padding(.bottom, 4)
             AdaptiveStack(horizontalAlignment: .leading, spacing: 8, verticalSpacing: 2) {
-                (Text(Image(systemName: state == .playing ? "pause.fill" : "play.fill")).font(.caption2) + Text("  " + chapterText)).foregroundStyle(state == .resting ? Palette.secondary : Palette.brandInk)
+                Text("\(Image(systemName: state == .playing ? "pause.fill" : "play.fill"))  \(chapterText)").imageScale(.small).foregroundStyle(state == .resting ? Palette.secondary : Palette.brandInk)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if entry?.isFinished != true, !isPreparing { Text("\(ListeningTime.short(left))\(entry == nil ? "" : " kaldı")") }
             }

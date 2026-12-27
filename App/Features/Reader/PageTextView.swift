@@ -191,7 +191,7 @@ final class PageUITextView: UITextView {
         accessibilityIdentifier = "speechInput"
         alwaysBounceVertical = true
         keyboardDismissMode = .interactive
-        textContainerInset = UIEdgeInsets(top: 8, left: 20, bottom: 24, right: 20)
+        textContainerInset = UIEdgeInsets(top: 8, left: Metrics.margin, bottom: 24, right: Metrics.margin)
         textContainer.lineFragmentPadding = 0
         adjustsFontForContentSizeCategory = true
         allowsEditingTextAttributes = false
@@ -210,22 +210,21 @@ final class PageUITextView: UITextView {
         margin.isUserInteractionEnabled = false
         margin.isHidden = true
         addSubview(margin)
-        registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: PageUITextView, _) in view.restyle() }
+        registerForTraitChanges([UITraitPreferredContentSizeCategory.self, UITraitLegibilityWeight.self]) { (view: PageUITextView, _) in view.restyle() }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     /// The page is set like a book: New York, a little larger than body text, following the user's text size without a limit.
-    private var pageFont: UIFont { serif(.title3) }
-    private func serif(_ style: UIFont.TextStyle, bold: Bool = false) -> UIFont {
-        let plain = UIFontDescriptor.preferredFontDescriptor(withTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
-        var descriptor = plain.withDesign(.serif) ?? plain
-        if bold { descriptor = descriptor.withSymbolicTraits(.traitBold) ?? descriptor }
-        return UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(descriptor: descriptor, size: plain.pointSize * textScale))
+    private var pageFont: UIFont { serif(.title3, UIAccessibility.isBoldTextEnabled ? .semibold : .regular) }
+    private func serif(_ style: UIFont.TextStyle, _ weight: UIFont.Weight) -> UIFont {
+        let size = UIFontDescriptor.preferredFontDescriptor(withTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize * textScale
+        let system = UIFont.systemFont(ofSize: size, weight: weight)
+        return UIFontMetrics(forTextStyle: style).scaledFont(for: system.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? system)
     }
     fileprivate var headingLength = 0
     fileprivate func setHeading() {
         guard headingLength > 0, headingLength <= textStorage.length else { return }
-        textStorage.addAttribute(.font, value: serif(.title1, bold: true), range: NSRange(location: 0, length: headingLength))
+        textStorage.addAttribute(.font, value: serif(.title1, .bold), range: NSRange(location: 0, length: headingLength))
     }
     var plainAttributes: [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
@@ -264,7 +263,7 @@ final class PageUITextView: UITextView {
     override func layoutSubviews() {
         super.layoutSubviews()
         // A wide screen keeps lines at a readable length instead of running from edge to edge.
-        let side = max(20, (bounds.width - 680) / 2)
+        let side = max(Metrics.margin, (bounds.width - Metrics.readable) / 2)
         if abs(textContainerInset.left - side) > 0.5 { textContainerInset.left = side; textContainerInset.right = side }
         if markedRange != nil { placeMargin(animated: false) }
     }

@@ -95,11 +95,46 @@ private struct DynamicTypeAuditProbe: View {
                 }
                 Section { texts }
             }
+        case "note", "note-short", "note-plain", "note-wide", "note-body", "note-first", "note-field", "note-action":
+            NoteProbe(variant: variant)
+        case "empty-system":          // the system's empty view over a list
+            List { }.overlay { ContentUnavailableView { Label("Metin", systemImage: "books.vertical") } description: { Text("Okuttuğun her metin burada durur.") } actions: { Button("Dosya aç") { } } }
+        case "empty-own":             // ours
+            List { }.pageList().overlay { EmptyPage("Metin", symbol: "books.vertical", text: "Okuttuğun her metin burada durur.") { Button("Dosya aç") { } } }
+        case "symbol-small":          // a symbol of another text style inside a line of text
+            List { Text("Metin"); (Text(Image(systemName: "play.fill")).font(.caption2) + Text("  Bitti")).font(.footnote) }
+        case "symbol-same":
+            List { Text("Metin"); Text("\(Image(systemName: "play.fill"))  Bitti").font(.footnote).imageScale(.small) }
         case "list-long-inset":       // long list + the bottom bar: rows end up behind the growing bar
             List { Section { texts }; Section { ForEach(0..<14, id: \.self) { Text("Satır \($0)") } } footer: { Text("Alt bilgi metni") } }
                 .safeAreaInset(edge: .bottom, spacing: 0) { Button("Sesli kitabı oluştur") { }.buttonStyle(.borderedProminent).padding().frame(maxWidth: .infinity).background(.bar) }
         default:
             List { Section { texts } footer: { Text("Alt bilgi metni") } }
+        }
+    }
+    /// What makes the audit refuse the note below a group of rows? One difference per variant.
+    private struct NoteProbe: View {
+        let variant: String
+        @State private var field = "Sahil Defteri"
+        private let long = "Yalnızca seslendirme hakkına sahip olduğun metinleri kullan."
+        var body: some View {
+            let list = List {
+                Section {
+                    if variant == "note-field" { TextField("Ad", text: $field, axis: .vertical) }
+                    if variant == "note-first" { SectionNote(long) }
+                    Text("Metin").font(.headline)
+                    Text("74 karakter").font(.caption)
+                    switch variant {
+                    case "note-short": SectionNote("Alt bilgi metni")
+                    case "note-plain": Text(long).font(.footnote)
+                    case "note-wide": Text(long).font(.footnote).frame(maxWidth: .infinity, alignment: .leading)
+                    case "note-body": Text(long).font(.body)
+                    case "note-first": Text("Son satır")
+                    default: SectionNote(long)
+                    }
+                }
+            }.pageList()
+            if variant == "note-action" { list.mainAction { Button("Dinle") { }.buttonStyle(PrimaryButtonStyle()) } } else { list }
         }
     }
     private struct DialogRow: View {
