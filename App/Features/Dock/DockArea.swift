@@ -64,20 +64,36 @@ private struct Notice<Action: View>: View {
     @ViewBuilder let action: Action
     let close: () -> Void
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top, spacing: 10) {
-                if let symbol { Image(systemName: symbol).font(.body).foregroundStyle(Palette.warning).frame(minHeight: Metrics.touch).accessibilityHidden(true) }
-                Text(text).font(.subheadline).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).accessibilityIdentifier(identifier)
-                    .padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-                Button(action: close) { Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary).frame(width: Metrics.touch, height: Metrics.touch).contentShape(Rectangle()) }
-                    .buttonStyle(PlainPressStyle()).accessibilityLabel("Kapat")
+        // One line when it fits, otherwise the words above and the ways out below them.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                if let symbol { Image(systemName: symbol).font(.body).foregroundStyle(Palette.warning).accessibilityHidden(true) }
+                Text(text).font(.subheadline).lineLimit(1).accessibilityIdentifier(identifier).frame(maxWidth: .infinity, alignment: .leading)
+                action.buttonStyle(TileButtonStyle())
+                closeButton
             }
-            FlowRow(spacing: 8) { action.buttonStyle(TileButtonStyle()) }.padding(.bottom, 4)
+            .padding(.vertical, 2)
+            stacked
         }
         .padding(.leading, 18).padding(.trailing, 6).padding(.vertical, 6)
         .floatingSurface(cornerRadius: 26)
         .transition(.opacity)
         .accessibilityElement(children: .contain)
+    }
+    private var closeButton: some View {
+        Button(action: close) { Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(Palette.secondary).frame(width: Metrics.touch, height: Metrics.touch).contentShape(Rectangle()) }
+            .buttonStyle(PlainPressStyle()).accessibilityLabel("Kapat")
+    }
+    private var stacked: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 10) {
+                if let symbol { Image(systemName: symbol).font(.body).foregroundStyle(Palette.warning).frame(minHeight: Metrics.touch).accessibilityHidden(true) }
+                Text(text).font(.subheadline).fixedSize(horizontal: false, vertical: true).textSelection(.enabled).accessibilityIdentifier(identifier)
+                    .padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+                closeButton
+            }
+            FlowRow(spacing: 8) { action.buttonStyle(TileButtonStyle()) }.padding(.bottom, 4)
+        }
     }
 }
 

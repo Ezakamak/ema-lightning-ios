@@ -401,7 +401,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
     /// released (WebKit ends its content process), the new one takes its place in the same host view with the same frame.
     private func recycleWebView() {
         let old = webView
-        let host = old.superview, frame = old.frame
+        let host = old.superview ?? host, frame = old.superview == nil ? host?.bounds ?? old.frame : old.frame
         old.navigationDelegate = nil
         old.configuration.userContentController.removeScriptMessageHandler(forName: "emaDiagnostics")
         old.stopLoading()
@@ -422,6 +422,8 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
     var waveMoves = false { didSet { if waveMoves != oldValue { moveWave() } } }
     private func moveWave() { webView.evaluateJavaScript("document.body?.classList.toggle('on', \(waveMoves))") }
 
+    /// The view on the screen that holds the web view.
+    weak var host: UIView?
     var hostReady: Bool {
         webView.window != nil && webView.superview != nil && !webView.isHidden &&
         webView.bounds.width >= 8 && webView.bounds.height >= 8 && webView.alpha > 0.01

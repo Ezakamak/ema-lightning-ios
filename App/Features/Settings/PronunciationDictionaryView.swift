@@ -17,34 +17,34 @@ struct PronunciationDictionaryView: View {
     }
     var body: some View {
         List {
-            Section {
+            PageSection {
                 Picker("Sözlük", selection: $selection) {
                     Text("Senin (\(store.personal.count))").tag(0)
                     Text("Hazır (\(store.availableRules.count))").tag(1)
                 }.pickerStyle(.segmented)
             }.listRowSeparator(.hidden)
-            if let loadError = store.loadError { Section { Label(loadError, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.warning) } }
+            if let loadError = store.loadError { PageSection { Label(loadError, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.warning) } }
             if selection == 0 {
                 personalSection
             } else {
                 ForEach(Array(Set(store.availableRules.map(\.category))).sorted(), id: \.self) { category in
                     let entries = store.availableRules.filter { $0.category == category && matches($0) }.sorted { $0.word.localizedStandardCompare($1.word) == .orderedAscending }
                     if !entries.isEmpty {
-                        Section {
+                        PageSection(category) {
                             ForEach(entries) { rule in
                                 let custom = store.personalOverride(for: rule)
                                 Button { editor = DictionaryEditorItem(rule: custom?.rule ?? rule, personalID: custom?.id, enabled: custom?.enabled ?? true) } label: {
                                     row(custom?.rule ?? rule, enabled: custom?.enabled ?? true, badge: custom == nil ? nil : "Senin okunuşun")
                                 }.buttonStyle(.plain)
                             }
-                        } header: { SectionTitle(category) }
+                        }
                     }
                 }
             }
-            Section {
+            PageSection(note: "Senin eklediğin okunuş her zaman önce gelir. Değişiklik bir sonraki okumada geçerli olur; metnin ve eski kayıtların değişmez.") {
                 Toggle("Hazır listeyi kullan", isOn: $store.useBuiltIns).tint(Palette.success)
                     .accessibilityIdentifier("useBuiltInPronunciations")
-            } footer: { SectionNote("Senin eklediğin okunuş her zaman önce gelir. Değişiklik bir sonraki okumada geçerli olur; metnin ve eski kayıtların değişmez.") }
+            }
             PronunciationSyncSection(sync: store.sync)
         }.pageList().dockInset().navigationTitle("Telaffuz sözlüğü").navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Kelime veya okunuş ara")
@@ -64,7 +64,7 @@ struct PronunciationDictionaryView: View {
     }
     private func add() { editor = DictionaryEditorItem(rule: PronunciationRule(word: "", pronunciation: ""), personalID: nil, enabled: true) }
     private var personalSection: some View {
-        Section {
+        PageSection {
             let entries = store.personal.filter { matches($0.rule) }.sorted { $0.rule.word.localizedStandardCompare($1.rule.word) == .orderedAscending }
             if entries.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
@@ -122,18 +122,18 @@ private struct PronunciationEditor: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                PageSection("Metinde böyle yazıyor") {
                     TextField("Örnek: iPhone", text: $word).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .accessibilityIdentifier("pronunciationWord")
-                } header: { SectionTitle("Metinde böyle yazıyor") }
-                Section {
+                }
+                PageSection("Böyle oku") {
                     TextField("Örnek: Ayfon", text: $pronunciation).autocorrectionDisabled()
                         .accessibilityIdentifier("pronunciationReading")
-                } header: { SectionTitle("Böyle oku") }
-                Section {
+                }
+                PageSection(note: "Yalnızca tam kelimeler ve ifadeler eşleşir. Kapatırsan kelime yazıldığı gibi okunur. Sözlüğün yalnızca bu cihazda durur.") {
                     Toggle("Bu okunuşu kullan", isOn: $enabled).tint(Palette.success)
-                } footer: { SectionNote("Yalnızca tam kelimeler ve ifadeler eşleşir. Kapatırsan kelime yazıldığı gibi okunur. Sözlüğün yalnızca bu cihazda durur.") }
-                if let error { Section { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Palette.warning) } }
+                }
+                if let error { PageSection { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Palette.warning) } }
             }.pageList().navigationTitle("Okunuş").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Vazgeç") { dismiss() } }
@@ -152,7 +152,7 @@ private struct PronunciationEditor: View {
 private struct PronunciationSyncSection: View {
     @ObservedObject var sync: PronunciationSyncService
     var body: some View {
-        Section {
+        PageSection("Hazır liste") {
             LabeledContent("Sürüm", value: sync.dictionary.map { String($0.version) } ?? "Uygulamayla gelen")
             if let dictionary = sync.dictionary { LabeledContent("Kelime sayısı", value: String(dictionary.ruleCount)) }
             if let date = sync.lastSuccess { LabeledContent("Son kontrol") { Text(date, style: .date) } }
@@ -162,6 +162,6 @@ private struct PronunciationSyncSection: View {
             }.disabled(sync.checking)
             Text("Yalnızca liste indirilir. Metinlerin ve kendi sözlüğün gönderilmez.")
                 .font(.footnote).foregroundStyle(Palette.secondary)
-        } header: { SectionTitle("Hazır liste") }
+        }
     }
 }

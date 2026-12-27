@@ -11,16 +11,16 @@ struct DiagnosticsPage: View {
     var body: some View {
         List {
             DiagnosticsPanel(diagnostics: model.diagnostics)
-            Section {
+            PageSection("Sistem sesi") {
                 Text(probe.availability == .registered ? "iOS, EMA sesini görüyor." : probe.availability == .checking ? "Kontrol ediliyor…" : "iOS, EMA sesini henüz görmüyor.")
                 Text(ProviderReport.summary(probe.report)).font(.footnote).foregroundStyle(Palette.secondary).textSelection(.enabled).accessibilityIdentifier("systemVoiceReport")
                 Text(snapshot).font(.footnote).foregroundStyle(Palette.secondary)
                 Button("Yenile") { probe.refresh(); model.pronunciations.publishSnapshot() }.accessibilityIdentifier("refreshSystemVoice")
-            } header: { SectionTitle("Sistem sesi") }
+            }
             if model.accelerationAvailable, model.voicePacks.isInstalled { AccelerationSection(model: model) }
-            Section {
+            PageSection(note: "Hazırlanırken teknik aşamayı, hata olursa tam ayrıntıyı sayfada gösterir.") {
                 Toggle("Geliştirici Modu", isOn: $settings.developerMode).tint(Palette.success).accessibilityIdentifier("developerModeToggle")
-            } footer: { SectionNote("Hazırlanırken teknik aşamayı, hata olursa tam ayrıntıyı sayfada gösterir.") }
+            }
         }
         .pageList().dockInset()
         .navigationTitle("Tanılama").navigationBarTitleDisplayMode(.inline)
@@ -39,7 +39,7 @@ struct DiagnosticsPage: View {
 private struct AccelerationSection: View {
     @ObservedObject var model: SpeechViewModel
     var body: some View {
-        Section {
+        PageSection("Enpe AI hızlandırma (Core ML)", note: "Enpe sesleri Apple’ın Core ML altyapısıyla CPU, GPU ve Neural Engine üzerinde çalışabilir. Otomatik seçenek bu cihazdaki ölçümün en hızlı birimini kullanır. Ölçüm aynı kısa metni her seçenekle iki kez üretir. Antalia-2 Mini ve Yazgı için Core ML yolu yoktur; Yazgı her zaman yerel ONNX Runtime ile CPU’da çalışır.") {
             Picker("Hızlandırma", selection: $model.acceleration) {
                 ForEach(Acceleration.allCases) { Text($0.title).tag($0) }
             }.disabled(model.isGenerating).accessibilityIdentifier("accelerationPicker")
@@ -74,8 +74,6 @@ private struct AccelerationSection: View {
                 Label("Derlenmiş modelleri sil (\(ByteCountFormatter.string(fromByteCount: Int64(model.compiledCacheBytes), countStyle: .file)))", systemImage: "trash")
             }.disabled(model.isGenerating || model.benchmarking).accessibilityIdentifier("clearCompiledCache")
             Button("Ölçümü sıfırla") { model.resetEnpeMeasurements() }.accessibilityIdentifier("resetEnpeMeasurements")
-        } header: { SectionTitle("Enpe AI hızlandırma (Core ML)") } footer: {
-            SectionNote("Enpe sesleri Apple’ın Core ML altyapısıyla CPU, GPU ve Neural Engine üzerinde çalışabilir. Otomatik seçenek bu cihazdaki ölçümün en hızlı birimini kullanır. Ölçüm aynı kısa metni her seçenekle iki kez üretir. Antalia-2 Mini ve Yazgı için Core ML yolu yoktur; Yazgı her zaman yerel ONNX Runtime ile CPU’da çalışır.")
         }
     }
 }

@@ -33,7 +33,7 @@ extension View {
 
 extension View {
     /// Every page is the same sheet of paper with hairlines, not a set of cards.
-    func pageList() -> some View { listStyle(.plain).environment(\.defaultMinListRowHeight, Metrics.touch) }
+    func pageList() -> some View { listStyle(.plain).environment(\.defaultMinListRowHeight, 52) }
 
     /// The one main action of a page, held at its lower edge. The page fades away behind it.
     @ViewBuilder
@@ -50,20 +50,41 @@ extension View {
     func paperSheet() -> some View { presentationBackground(Color(uiColor: .systemBackground)) }
 }
 
-/// The heading of a group of rows, the same on every page.
+/// The heading of a group of rows, the same on every page. A row like the others: the headers of a list stick to its top and would lie
+/// over the text that scrolls below them.
 struct SectionTitle: View {
     let title: String
     init(_ title: String) { self.title = title }
     var body: some View {
-        Text(title).font(.headline).foregroundStyle(.primary).textCase(nil)
-            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+        Text(title).font(.headline).foregroundStyle(Color.primary)
+            .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
+            .listRowInsets(EdgeInsets(top: 26, leading: Metrics.margin, bottom: 4, trailing: Metrics.margin)).listRowSeparator(.hidden)
     }
 }
 /// A line of explanation below a group of rows.
 struct SectionNote: View {
     let text: String
     init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.footnote).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true).padding(.vertical, 6).listRowSeparator(.hidden) }
+    var body: some View {
+        Text(text).font(.footnote).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+            .listRowInsets(EdgeInsets(top: 8, leading: Metrics.margin, bottom: 8, trailing: Metrics.margin)).listRowSeparator(.hidden)
+    }
+}
+
+/// A group of rows with a heading above and, where it helps, a line of explanation below. Hairlines separate rows, white separates groups.
+struct PageSection<Rows: View>: View {
+    var title: String?
+    var note: String?
+    let rows: Rows
+    init(_ title: String? = nil, note: String? = nil, @ViewBuilder rows: () -> Rows) { self.title = title; self.note = note; self.rows = rows() }
+    var body: some View {
+        Section {
+            if let title { SectionTitle(title) }
+            rows
+            if let note { SectionNote(note) }
+        }
+        .listSectionSeparator(.hidden)
+    }
 }
 
 /// Two lines are enough for a title until the text is so large that two lines are two words.

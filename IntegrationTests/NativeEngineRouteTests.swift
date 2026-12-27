@@ -66,6 +66,22 @@ final class NativeEngineRouteTests: XCTestCase {
         XCTAssertEqual(a.rms, b.rms, accuracy: a.rms * 0.05)
     }
 
+    /// SwiftUI can build the host view twice and drop one copy. The web view must end up in the one that is on the screen.
+    func testTheWebViewReturnsFromADiscardedHost() async throws {
+        let engine = EMASpeechEngine(nativeFallback: false)
+        mount(engine); defer { engine.stop() }
+        XCTAssertTrue(engine.hostReady)
+        let discarded = InferenceHostView(engine: engine)
+        discarded.frame = CGRect(x: 0, y: 0, width: 38, height: 26); discarded.layoutIfNeeded()
+        discarded.addSubview(engine.webView)
+        XCTAssertFalse(engine.hostReady)
+        let shown = try XCTUnwrap(engine.host)
+        shown.setNeedsLayout(); shown.layoutIfNeeded()
+        XCTAssertTrue(engine.hostReady, "the host on the screen did not take the web view back")
+        let speech = try await engine.render(SpeechRequest(text: "Merhaba."))
+        XCTAssertGreaterThan(speech.rms, 0.005)
+    }
+
     func testABookIsReadWithLockdownModeOn() async throws {
         let engine = EMASpeechEngine(fault: .lockdownMode, nativeFallback: true)
         mount(engine); defer { engine.stop() }

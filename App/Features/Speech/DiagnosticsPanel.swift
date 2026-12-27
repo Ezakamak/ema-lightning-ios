@@ -9,7 +9,7 @@ struct DiagnosticsPanel: View {
     @State private var copied = false
 
     var body: some View {
-        Section {
+        PageSection("Uygulama içi okuma") {
             DisclosureGroup("Son okumanın aşamaları", isExpanded: $expanded) {
                 if expanded {
                 TimelineView(.periodic(from: .now, by: diagnostics.trace?.terminal == false ? 0.2 : 3600)) { _ in
@@ -42,6 +42,6 @@ struct DiagnosticsPanel: View {
                 ShareLink("Raporu paylaş", item: diagnostics.report())
                     .buttonStyle(TileButtonStyle()).accessibilityIdentifier("shareDiagnosticsButton")
             }.accessibilityIdentifier("diagnosticsPanel")
-        } header: { SectionTitle("Uygulama içi okuma") }
+        }
     }
 }

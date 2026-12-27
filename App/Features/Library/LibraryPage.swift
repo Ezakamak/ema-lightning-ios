@@ -23,10 +23,10 @@ struct LibraryPage: View {
     var body: some View {
         List {
             if !foundBooks.isEmpty {
-                Section { ForEach(foundBooks) { book in bookRow(book) } } header: { SectionTitle("Kitaplar") }
+                PageSection("Kitaplar") { ForEach(foundBooks) { book in bookRow(book) } }
             }
             if !foundRecordings.isEmpty {
-                Section { ForEach(foundRecordings) { recording in recordingRow(recording) } } header: { SectionTitle("Kayıtlar") }
+                PageSection("Kayıtlar") { ForEach(foundRecordings) { recording in recordingRow(recording) } }
             }
         }
         .pageList().dockInset()

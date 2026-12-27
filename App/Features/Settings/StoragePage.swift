@@ -33,18 +33,18 @@ struct StoragePage: View {
 
     var body: some View {
         List {
-            Section {
+            PageSection {
                 amount("Kayıtlar", count: library.recordings.count, noun: "kayıt", bytes: use.recordings)
                 if !library.recordings.isEmpty { Button("Tüm kayıtları sil…", role: .destructive) { asks = .recordings }.accessibilityIdentifier("deleteAllRecordings") }
             }
-            Section {
+            PageSection {
                 amount("Kitaplar", count: books.books.count, noun: "kitap", bytes: use.books)
                 if !books.books.isEmpty { Button("Tüm kitapları sil…", role: .destructive) { asks = .books }.accessibilityIdentifier("deleteAllBooks") }
             }
-            Section {
+            PageSection(note: "Hepsi yalnızca bu cihazda durur. Uygulamayı silersen onlar da silinir.") {
                 SettingsLink(title: "İndirilen sesler", value: use.voices == 0 ? "Yok" : use.voices.formatted(.byteCount(style: .file))) { page.go(.voices) }
-            } footer: { SectionNote("Hepsi yalnızca bu cihazda durur. Uygulamayı silersen onlar da silinir.") }
-            if let error { Section { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.warning) } }
+            }
+            if let error { PageSection { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.warning) } }
         }
         .pageList().dockInset()
         .navigationTitle("Depolama").navigationBarTitleDisplayMode(.inline)
@@ -58,7 +58,7 @@ struct StoragePage: View {
             Text(title).frame(maxWidth: .infinity, alignment: .leading)
             Text(count == 0 ? "Yok" : "\(count) \(noun), \(bytes.formatted(.byteCount(style: .file)))").foregroundStyle(Palette.secondary)
         }
-        .frame(minHeight: Metrics.touch).accessibilityElement(children: .combine)
+        .accessibilityElement(children: .combine)
     }
     private func delete(_ question: Question) {
         switch question {

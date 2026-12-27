@@ -18,24 +18,21 @@ struct VoicesPage: View {
 
     var body: some View {
         List {
-            Section {
+            PageSection(note: "İndirilen sesler de internetsiz çalışır. İstediğin zaman silebilirsin.") {
+                Text("Bir sese dokun: kendini tanıtır ve seçilir.").font(.subheadline).foregroundStyle(Palette.secondary).listRowSeparator(.hidden)
                 SimpleVoiceRow(title: "EMA", detail: "Uygulamayla gelir, indirme gerekmez", voice: .ema, size: 84, isSelected: model.voice == .ema, isSpeaking: preview.playing == .ema) { choose(.ema) }
                     .accessibilityIdentifier("voice-ema")
                 ForEach(VoicePack.all) { pack in PackBlock(pack: pack, store: catalog.store(for: pack), model: model, preview: preview, page: page, choose: choose) }
                 SimpleVoiceRow(title: "Apple sesi", detail: "Yalnızca önizleme: kaydedilmez ve paylaşılmaz", voice: nil, isSelected: model.voice == .apple, isSpeaking: false) { choose(.apple) }
                     .accessibilityIdentifier("voice-apple")
-            } header: {
-                Text("Bir sese dokun: kendini tanıtır ve seçilir.").font(.subheadline).foregroundStyle(Palette.secondary).textCase(nil).padding(.bottom, 4)
-            } footer: {
-                Text("İndirilen sesler de internetsiz çalışır. İstediğin zaman silebilirsin.").font(.footnote).foregroundStyle(Palette.secondary)
             }
             if canReadAgain {
-                Section {
+                PageSection {
                     Button { model.readAgainWithSelectedVoice(); page.openPage(showingTrack: page.showsTrack) } label: { Label("Açık metni \(model.voice.name) ile oku", systemImage: "arrow.triangle.2.circlepath") }
                         .buttonStyle(TileButtonStyle(fillsWidth: true)).listRowSeparator(.hidden).accessibilityIdentifier("readAgainWithVoice")
                 }
             }
-            Section {
+            PageSection {
                 Button { page.go(.systemVoice) } label: { LinkRow(title: "VoiceOver’da kullan", detail: "EMA’yı telefonun okuma sesi yap") }
                     .buttonStyle(PlainPressStyle()).accessibilityIdentifier("systemVoiceLink")
             }
@@ -182,7 +179,7 @@ private struct PackBlock: View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach([true, false], id: \.self) { female in
                 let group = pack.voices.filter { $0.isFemale == female }
-                if !group.isEmpty { FlowRow(spacing: 8) { ForEach(group) { tile($0) } } }
+                if !group.isEmpty { FlowRow(spacing: 14) { ForEach(group) { tile($0) } } }
             }
         }
     }
@@ -193,7 +190,7 @@ private struct PackBlock: View {
                 VoiceTile(voice: .downloaded(voice.id), isSelected: selected, isSpeaking: speaking)
                 Text(voice.title).font(.footnote.weight(selected ? .semibold : .regular)).foregroundStyle(selected ? Color.primary : Palette.secondary).fixedSize()
             }
-            .frame(minWidth: 68)
+            .frame(minWidth: 62)
         }
         .buttonStyle(PlainPressStyle())
         .accessibilityLabel(pack.voices.count == 1 ? "\(pack.engineName) \(voice.title)" : voice.title)

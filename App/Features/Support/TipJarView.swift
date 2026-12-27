@@ -13,15 +13,15 @@ struct TipJarView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
+                PageSection {
                     Text("EMA Lightning herkes için ücretsiz ve reklamsız kalır. Bu bahşişler tamamen isteğe bağlıdır; hiçbir özelliği açmaz, ayrıcalık ya da abonelik sağlamaz. Her bahşiş tek seferlik bir ödemedir ve Apple üzerinden alınır.")
                         .font(.subheadline).foregroundStyle(Palette.secondary)
                         .accessibilityIdentifier("tipIntro")
                 }
                 if let notice = store.notice {
-                    Section { NoticeRow(notice: notice) }
+                    PageSection { NoticeRow(notice: notice) }
                 }
-                Section {
+                PageSection {
                     ForEach(TipTier.all) { tier in
                         TipRow(tier: tier, product: store.product(for: tier), loadState: store.loadState,
                                purchasingID: store.purchasingID, canPay: store.canMakePayments) { product in
@@ -32,7 +32,7 @@ struct TipJarView: View {
                 // Status lives in ordinary rows, not in a section footer: Apple's Dynamic Type audit flags footer text as
                 // "partially unsupported" in this list (CI, iPhone and iPad), while row text passes.
                 if store.loadState != .loaded || !store.canMakePayments {
-                    Section { status }
+                    PageSection { status }
                 }
             }
             .pageList()

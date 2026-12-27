@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.5.0
+
+### New design
+* **One page, one control strip.** The app opens on a page that is written in and listened to; there is no separate editor and player. The sentence being read stays dark, the others step back, and a line in the margin marks it. The strip at the bottom is the same on every page: voice, main button, speed, and one line that says what is going on and how much is left. The three tabs are gone; History and Settings are in the library behind the page (users who knew the tabs are told once).
+* **Player:** previous/next sentence, touch a sentence to jump, "Buradan oku" in the selection menu, position slider, 0.75× to 3×, sleep timer, lock screen and headset controls, Magic Tap. Every recording and book goes on where it was left. Reading goes on with the screen locked.
+* **Library:** books and recordings in one list with search, progress by chapter, share, rename, edit and delete from the "…" of a row. Deleting asks first; clearing or replacing the page can be undone; a draft survives when the app is closed.
+* **Books:** PDF, EPUB and TXT open from the page, the library or the Files app. Listening starts after the first part; the rest is made on the way or as a whole for sharing.
+* **Voices:** one page. A touch plays a sample and chooses the voice, also before anything is downloaded (samples are bundled). Size, progress, cancel, retry and delete are in the same place.
+* **Settings** by category, new: text size, reading at once after pasting, storage. Diagnostics and Developer Mode moved to a page of their own.
+* Failures are one sentence with a way out ("Yeniden dene", "EMA ile oku", "Ses seç"). Technical detail stays in Developer Mode and in the report.
+* New colour roles with light, dark and Increase Contrast values; Liquid Glass for the floating controls on iOS 26, system material before.
+
+### Reading without WebAssembly (Lockdown Mode)
+* EMA, Enpe AI and Antalia-2 Mini also run natively in the app (ONNX Runtime, the engine of the system voice). It reads when the web view has no WebAssembly, when the web engine fails, when its answer is late after a cold start, and when the app leaves the screen. Single texts, long texts, streaming and books are covered. Nobody is asked to switch Lockdown Mode off. Where WebAssembly works, the web engine stays the default.
+* A failure moves the same request to the next engine before anything was heard. The web engine stays loaded for two minutes after a text, so the next one starts at once.
+* The personal dictionary now applies in the same way to Enpe and Antalia in the app: longest match first, Turkish endings, dotted İ.
+
+### Tests and tools
+* The UI flows and the Dynamic Type layout tests had never run in CI; they do now, on iPhone 15 Pro Max and iPhone SE. `scripts/check-test-results.py` fails when a test class runs in no workflow or a skip has no reviewed reason.
+* `scripts/verify-signed-ipa.py` checks the signed app before it is uploaded. `apple-api-check.yml` names marketing versions.
+
 ## Unreleased — voluntary tips (StoreKit 2)
 
 ### Changed

@@ -65,7 +65,7 @@ struct ImportSheet: View {
 
     private var review: some View {
         List {
-            Section {
+            PageSection {
                 VStack(alignment: .leading, spacing: 6) {
                     TextField("Kitap adı", text: title, axis: .vertical).font(.system(.title2, design: .serif).weight(.semibold)).accessibilityFocused($titleFocused).accessibilityIdentifier("bookTitle")
                     ImportFacts(chapters: session.document?.chapters.count ?? 0, characters: session.document?.characterCount ?? 0, voice: voice)
@@ -73,15 +73,15 @@ struct ImportSheet: View {
                 .padding(.vertical, 6)
             }
             if let warnings = session.document?.warnings, !warnings.isEmpty {
-                Section { ForEach(warnings, id: \.self) { Text($0).font(.footnote).foregroundStyle(Palette.secondary) } } header: { SectionTitle("Bilmen gerekenler") }
+                PageSection("Bilmen gerekenler") { ForEach(warnings, id: \.self) { Text($0).font(.footnote).foregroundStyle(Palette.secondary) } }
             }
-            Section {
+            PageSection("Bölümler", note: "Yalnızca seslendirme hakkına sahip olduğun metinleri kullan.") {
                 ForEach(session.document?.chapters ?? []) { chapter in
                     NavigationLink(value: chapter.id) { ChapterRow(title: chapter.title, characters: chapter.text.count) }
                         .swipeActions { Button("Çıkar", role: .destructive) { remove(chapter) } }
                         .accessibilityHint("Bölümü okur ve düzeltirsin")
                 }
-            } header: { SectionTitle("Bölümler") } footer: { SectionNote("Yalnızca seslendirme hakkına sahip olduğun metinleri kullan.") }
+            }
         }
         .pageList().scrollDismissesKeyboard(.interactively)
         .navigationDestination(for: Int.self) { id in ChapterEditor(session: session, id: id) }
