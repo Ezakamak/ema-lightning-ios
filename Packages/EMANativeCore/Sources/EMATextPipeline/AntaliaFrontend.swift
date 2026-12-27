@@ -236,6 +236,12 @@ public final class AntaliaFrontend {
 
     private static let sentenceEnd = JSRegex("(?<=[.?!])\\JSs+"), clauseEnd = JSRegex("(?<=[,;:])\\JSs+")
 
+    /// Chunks for a system request: see `ChunkLimits`.
+    public static func split(_ text: String, limits: ChunkLimits) -> [String] {
+        limits.chunks(sentenceEnd.split(EnpeText.trim(text)).map(EnpeText.trim).filter { !$0.isEmpty }, joining: true)
+            .filter { $0.unicodeScalars.contains(where: Unicode.Scalar.isLetter) }
+    }
+
     /// Sentences packed up to `maximum` characters, longer ones cut at commas, then spaces. The first chunk packs only up to
     /// `first` characters (but always holds the whole first sentence), so playback starts early.
     public static func split(_ text: String, maximum: Int = 300, first: Int = 80) -> [String] {

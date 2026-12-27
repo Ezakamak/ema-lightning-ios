@@ -70,7 +70,7 @@ public final class YazgiSynthesizer: @unchecked Sendable {
 
     /// Loads the package in `directory` (the four graphs, voices.f32 and manifest.json). Sizes are checked here; the
     /// SHA-256 of every file was checked when the pack was downloaded (VoicePackStore).
-    public init(directory: URL, threads: Int = min(4, max(1, ProcessInfo.processInfo.activeProcessorCount))) throws {
+    public init(directory: URL, threads: Int = min(4, max(1, ProcessInfo.processInfo.activeProcessorCount)), spinning: Bool = true) throws {
         let data: Data
         do { data = try Data(contentsOf: directory.appendingPathComponent("manifest.json")) }
         catch { throw Failure(message: "Yazgı paketi eksik: manifest.json okunamadı.") }
@@ -95,7 +95,8 @@ public final class YazgiSynthesizer: @unchecked Sendable {
         }
         var tokens: [String: [Float]] = [:]
         for (i, voice) in manifest.voices.enumerated() { tokens[voice] = Array(floats[(i * perVoice)..<((i + 1) * perVoice)]) }
-        var config = ema_ort_config(intra_op_threads: Int32(threads), enable_cpu_arena: 1, enable_mem_pattern: 1, graph_optimization: 99, execution_provider: 0)
+        var config = ema_ort_config(intra_op_threads: Int32(threads), enable_cpu_arena: 1, enable_mem_pattern: 1, graph_optimization: 99, execution_provider: 0,
+                                    allow_spinning: spinning ? 1 : 0, map_weights: 0, keep_weights_unpacked: 0)
         var error = [CChar](repeating: 0, count: 512)
         var out: OpaquePointer?
         let paths = Self.modelFiles.map { directory.appendingPathComponent($0).path }

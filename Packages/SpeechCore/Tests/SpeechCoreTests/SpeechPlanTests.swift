@@ -38,7 +38,7 @@ final class SpeechPlanTests: XCTestCase {
         let text = String(repeating: "a ", count: SpeechPlan.maximumQuickCharacters)
         XCTAssertThrowsError(try SpeechPlan.make(text: text)) {
             guard case SpeechPlan.PlanError.beyondQuickMode = $0 else { return XCTFail("\($0)") }
-            XCTAssertTrue(($0 as? LocalizedError)?.errorDescription?.contains("sesli kitap") == true)
+            XCTAssertTrue(($0 as? LocalizedError)?.errorDescription?.contains("Kitap olarak aç") == true)
         }
     }
 

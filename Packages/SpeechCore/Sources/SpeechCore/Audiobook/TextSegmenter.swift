@@ -11,8 +11,10 @@ public struct TextSegment: Equatable, Hashable, Codable, Sendable {
 
 /// Splits long text at paragraph, sentence, clause and finally word boundaries. Nothing is dropped or reordered;
 /// only a single "word" longer than the limit is cut (at a character boundary, never inside a grapheme cluster).
+/// Lengths are `SpokenLength`: a page of figures is cut into more parts than a page of prose, because it takes far longer to say.
 public enum TextSegmenter {
-    /// Conservative: the engine accepts 1,000 user-visible characters; leave room for pronunciation hints.
+    /// Conservative: the engine accepts 1,000 user-visible characters; leave room for pronunciation hints. 600 characters of six-digit
+    /// numbers were 227 seconds of audio, more than the web engine can hold; as 600 spoken letters they are 45.
     public static let defaultMaximum = 600
 
     private static let abbreviations: Set<String> = [
@@ -32,13 +34,14 @@ public enum TextSegmenter {
         var result: [TextSegment] = []
         for paragraph in paragraphs(of: text) {
             let sentences = splitSentences(paragraph)
-            var current = ""
+            var current = "", length = 0
             var pieces: [String] = []
             for sentence in sentences {
                 for piece in fit(sentence, maximum: maximum) {
-                    if current.isEmpty { current = piece }
-                    else if current.count + 1 + piece.count <= maximum { current += " " + piece }
-                    else { pieces.append(current); current = piece }
+                    let more = SpokenLength.of(piece)
+                    if current.isEmpty { current = piece; length = more }
+                    else if length + 1 + more <= maximum { current += " " + piece; length += 1 + more }
+                    else { pieces.append(current); current = piece; length = more }
                 }
             }
             if !current.isEmpty { pieces.append(current) }
@@ -49,17 +52,18 @@ public enum TextSegmenter {
         return result
     }
 
-    /// Like `segments(from:maximum:)`, but the first segment is cut short (whole sentences, at most `leading` characters)
+    /// Like `segments(from:maximum:)`, but the first segment is cut short (whole sentences, at most `leading` spoken letters)
     /// so that the first audio is ready quickly; the rest of the original first segment follows as its own segment.
     /// Nothing is dropped or reordered. A `leading` below 20 or not smaller than the first segment changes nothing.
     public static func segments(from text: String, maximum: Int = defaultMaximum, leading: Int) -> [TextSegment] {
         var result = segments(from: text, maximum: maximum)
-        guard leading >= 20, let first = result.first, first.text.count > leading else { return result }
+        guard leading >= 20, let first = result.first, SpokenLength.of(first.text) > leading else { return result }
         let units = splitSentences(first.text).flatMap { fit($0, maximum: leading) }
-        var head = "", taken = 0
+        var head = "", length = 0, taken = 0
         for unit in units {
-            if head.isEmpty { head = unit }
-            else if head.count + 1 + unit.count <= leading { head += " " + unit }
+            let more = SpokenLength.of(unit)
+            if head.isEmpty { head = unit; length = more }
+            else if length + 1 + more <= leading { head += " " + unit; length += 1 + more }
             else { break }
             taken += 1
         }
@@ -148,46 +152,57 @@ public enum TextSegmenter {
         return false
     }
 
-    /// Splits one sentence into pieces of at most `maximum` characters.
+    /// Splits one sentence into pieces of at most `maximum` spoken letters.
     static func fit(_ sentence: String, maximum: Int) -> [String] {
-        if sentence.count <= maximum { return [sentence] }
         var pieces: [String] = []
         var rest = Substring(sentence)
-        // `rest.count` would walk the whole remainder on every pass (quadratic for a book without punctuation).
-        while rest.prefix(maximum + 1).count > maximum {
-            let window = rest.prefix(maximum)
-            let cut = lastBoundary(in: window)
-            if let cut {
+        // Only as much as fits is looked at on each pass; the whole remainder would be quadratic for a book without punctuation.
+        while let end = overflow(of: rest, maximum: maximum) {
+            if let cut = lastBoundary(in: rest, before: end) {
                 let head = rest[rest.startIndex..<cut].trimmingCharacters(in: .whitespaces)
                 if !head.isEmpty { pieces.append(head) }
                 rest = rest[cut...].drop(while: { $0.isWhitespace })
             } else {
-                pieces.append(String(window)) // one word longer than the limit
-                rest = rest.dropFirst(maximum)
+                // One word. A long number may take longer than the limit; only a word with more characters than the limit is cut.
+                let word = rest.prefix(maximum).prefix { !$0.isWhitespace }
+                pieces.append(String(word))
+                rest = rest[word.endIndex...].drop(while: { $0.isWhitespace })
             }
         }
+        if pieces.isEmpty { return [sentence] }
         let tail = rest.trimmingCharacters(in: .whitespaces)
         if !tail.isEmpty { pieces.append(tail) }
         return pieces
     }
 
-    /// Index just after the last clause punctuation (preferred) or the start of the last space, in the window's second half.
-    private static func lastBoundary(in window: Substring) -> Substring.Index? {
-        let floor = window.count / 3
-        var clause: Substring.Index?
-        var space: Substring.Index?
-        var offset = 0
-        var index = window.startIndex
-        while index < window.endIndex {
-            let c = window[index]
-            let next = window.index(after: index)
-            if offset >= floor {
-                if c == "," || c == ";" || c == ":" || c == "—" || c == "–", next < window.endIndex, window[next].isWhitespace { clause = next }
-                if c.isWhitespace { space = index }
-            }
-            index = next; offset += 1
+    /// The first character that no longer fits, nil when everything does.
+    private static func overflow(of text: Substring, maximum: Int) -> Substring.Index? {
+        var length = 0, before: Character = " ", index = text.startIndex
+        while index < text.endIndex {
+            let next = text.index(after: index)
+            length += SpokenLength.weight(of: text[index], before: before, after: next < text.endIndex ? text[next] : " ")
+            if length > maximum { return index }
+            before = text[index]; index = next
         }
-        // A clause cut only counts when followed by whitespace in the full text; the window end is accepted.
-        return clause ?? space
+        return nil
+    }
+
+    /// Index just after the last clause punctuation (preferred) or the start of the last space, in the last two thirds of what fits.
+    /// A space between two digits is the last resort: "0532 123" and "45 67" would be read as two numbers.
+    private static func lastBoundary(in text: Substring, before end: Substring.Index) -> Substring.Index? {
+        let floor = text[..<end].count / 3
+        var clause: Substring.Index?, space: Substring.Index?, betweenDigits: Substring.Index?
+        var offset = 0, previous: Character = " "
+        var index = text.startIndex
+        while index < end {
+            let c = text[index]
+            let next = text.index(after: index), following = next < text.endIndex ? text[next] : " "
+            if offset >= floor {
+                if c == "," || c == ";" || c == ":" || c == "—" || c == "–", next < end, following.isWhitespace { clause = next }
+                if c.isWhitespace { if previous.isNumber, following.isNumber { betweenDigits = index } else { space = index } }
+            }
+            previous = c; index = next; offset += 1
+        }
+        return clause ?? space ?? betweenDigits
     }
 }

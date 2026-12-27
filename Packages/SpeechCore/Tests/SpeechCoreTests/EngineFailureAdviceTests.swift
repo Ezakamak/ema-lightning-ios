@@ -11,7 +11,7 @@ final class EngineFailureAdviceTests: XCTestCase {
             "JavaScript / Worker: WebAssembly is not defined",
         ] {
             XCTAssertEqual(EngineFailureAdvice.kind(forDetail: detail), .webAssemblyUnavailable, detail)
-            XCTAssertTrue(EngineFailureAdvice.userMessage(forDetail: detail).contains("Kilitleme Modu"), detail)
+            XCTAssertTrue(EngineFailureAdvice.userMessage(forDetail: detail).contains("Kilit Modu"), detail)
         }
     }
 
@@ -49,5 +49,13 @@ final class EngineFailureAdviceTests: XCTestCase {
         // 180 s of audio (the engine's maximum) must not hit a 180 s playback limit.
         XCTAssertEqual(EngineTimeBudget.playbackSeconds(audioSeconds: 180), 210)
         XCTAssertEqual(EngineTimeBudget.playbackSeconds(audioSeconds: .nan), 30)
+    }
+
+    func testALackOfMemoryAndADictionaryThatIsTooLongAreNamed() {
+        let memory = "Ses motoru için yeterli bellek yok (41 MB kaldı). Diğer uygulamaları kapatıp yeniden dene."
+        XCTAssertEqual(EngineFailureAdvice.kind(forDetail: memory), .outOfMemory)
+        XCTAssertTrue(EngineFailureAdvice.message(for: .outOfMemory).contains("Bellek yetmedi"))
+        XCTAssertTrue(EngineFailureAdvice.isAboutTheDictionary("Telaffuz kuralları metni çok uzattı. Uzun okunuşları kısalt."))
+        XCTAssertFalse(EngineFailureAdvice.isAboutTheDictionary("Metinde okunabilir Türkçe sözcük bulunamadı"))
     }
 }

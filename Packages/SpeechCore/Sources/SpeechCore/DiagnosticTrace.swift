@@ -111,6 +111,14 @@ public struct DiagnosticTrace: Sendable {
         terminal = true
     }
 
+    /// The engine continues on another path: stages after the validation start over, the event list keeps what happened.
+    public mutating func reroute(reason: String, requestID: UUID, now: TimeInterval) {
+        guard requestID == id, !terminal else { return }
+        for stage in EMAStage.allCases where stage != .button && stage != .validation { records[stage] = StageRecord(stage: stage) }
+        lastSuccess = [.validation, .button].first { records[$0]?.status == .success }
+        note("↪️ " + reason, now: now)
+    }
+
     public mutating func cancel(requestID: UUID, now: TimeInterval) {
         guard requestID == id, !terminal else { return }
         for stage in EMAStage.allCases {

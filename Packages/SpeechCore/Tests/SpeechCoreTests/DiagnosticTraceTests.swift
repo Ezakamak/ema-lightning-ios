@@ -50,4 +50,17 @@ final class DiagnosticTraceTests: XCTestCase {
         let once = DiagnosticPrivacy.sanitize("http://127.0.0.1:90/12345678-1234-1234-1234-123456789abc/worker.js?request=SECRET", sensitive: [])
         XCTAssertEqual(DiagnosticPrivacy.sanitize(once, sensitive: []), once)
     }
+
+    func testRerouteLetsTheNextPathReportItsOwnStages() {
+        let id = UUID(); var t = DiagnosticTrace(id: id, engine: "EMA", now: 0)
+        for stage in [EMAStage.button, .validation, .engine] { t.transition(stage, to: .running, requestID: id, now: 1); t.transition(stage, to: .success, requestID: id, now: 1) }
+        t.transition(.page, to: .running, requestID: id, now: 2)
+        t.reroute(reason: "webAssembly", requestID: UUID(), now: 3); XCTAssertEqual(t.records[.page]?.status, .running, "another request")
+        t.reroute(reason: "webAssembly", requestID: id, now: 3)
+        XCTAssertEqual(t.records[.engine]?.status, .waiting); XCTAssertEqual(t.records[.page]?.status, .waiting); XCTAssertEqual(t.records[.button]?.status, .success)
+        XCTAssertEqual(t.lastSuccess, .validation); XCTAssertNil(t.firstFailure); XCTAssertFalse(t.terminal)
+        XCTAssertTrue(t.transition(.engine, to: .running, requestID: id, now: 4))
+        t.fail(.engine, message: "x", requestID: id, now: 5); t.reroute(reason: "late", requestID: id, now: 6)
+        XCTAssertEqual(t.firstFailure, .engine, "a finished trace is not reopened")
+    }
 }

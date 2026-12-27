@@ -6,8 +6,8 @@ public enum TextDecodingError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .empty: return "Dosya boş."
-        case .binary: return "Dosya metin gibi görünmüyor (ikili veri)."
-        case .undecodable: return "Metin kodlaması çözülemedi. Dosyayı UTF-8 olarak kaydedip tekrar deneyin."
+        case .binary: return "Bu dosyada okunacak yazı yok."
+        case .undecodable: return "Dosyadaki harfler okunamadı. Dosyayı UTF-8 olarak kaydedip yeniden dene."
         }
     }
 }

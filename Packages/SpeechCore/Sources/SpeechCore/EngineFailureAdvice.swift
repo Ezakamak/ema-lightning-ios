@@ -25,7 +25,7 @@ public enum EngineFailureAdvice {
     public static let wasmUnavailableCode = "EMA_WASM_UNAVAILABLE"
 
     public enum Kind: String, Sendable, Equatable {
-        case webAssemblyUnavailable, webContentTerminated, localConnectionFailed, timedOut
+        case webAssemblyUnavailable, webContentTerminated, localConnectionFailed, timedOut, outOfMemory
     }
 
     public static func kind(forDetail detail: String) -> Kind? {
@@ -42,26 +42,55 @@ public enum EngineFailureAdvice {
         if (text.contains("nsurlerrordomain") && connectionCodes.contains(where: text.contains)) || text.contains("could not connect to the server") {
             return .localConnectionFailed
         }
+        // The native engines measure how much is left. An "out of memory" of the web engine also follows other causes and stays unnamed.
+        if text.contains("yeterli bellek yok") { return .outOfMemory }
         if text.contains("zaman aşımı") || text.contains("süresi aşıldı") || text.contains("doğrulanmış tamamlanma olayı alınamadı") { return .timedOut }
         return nil
+    }
+
+    /// Messages of worker.js, alt/*-worker.js and text-preparation.js that blame the text: no engine can speak it. A test compares
+    /// them with the scripts.
+    static let textProblems = ["Metinde okunabilir Türkçe sözcük bulunamadı", "Invalid text (maximum 1000 user-visible characters)", "Telaffuz kuralları metni çok uzattı"]
+    /// The text itself cannot be spoken: trying again, or another voice, does not help.
+    public static func isAboutTheText(_ detail: String) -> Bool { textProblems.contains(where: detail.contains) }
+    /// Not the words of the text but how the dictionary spells them out makes it too long.
+    public static func isAboutTheDictionary(_ detail: String) -> Bool { detail.contains("Telaffuz kuralları metni çok uzattı") }
+
+    /// Why the web path failed, for the decision whether another engine speaks the text (`EngineRouting.next`).
+    public static func category(forWebDetail detail: String) -> EngineFailureCategory {
+        switch kind(forDetail: detail) {
+        case .webAssemblyUnavailable: return .webAssemblyMissing
+        case .webContentTerminated: return .webContentTerminated
+        case .localConnectionFailed: return .localConnection
+        case .timedOut: return .webStalled
+        case .outOfMemory: return .webRuntime
+        case nil: break
+        }
+        if textProblems.contains(where: detail.contains) { return .invalidText }
+        if detail.contains("180 second") { return .audioTooLong }
+        if detail.contains("empty/silent audio") { return .silentOutput }
+        return .webRuntime
     }
 
     public static func message(for kind: Kind) -> String {
         switch kind {
         case .webAssemblyUnavailable:
-            return "Uygulama içi sesler bu cihazda çalışamıyor: ses motorunun ihtiyaç duyduğu WebAssembly kapalı. Bu genellikle Kilitleme Modu açıkken olur (Ayarlar > Gizlilik ve Güvenlik > Kilitleme Modu). Kilitleme Modu açıksa, bu ayar kapalıyken yeniden dene. VoiceOver’daki “EMA Lightning – Türkçe” sistem sesi bundan etkilenmez."
+            // Only seen when the native engine could not take over either. Lockdown Mode protects its user and stays on.
+            return "Kilit Modu açık ve ses bu kez hazırlanamadı. Uygulamayı kapatıp yeniden aç."
         case .webContentTerminated:
-            return "Ses motorunun çalıştığı süreç iOS tarafından kapatıldı; bu çoğunlukla bellek yetersizliğinde olur. Diğer uygulamaları kapatıp daha kısa bir metinle yeniden dene."
+            return "iOS okumayı durdurdu. Bu çoğunlukla bellek azalınca olur. Kullanmadığın uygulamaları kapatıp yeniden dene."
         case .localConnectionFailed:
-            return "Ses motoru uygulamanın kendi içindeki yerel bağlantıyı (127.0.0.1) kuramadı. VPN, içerik filtresi veya cihaz yönetim profili bu bağlantıyı engelliyor olabilir; bunları geçici olarak kapatıp yeniden dene."
+            return "Ses hazırlanamadı. VPN ya da içerik engelleyici kullanıyorsan kısa süre kapatıp yeniden dene."
         case .timedOut:
-            return "Ses üretimi zamanında tamamlanmadı. Daha kısa bir metinle yeniden dene; sorun sürerse tanılama raporunu bize gönder."
+            return "Ses zamanında hazırlanamadı. Yeniden dene. Yine olmazsa Ayarlar’daki Tanılama sayfasından raporu bize gönder."
+        case .outOfMemory:
+            return "Bellek yetmedi. Kullanmadığın uygulamaları kapat, sonra yeniden dene."
         }
     }
 
     /// The text for the error card: the advice when the failure is recognised, otherwise the technical detail.
     public static func userMessage(forDetail detail: String) -> String {
         guard let kind = kind(forDetail: detail) else { return detail }
-        return message(for: kind) + " (Teknik ayrıntılar: Ayarlar > Geliştirici Modu > tanılama raporu.)"
+        return message(for: kind) + " (Teknik ayrıntılar: Ayarlar > Tanılama.)"
     }
 }

@@ -20,8 +20,13 @@ public enum ImportLimits {
 public struct ImportedDocument: Equatable, Codable, Sendable {
     public var title: String
     public var chapters: [ImportedChapter]
+    /// What to know about the text before listening to it.
     public var warnings: [String]
-    public init(title: String, chapters: [ImportedChapter], warnings: [String] = []) { self.title = title; self.chapters = chapters; self.warnings = warnings }
+    /// What of the file is not in the text. This has to be said even where nobody looks at the document first.
+    public var missing: [String]
+    public init(title: String, chapters: [ImportedChapter], warnings: [String] = [], missing: [String] = []) {
+        self.title = title; self.chapters = chapters; self.warnings = warnings; self.missing = missing
+    }
     public var characterCount: Int { chapters.reduce(0) { $0 + $1.text.count } }
 }
 
@@ -30,12 +35,12 @@ public enum DocumentImportError: Error, LocalizedError, Equatable {
     public var errorDescription: String? {
         switch self {
         case .empty: return "Dosya boş."
-        case .tooLarge(let mb): return "Dosya çok büyük (\(mb) MB üstü desteklenmiyor)."
-        case .unsupported(let t): return "Desteklenmeyen dosya türü: \(t). TXT, EPUB veya PDF seçin."
-        case .noText: return "Belgede okunabilir metin bulunamadı. PDF taranmış (görüntü) bir belge olabilir: uygulama görüntüden metin tanımaz (OCR yok). Metin katmanlı bir PDF, EPUB veya TXT seçin."
-        case .tooLong(let limit): return "Belge çok uzun (\(limit.formatted()) karakter üstü desteklenmiyor). Kitabı bölümlere ayırıp ayrı ayrı içe aktarın."
-        case .corruptPDF: return "PDF açılamadı; dosya bozuk veya eksik indirilmiş olabilir."
-        case .lockedPDF: return "PDF parola korumalı. Parola aşılmaz; korumasız bir kopya seçin."
+        case .tooLarge(let mb): return "Dosya çok büyük. En çok \(mb) MB olabilir."
+        case .unsupported(let t): return "\(t.isEmpty ? "Bu dosya türü" : ".\(t.lowercased()) dosyaları") açılamıyor. PDF, EPUB ya da TXT seç."
+        case .noText: return "Bu dosyada okunacak yazı bulunamadı. Sayfalar taranmış resimse uygulama onları okuyamaz. Yazısı seçilebilen bir PDF, EPUB ya da TXT seç."
+        case .tooLong(let limit): return "Kitap çok uzun, en çok \(limit.formatted()) karakter olabilir. Dosyayı bölüp parçalarını ayrı ayrı aç."
+        case .corruptPDF: return "PDF açılamadı. Dosya bozuk ya da eksik inmiş olabilir."
+        case .lockedPDF: return "Bu PDF parolayla korunuyor. Parolasız bir kopyasını seç."
         }
     }
 }
@@ -94,14 +99,14 @@ public enum EPUBReader {
         }
 
         var chapters: [ImportedChapter] = []
-        var warnings: [String] = []
+        var warnings: [String] = [], missing: [String] = []
         for ref in spine where ref.linear {
             guard let item = manifest[ref.idref], item.type.contains("html") || item.type.contains("xml") else { continue }
             let path = resolve(item.href)
             let raw: Data
             do { raw = try zip.read(path) }
             catch ZipError.encrypted { throw ZipError.encrypted }
-            catch { warnings.append("Okunamayan bölüm dosyası: \(path)"); continue }
+            catch { if missing.isEmpty { missing.append("Bir bölüm okunamadığı için atlandı.") } else { missing = ["Bazı bölümler okunamadığı için atlandı."] }; continue }
             let html = String(data: raw, encoding: .utf8) ?? String(decoding: raw, as: UTF8.self)
             let extracted = HTMLText.extract(html)
             let text = TextCleaning.normalize(extracted.text).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -113,9 +118,9 @@ public enum EPUBReader {
         let stripped = ProjectGutenberg.strip(chapters: chapters)
         if stripped.removed {
             chapters = stripped.chapters
-            warnings.append("Project Gutenberg başlık ve lisans metni çıkarıldı (kitap metni korundu).")
+            warnings.append("Baştaki ve sondaki Project Gutenberg lisans yazısı çıkarıldı.")
         }
-        return ImportedDocument(title: title.isEmpty ? "Kitap" : title, chapters: chapters, warnings: warnings)
+        return ImportedDocument(title: title.isEmpty ? "Kitap" : title, chapters: chapters, warnings: warnings, missing: missing)
     }
 
     private static func collectNavTitles(_ html: String, navBase: String, into titles: inout [String: String]) {

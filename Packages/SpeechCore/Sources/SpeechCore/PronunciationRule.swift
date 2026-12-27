@@ -10,6 +10,15 @@ public struct PronunciationRule: Codable, Hashable, Identifiable, Sendable {
     public init(word: String, pronunciation: String, category: String = "Kişisel") {
         self.word = word; self.pronunciation = pronunciation; self.category = category
     }
+    /// The names on this app's own pages, as they are said. With EMA as the voice of VoiceOver the app is read by itself, and it spelled out
+    /// its own name ("e me a"). The ready list is pinned and comes from the central dictionary, so these stand beside it; the user's own
+    /// reading of a word still comes first.
+    public static let appNames: [PronunciationRule] = [
+        ("EMA", "ema"), ("EMA Lightning", "ema laytning"), ("VoiceOver", "voys ovır"),
+        ("Antalia-2 Mini", "antalya iki mini"), ("Antalia-2", "antalya iki"), ("Antalia", "antalya"),
+        ("MB", "megabayt"), ("GB", "gigabayt"),
+    ].map { PronunciationRule(word: $0.0, pronunciation: $0.1, category: "Uygulama") }
+
     /// ASCII brands also accept dotted İ (İphone). Turkish words retain the i/ı distinction.
     public static func key(_ value: String) -> String {
         let value = value.precomposedStringWithCanonicalMapping
@@ -37,8 +46,8 @@ public struct PronunciationRule: Codable, Hashable, Identifiable, Sendable {
         case word, pronunciation
         public var errorDescription: String? {
             switch self {
-            case .word: return "Kelime veya ifade 1–64 karakter olmalı ve en az bir harf içermeli."
-            case .pronunciation: return "Okunuşu Türkçe harflerle yazın; örneğin Ayfon veya çet ci pi ti. En fazla 128 karakter kullanın."
+            case .word: return "Kelimede en az bir harf olmalı. En çok 64 karakter yazabilirsin."
+            case .pronunciation: return "Okunuşu yalnızca harflerle yaz, örneğin “ayfon” ya da “çet ci pi ti”. En çok 128 karakter yazabilirsin."
             }
         }
     }

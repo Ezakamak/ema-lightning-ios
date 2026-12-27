@@ -31,6 +31,22 @@ static int32_t fail(const OrtApi *api, OrtStatus *status, char *error, size_t er
 }
 #define CHECK(call) do { OrtStatus *_s = (call); if (_s) return fail(api, _s, error, error_len); } while (0)
 
+OrtStatus *ema_session_options(const OrtApi *api, const ema_ort_config *config, OrtSessionOptions **out) {
+    const int32_t level = config ? config->graph_optimization : 99;
+    OrtStatus *s = api->CreateSessionOptions(out);
+    if (s) { *out = NULL; return s; }
+    if (config && config->intra_op_threads > 0) s = api->SetIntraOpNumThreads(*out, config->intra_op_threads);
+    if (!s) s = api->SetInterOpNumThreads(*out, 1);
+    if (!s) s = api->SetSessionGraphOptimizationLevel(*out, level == 0 ? ORT_DISABLE_ALL : level == 1 ? ORT_ENABLE_BASIC
+                                                                : level == 2 ? ORT_ENABLE_EXTENDED : ORT_ENABLE_ALL);
+    if (!s && config && !config->enable_cpu_arena) s = api->DisableCpuMemArena(*out);
+    if (!s && config && !config->enable_mem_pattern) s = api->DisableMemPattern(*out);
+    if (!s && config && !config->allow_spinning) s = api->AddSessionConfigEntry(*out, "session.intra_op.allow_spinning", "0");
+    if (!s && config && config->keep_weights_unpacked) s = api->AddSessionConfigEntry(*out, "session.disable_prepacking", "1");
+    if (s) { api->ReleaseSessionOptions(*out); *out = NULL; }
+    return s;
+}
+
 void ema_ort_destroy(ema_ort_runtime *rt) {
     if (!rt) return;
     const OrtApi *api = rt->api;
@@ -44,7 +60,8 @@ void ema_ort_destroy(ema_ort_runtime *rt) {
 }
 
 int32_t ema_ort_create(const char *text_model, const char *sound_model, const char *decoder_model,
-                       const ema_ort_config *config, ema_ort_runtime **out, char *error, size_t error_len) {
+                       const ema_ort_config *config, ema_ort_should_stop should_stop, void *stop_context,
+                       ema_ort_runtime **out, char *error, size_t error_len) {
     *out = NULL;
     const OrtApi *api = OrtGetApiBase()->GetApi(ORT_API_VERSION);
     if (!api) { if (error) snprintf(error, error_len, "ONNX Runtime API %d unavailable", ORT_API_VERSION); return EMA_ORT_ERROR; }
@@ -58,19 +75,14 @@ int32_t ema_ort_create(const char *text_model, const char *sound_model, const ch
     OrtStatus *s;
 #define STEP(call) do { s = (call); if (s) { int32_t c = fail(api, s, error, error_len); ema_ort_destroy(rt); return c; } } while (0)
     STEP(api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "ema", &rt->env));
-    STEP(api->CreateSessionOptions(&rt->options));
-    int32_t threads = config ? config->intra_op_threads : 0;
-    if (threads > 0) STEP(api->SetIntraOpNumThreads(rt->options, threads));
-    STEP(api->SetInterOpNumThreads(rt->options, 1));
-    int32_t level = config ? config->graph_optimization : 99;
-    GraphOptimizationLevel opt = level == 0 ? ORT_DISABLE_ALL : level == 1 ? ORT_ENABLE_BASIC : level == 2 ? ORT_ENABLE_EXTENDED : ORT_ENABLE_ALL;
-    STEP(api->SetSessionGraphOptimizationLevel(rt->options, opt));
-    if (config && !config->enable_cpu_arena) STEP(api->DisableCpuMemArena(rt->options));
-    if (config && !config->enable_mem_pattern) STEP(api->DisableMemPattern(rt->options));
+    STEP(ema_session_options(api, config, &rt->options));
     STEP(api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &rt->memory));
-    STEP(api->CreateSession(rt->env, text_model, rt->options, &rt->text));
-    STEP(api->CreateSession(rt->env, sound_model, rt->options, &rt->sound));
-    STEP(api->CreateSession(rt->env, decoder_model, rt->options, &rt->decoder));
+    const char *models[3] = {text_model, sound_model, decoder_model};
+    OrtSession **sessions[3] = {&rt->text, &rt->sound, &rt->decoder};
+    for (int i = 0; i < 3; i++) {
+        if (should_stop && should_stop(stop_context)) { ema_ort_destroy(rt); return EMA_ORT_CANCELLED; }
+        STEP(ema_create_session(api, rt->env, models[i], config, rt->options, sessions[i]));
+    }
 #undef STEP
     *out = rt;
     return EMA_ORT_OK;
@@ -88,6 +100,10 @@ void ema_ort_run_terminate(ema_ort_run *run) {
     if (!run) return;
     OrtStatus *s = run->api->RunOptionsSetTerminate(run->options);
     if (s) run->api->ReleaseStatus(s);
+}
+void ema_ort_run_shrink(ema_ort_run *run, int32_t shrink) {
+    OrtStatus *s = run->api->AddRunConfigEntry(run->options, "memory.enable_memory_arena_shrinkage", shrink ? "cpu:0" : "");
+    if (s) run->api->ReleaseStatus(s);      // a session without an arena has nothing to give back
 }
 void ema_ort_run_release(ema_ort_run *run) {
     if (!run) return;
@@ -205,17 +221,8 @@ int32_t ema_onnx_create(const char *model, const ema_ort_config *config, ema_onn
     session->api = api;
     OrtSessionOptions *options = NULL;
     OrtStatus *s = api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "ema", &session->env);
-    if (!s) s = api->CreateSessionOptions(&options);
-    if (!s && config && config->intra_op_threads > 0) s = api->SetIntraOpNumThreads(options, config->intra_op_threads);
-    if (!s) s = api->SetInterOpNumThreads(options, 1);
-    if (!s) {
-        int32_t level = config ? config->graph_optimization : 99;
-        s = api->SetSessionGraphOptimizationLevel(options, level == 0 ? ORT_DISABLE_ALL : level == 1 ? ORT_ENABLE_BASIC
-                                                                 : level == 2 ? ORT_ENABLE_EXTENDED : ORT_ENABLE_ALL);
-    }
-    if (!s && config && !config->enable_cpu_arena) s = api->DisableCpuMemArena(options);
-    if (!s && config && !config->enable_mem_pattern) s = api->DisableMemPattern(options);
-    if (!s) s = api->CreateSession(session->env, model, options, &session->session);
+    if (!s) s = ema_session_options(api, config, &options);
+    if (!s) s = ema_create_session(api, session->env, model, config, options, &session->session);
     if (options) api->ReleaseSessionOptions(options);
     if (s) { int32_t code = fail(api, s, error, error_len); ema_onnx_destroy(session); return code; }
     *out = session;

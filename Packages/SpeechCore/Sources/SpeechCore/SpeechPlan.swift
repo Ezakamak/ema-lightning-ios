@@ -16,7 +16,7 @@ public enum SpeechPlan: Equatable, Sendable {
         public var errorDescription: String? {
             switch self {
             case .emptyText: return SpeechRequest.ValidationError.emptyText.errorDescription
-            case .beyondQuickMode: return "Bu metin çok uzun. Kitap uzunluğundaki metinler için ‘Uzun metin / sesli kitap…’ bölümünü kullan; orada bölümler, duraklatma ve dışa aktarma var."
+            case .beyondQuickMode: return "Bu metin bir sesli kitap kadar uzun. Kitap olarak açarsan istediğin yerde bırakıp sonra oradan sürdürebilirsin."
             }
         }
     }
