@@ -486,7 +486,8 @@ final class AccessibilityUITests: XCTestCase {
         XCTAssertEqual(book.label, "Sahil Defteri"); XCTAssertTrue((book.value as? String ?? "").contains("Kitap"), "\(String(describing: book.value))")
         try auditWholeScreen("library-with-book", passes: 1)
         if driver.playPause.exists { driver.playPause.tap() }      // the audit of a slow machine may outlast the sound
-        book.press(forDuration: 1.2)
+        // The menu by its visible button: a long press reaches the app as a tap when the machine stalls, and opens the book.
+        app.buttons["Diğer, Sahil Defteri"].tap()
         XCTAssertTrue(app.buttons["Paylaş…"].waitForExistence(timeout: 5))
         app.buttons["Paylaş…"].tap()
         let start = app.buttons["prepareBook"], finished = app.buttons["shareBookM4A"]
