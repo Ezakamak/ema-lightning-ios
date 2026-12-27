@@ -13,6 +13,8 @@ struct AlternativeVoicesView: View {
     @ObservedObject var model: SpeechViewModel
     /// The Enpe store the speech view model was created with; the other packs come from the shared catalog.
     @ObservedObject var store: VoicePackStore
+    @ObservedObject private var catalog = VoicePackCatalog.shared
+    @ObservedObject private var systemVoices = SystemVoicePublisher.shared
 
     init(model: SpeechViewModel, store: VoicePackStore) {
         self.model = model
@@ -39,8 +41,20 @@ struct AlternativeVoicesView: View {
             } header: { Text("Ses motoru") } footer: {
                 Text("Diğer sesler isteğe bağlıdır: yalnızca sen istersen indirilir, çevrimdışı çalışır ve istediğin zaman silinebilir.")
             }
+            if catalog.anyInstalled { systemVoiceSection }
         }
         .navigationTitle("Alternatif sesler").navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var systemVoiceSection: some View {
+        Section {
+            Toggle("İndirilen sesleri VoiceOver’da göster", isOn: $systemVoices.isEnabled)
+                .disabled(!systemVoices.isSupported).accessibilityIdentifier("systemVoicesToggle")
+            Text(systemVoices.statusText).font(.footnote).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("systemVoicesStatus")
+        } header: { Text("Sistem sesi · Deneysel") } footer: {
+            Text("Açınca indirdiğin sesler Ayarlar > Erişilebilirlik > VoiceOver > Konuşma altında, Türkçe sesler arasında “Enpe AI” ve “Antalia-2 Mini” adıyla listelenir. Bu özellik iPhone’larda henüz ölçülmedi: konuşma EMA’dan geç başlayabilir. Bellek yetmezse veya ses silinirse metni EMA Lightning okur; VoiceOver sessiz kalmaz.")
+        }
     }
 }
 
@@ -251,7 +265,7 @@ private struct VoicePackSections: View {
                 Button("EMA Lightning’e dön") { model.choice = .ema }.disabled(model.isGenerating)
             }
         } header: { Text("Ses seç") } footer: {
-            Text("Seçtiğin ses Oluştur ekranında ve yeni sesli kitaplarda kullanılır.")
+            Text("Seçtiğin ses Oluştur ekranında ve yeni sesli kitaplarda kullanılır. VoiceOver’ın sesi ayrıdır: “Alternatif sesler” ekranındaki “Sistem sesi · Deneysel” bölümünü açıp iOS Ayarları’ndan seçersin.")
         }
     }
 }

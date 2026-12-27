@@ -143,6 +143,7 @@ final class SpeechViewModel: ObservableObject {
         let packs = voicePacks ?? VoicePackStore()
         self.voicePacks = packs
         VoicePackCatalog.shared.adopt(packs)
+        SystemVoicePublisher.shared.start()
         alternativeVoiceID = defaults.string(forKey: Self.voiceKey).flatMap { id in VoicePack.pack(forVoice: id) != nil ? id : nil } ?? packs.pack.voices[0].id
         ema.voiceDirectory = { VoicePackCatalog.shared.installedDirectory(forVoice: $0) }
         acceleration = defaults.string(forKey: Self.accelerationKey).flatMap(Acceleration.init(rawValue:)) ?? .automatic
@@ -219,7 +220,9 @@ final class SpeechViewModel: ObservableObject {
             catch {
                 guard self.requestID == id, !Task.isCancelled else { return }
                 let detail = self.diagnostics.trace?.firstFailure.flatMap { self.diagnostics.trace?.records[$0]?.detail } ?? self.diagnostics.clean(error.localizedDescription)
-                self.errorMessage = detail
+                // A recognised failure (no WebAssembly, WebContent killed, blocked loopback, time limit) gets one actionable
+                // sentence; the technical detail stays in the diagnostics report.
+                self.errorMessage = EngineFailureAdvice.userMessage(forDetail: detail)
                 if self.diagnostics.trace?.firstFailure == nil {
                     self.diagnostics.fail(self.diagnostics.currentStage ?? .engine, error: detail, id: id)
                 }

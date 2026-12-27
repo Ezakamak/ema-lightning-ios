@@ -15,6 +15,7 @@ The system voice cannot run inside WebKit, so 1.3.0 adds a second, fully native 
 * Normalizer: 449/449 corpus items identical WASM vs native (`tests/test-normalizer-parity.mjs`).
 * Inference: `tests/fixtures/ema-reference.json` is recorded from the shipped JS + onnxruntime-web pipeline; Swift tests compare plan, noise, latent heads and audio against it.
 * Deterministic seeds are shared with the Studio engine.
+* Optional voices (Enpe, Antalia-2 Mini): `Voices/` and the text front ends in `EMATextPipeline`, compared with the shipped JavaScript by `AlternativeVoiceParityTests` (`scripts/voicepack/make-parity-reference.mjs` records the reference). Status and limits: `VOICEOVER-ALT-VOICES.tr.md`.
 
 ## Known differences and limits
 * Pitch is not supported by the model; the provider ignores it (documented, not faked).

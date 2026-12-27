@@ -26,10 +26,14 @@ Durum değerleri: PASS / FAIL / BLOCKED / NOT RUN. Mevcut durum: **tümü NOT RU
 | 20 | Studio WASM motoru hâlâ varsayılan ve çalışıyor | NOT RUN |
 | 21 | Apple önizleme EMA sağlayıcı sesini seçmiyor | NOT RUN |
 | 22 | Cihaz yeniden başlatma sonrası ses listede | NOT RUN |
+| 23 | Alternatif sesler (deneysel seçenek açık) VoiceOver listesinde; kapatınca kayboluyor | NOT RUN |
+| 24 | Enpe ve Antalia ile VoiceOver: tepe bellek, ilk ses, üretim hızı çarpanı, kesinti | NOT RUN |
+| 25 | Seçili alternatif sesin paketi silinince VoiceOver EMA ile konuşmayı sürdürüyor | NOT RUN |
+| 26 | Eski sürümden güncelleme: indirilmiş paket yeniden indirme istemiyor | NOT RUN |
 
 ## Sesli kitap akışı — ek cihaz maddeleri (2026-12-18, hiçbiri çalıştırılmadı)
 
-Yukarıdaki 22 adım değişmedi. Aşağıdakiler yeni Uzun metin / sesli kitap özelliği içindir.
+Yukarıdaki 22 adım (23–26 alternatif sesler için eklendi) değişmedi. Aşağıdakiler yeni Uzun metin / sesli kitap özelliği içindir.
 
 | # | Madde | Durum |
 | --- | --- | --- |

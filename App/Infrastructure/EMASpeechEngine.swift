@@ -32,6 +32,8 @@ struct EMATiming {
 /// Faults are explicit test inputs. Production always uses the real bundled worker/models.
 enum EMATestFault: String {
     case none, missingWorker, thrownWorker, stalledWorker, unresolvedPromise, bridgeNeverReady
+    /// The page runs without WebAssembly, as in Lockdown Mode (WebKit removes it from app web views).
+    case webAssemblyUnavailable
     var workerFile: String {
         switch self {
         case .missingWorker: return "missing-worker.js"
@@ -263,9 +265,12 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         let operationID = op.id
         return try await withTaskCancellationHandler {
             defer { teardown(op) }
+            // Grows with the text and stops before playback (see EngineTimeBudget): a slow device must not lose a request that
+            // is still producing audio, and a long result must not be cut off while it is being played.
+            let budget = EngineTimeBudget.overallSeconds(base: timing.overall, characters: request.text.count)
             op.overallTimer = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(self?.timing.overall ?? 180)) } catch { return }
-                self?.abort(operationID, error: Failure(message: "180 saniyelik genel işlem süresi aşıldı. Beklenen aşama: \(self?.diagnostics.currentStage?.title ?? "bilinmiyor")."))
+                do { try await Task.sleep(for: .seconds(budget)) } catch { return }
+                self?.abort(operationID, error: Failure(message: "\(Int(budget)) saniyelik genel işlem süresi aşıldı. Beklenen aşama: \(self?.diagnostics.currentStage?.title ?? "bilinmiyor")."))
             }
             do {
                 try await bootServerAndPage(op)
@@ -297,6 +302,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
                 let speech = RenderedSpeech(wav: wav, sampleCount: count, sampleRate: rate, rms: rms, normalizedText: normalized)
                 try await onRendered?(speech)
                 try ensureActive(op)
+                op.overallTimer?.cancel(); op.overallTimer = nil   // playback is timed by its own, audio-length watchdog
                 if shouldPlay { try await play(speech, op: op) }
                 return speech
             } catch {
@@ -322,9 +328,10 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         let operationID = op.id
         return try await withTaskCancellationHandler {
             defer { teardown(op) }
+            let budget = EngineTimeBudget.overallSeconds(base: timing.overall, characters: request.text.count)
             op.overallTimer = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(self?.timing.overall ?? 180)) } catch { return }
-                self?.abort(operationID, error: Failure(message: "180 saniyelik genel işlem süresi aşıldı (Core ML)."))
+                do { try await Task.sleep(for: .seconds(budget)) } catch { return }
+                self?.abort(operationID, error: Failure(message: "\(Int(budget)) saniyelik genel işlem süresi aşıldı (Core ML)."))
             }
             do {
                 let speech: RenderedSpeech
@@ -338,6 +345,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
                 try ensureActive(op)
                 try await onRendered?(speech)
                 try ensureActive(op)
+                op.overallTimer?.cancel(); op.overallTimer = nil   // playback is timed by its own, audio-length watchdog
                 if shouldPlay { try await play(speech, op: op) }
                 return speech
             } catch {
@@ -591,9 +599,10 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         }
         // The per-request watchdog restarts for every part: a long book must not trip the single-request time limit.
         op.overallTimer?.cancel()
+        let budget = EngineTimeBudget.overallSeconds(base: timing.overall, characters: request.text.count)
         op.overallTimer = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(self?.timing.overall ?? 180)) } catch { return }
-            self?.abort(operationID, error: Failure(message: "180 saniyelik parça süresi aşıldı. Beklenen aşama: \(self?.diagnostics.currentStage?.title ?? "bilinmiyor")."))
+            do { try await Task.sleep(for: .seconds(budget)) } catch { return }
+            self?.abort(operationID, error: Failure(message: "\(Int(budget)) saniyelik parça süresi aşıldı. Beklenen aşama: \(self?.diagnostics.currentStage?.title ?? "bilinmiyor")."))
         }
         defer { if active?.id == operationID { op.overallTimer?.cancel(); op.overallTimer = nil } }
         do {
@@ -652,25 +661,33 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         try Task.checkCancellation()
         guard active?.id == op.id else { throw CancellationError() }
     }
-    private func stage(_ stage: EMAStage, _ status: DiagnosticStatus, op: Operation, detail: String = "") {
+    private func stage(_ stage: EMAStage, _ status: DiagnosticStatus, op: Operation, detail: String = "", seconds: Double? = nil) {
         guard active?.id == op.id else { return }
         guard diagnostics.update(stage, status, id: op.diagnosticID, detail: detail) else { return }
         op.timers[stage]?.cancel(); op.timers[stage] = nil
-        if status == .running {
-            let seconds = timing.seconds(for: stage)
-            let id = op.id
-            op.timers[stage] = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
-                self?.abort(id, error: Failure(message: "\(stage.title): \(Int(seconds)) s boyunca doğrulanmış tamamlanma olayı alınamadı."), preferred: stage)
-            }
+        if status == .running { armWatchdog(stage, op: op, seconds: seconds ?? timing.seconds(for: stage)) }
+    }
+    private func armWatchdog(_ stage: EMAStage, op: Operation, seconds: Double) {
+        op.timers[stage]?.cancel()
+        let id = op.id
+        op.timers[stage] = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+            self?.abort(id, error: Failure(message: "\(stage.title): \(Int(seconds)) s boyunca doğrulanmış tamamlanma olayı alınamadı."), preferred: stage)
         }
+    }
+    /// A Worker progress event (one piece, sentence or chunk finished) proves the running stage is not stalled: its
+    /// watchdog restarts, so it measures the time without progress instead of the length of the whole text.
+    private func progressed(_ stage: EMAStage, op: Operation) {
+        guard active?.id == op.id, op.timers[stage] != nil, diagnostics.trace?.records[stage]?.status == .running else { return }
+        armWatchdog(stage, op: op, seconds: timing.seconds(for: stage))
     }
     private func loadPage(_ op: Operation) async throws {
         guard let url = op.origin else { throw Failure(message: "Yerel sunucu URL’si üretilemedi.") }
         stage(.page, .running, op: op)
         let controller = webView.configuration.userContentController
         controller.removeAllUserScripts()
-        let script = "window.__EMA_REQUEST_ID__ = '\(op.id.uuidString)'; window.__EMA_HIDE_READY__ = \(fault == .bridgeNeverReady ? "true" : "false");"
+        var script = "window.__EMA_REQUEST_ID__ = '\(op.id.uuidString)'; window.__EMA_HIDE_READY__ = \(fault == .bridgeNeverReady ? "true" : "false");"
+        if fault == .webAssemblyUnavailable { script += " delete globalThis.WebAssembly;" }
         controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         try await withCheckedThrowingContinuation { continuation in
             op.load = continuation
@@ -693,7 +710,8 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         guard audio.prepareToPlay() else { throw Failure(message: "AVAudioPlayer.prepareToPlay false döndürdü.") }
         player = audio
         stage(.player, .success, op: op, detail: "WAV çözüldü, oynatıcı ve ses oturumu hazır")
-        stage(.playback, .running, op: op)
+        // A fixed 180 s limit equalled the longest allowed audio: the end of a long result was reported as a failure.
+        stage(.playback, .running, op: op, seconds: EngineTimeBudget.playbackSeconds(audioSeconds: audio.duration))
         try await withCheckedThrowingContinuation { continuation in
             op.playback = continuation
             if !audio.play() { abort(op.id, error: Failure(message: "AVAudioPlayer.play false döndürdü."), preferred: .playback) }
@@ -754,6 +772,10 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         let kind = data["kind"] as? String ?? "stage"
         let detail = data["detail"] as? String ?? ""
         let stack = data["stack"] as? String ?? ""
+        if kind == "progress" {
+            if let item = (data["stage"] as? String).flatMap(EMAStage.init(rawValue:)) { progressed(item, op: op) }
+            return
+        }
         if kind == "log" {
             diagnostics.note("JavaScript: \(detail)\(stack.isEmpty ? "" : "\nJS stack: " + stack)", id: op.diagnosticID)
             return

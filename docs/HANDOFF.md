@@ -1,3 +1,14 @@
+# Handoff — 2026-12-27, branch integration (branch claude/elegant-clarke-b8agwh)
+
+* Merged on top of main (tip jar, pronunciation rules): `claude/vibrant-maxwell-47uxso` (Yazgı) and `claude/funny-pascal-iaer39` (native Enpe/Antalia for the speech extension, WebAssembly preflight). **Not merged to main, no PR.**
+* Fixed while merging: `YazgiEngine.swift` and `TipJarStore.swift` used the same Xcode object IDs (Yazgı now has `…F0001/F0002`); Yazgı would have been published to the system voice catalog as an Enpe pack (`VoicePack.systemEntry` is now nil for it). The experimental switch sits on the redesigned Alternative voices overview.
+* **Not compiled for iOS yet**: no Actions run exists for this merge.
+* Open, in order:
+  1. Lockdown Mode: the app only refuses clearly when WebAssembly is missing. Use the native EMA engine in the app instead (the Yazgı merge already links `EMANativeCore` into the app target), and native Enpe/Antalia; cover single speech, long text, streaming and audiobook. Keep WASM as the default when it exists.
+  2. Review P0–P7 in `VOICEOVER-ALT-VOICES.tr.md`: list updates after download/delete, memory, first audio, cancel, long text, locked device. Keep the experimental switch until P8 (device).
+  3. Run Actions. Red before this merge: the Apple Dynamic Type audits (iPhone + iPad). Jobs 157562685863 and 157564265440 of run 51033325270 failed on the voices branch; their logs were not read.
+  4. Merge to main by PR, then `ios-testflight.yml` with a version above 1.4.1 and a build above 35.1, `bundle_coreml=false`. No App Store submission.
+
 # Handoff — 2026-12-19, Yazgı-TTS-1 integration (branch claude/vibrant-maxwell-47uxso)
 
 * **Yazgı-TTS-1 is an optional download** (Settings ▸ Alternatif sesler): 8 voices (`yazgi-female-01…04`, `yazgi-male-01…04`), 97.2 MB, consent + licence + delete like the other packs. Runs **only** on the native ONNX Runtime path (EMANativeCore), never in WebKit (WASM needs ≈600 MB). No WebKit fallback: a Yazgı failure is reported, not silently replaced by another voice.

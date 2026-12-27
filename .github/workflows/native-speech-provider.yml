@@ -40,7 +40,32 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - name: Existing Studio engine regression (JS pipeline, text preparation, scale)
-        run: node --test tests/test-text-preparation.mjs tests/test-pronunciation-scale.mjs
+        run: node --test tests/test-text-preparation.mjs tests/test-pronunciation-scale.mjs tests/test-enpe-text.mjs
+
+  webkit-engines:
+    name: In-app engines in Chromium (EMA, Enpe, Antalia; WebAssembly preflight, progress watchdog)
+    if: ${{ !inputs.audit_probe }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: python -m pip install playwright==1.58.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Optional voice packs (pinned, size and SHA-256 verified)
+        run: |
+          python3 scripts/voicepack/fetch_antalia.py --samples
+          python3 scripts/voicepack/fetch_enpe.py
+      - name: Bundled EMA in the browser (dictionary, cancellation, progress events, no-WebAssembly refusal)
+        run: python tests/test_offline_engine.py
+      - name: Enpe and Antalia through the bridge and their Workers (stage order, progress events)
+        run: python tests/test_alt_voices_browser.py
+      - name: Antalia pipeline against the published reference audio
+        run: node tests/test-antalia-pipeline.mjs
 
   enpe-coreml:
     name: Enpe Core ML conversion + file manifest (runner timing only on request)
@@ -123,8 +148,18 @@ jobs:
       - name: Swift toolchain
         uses: SwiftyLab/setup-swift@latest
         with: { swift-version: '6.1' }
-      - name: Swift tests (parity vs recorded Studio reference, stream, SSML, snapshot, Yazgı front end + ONNX driver)
+      - name: SpeechCore tests on Linux (engine failure advice, time budget, audiobook, pronunciation)
+        run: swift test --package-path Packages/SpeechCore 2>&1 | tee build/speechcore-test.log
+      - name: Optional voice packs (pinned, SHA-256 verified) and their JavaScript reference output
+        run: |
+          python3 scripts/voicepack/fetch_antalia.py --samples
+          python3 scripts/voicepack/fetch_enpe.py
+          npm install --prefix build/ort-node --ignore-scripts --no-audit --no-fund onnxruntime-node@1.30.0
+          node scripts/voicepack/make-parity-reference.mjs --check
+          node scripts/voicepack/make-parity-reference.mjs --audio
+      - name: Swift tests (parity vs recorded Studio reference and optional voices, Yazgı, stream, SSML, snapshot)
         env:
+          EMA_REQUIRE_PACKS: '1'
           EMA_REPO_ROOT: ${{ github.workspace }}
           YAZGI_PACK_DIR: ${{ github.workspace }}/build/yazgi-pack
           LD_LIBRARY_PATH: ${{ github.workspace }}/build/ort-linux
@@ -233,7 +268,7 @@ jobs:
           python3 scripts/boot-sync-simulator.py 2>&1 | tee build/simulator-boot.log
           device=$(cat build/simulator-id)
           xcodebuild test -project EMALightning.xcodeproj -scheme EMALightning -destination "platform=iOS Simulator,id=$device" \
-            -only-testing:EMAIntegrationTests/AudiobookIntegrationTests -only-testing:EMAIntegrationTests/DocumentImportFixtureTests -only-testing:EMAIntegrationTests/RenderCostMeasurementTests -only-testing:EMAIntegrationTests/LongTextQuickModeTests -only-testing:EMAIntegrationTests/VoicePackStoreTests -only-testing:EMAIntegrationTests/StreamingPlaybackTests -only-testing:EMAIntegrationTests/EnpeCoreMLTests -only-testing:EMAIntegrationTests/EnpeCoreMLProductionTests -only-testing:EMAIntegrationTests/OptionalVoiceEndToEndTests -only-testing:EMAIntegrationTests/SpeechProviderTests -only-testing:EMAIntegrationTests/SystemSpeechPathTests -only-testing:EMAIntegrationTests/TipJarStoreKitTests -only-testing:SpeechUITests/AccessibilityUITests \
+            -only-testing:EMAIntegrationTests/EMAIntegrationTests -only-testing:EMAIntegrationTests/AudiobookIntegrationTests -only-testing:EMAIntegrationTests/DocumentImportFixtureTests -only-testing:EMAIntegrationTests/RenderCostMeasurementTests -only-testing:EMAIntegrationTests/LongTextQuickModeTests -only-testing:EMAIntegrationTests/VoicePackStoreTests -only-testing:EMAIntegrationTests/StreamingPlaybackTests -only-testing:EMAIntegrationTests/EnpeCoreMLTests -only-testing:EMAIntegrationTests/EnpeCoreMLProductionTests -only-testing:EMAIntegrationTests/OptionalVoiceEndToEndTests -only-testing:EMAIntegrationTests/SpeechProviderTests -only-testing:EMAIntegrationTests/SystemSpeechPathTests -only-testing:EMAIntegrationTests/TipJarStoreKitTests -only-testing:SpeechUITests/AccessibilityUITests \
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO -resultBundlePath build/NativeSimulator.xcresult 2>&1 | tee build/simulator-tests.log
           grep -E "Test Case .*(passed|failed|skipped)" build/simulator-tests.log || true
