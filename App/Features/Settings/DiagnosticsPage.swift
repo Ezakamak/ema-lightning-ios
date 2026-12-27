@@ -15,11 +15,14 @@ struct DiagnosticsPage: View {
                 Text(probe.availability == .registered ? "iOS, EMA sesini görüyor." : probe.availability == .checking ? "Kontrol ediliyor…" : "iOS, EMA sesini henüz görmüyor.")
                 Text(ProviderReport.summary(probe.report)).font(.footnote).foregroundStyle(Palette.secondary).textSelection(.enabled).accessibilityIdentifier("systemVoiceReport")
                 Text(snapshot).font(.footnote).foregroundStyle(Palette.secondary)
-                Button("Yenile") { probe.refresh(); model.pronunciations.publishSnapshot() }.accessibilityIdentifier("refreshSystemVoice")
+                Button { probe.refresh(); model.pronunciations.publishSnapshot() } label: {
+                    HStack { Text("Yenile").frame(maxWidth: .infinity, alignment: .leading); Image(systemName: "arrow.clockwise").font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary).accessibilityHidden(true) }.contentShape(Rectangle())
+                }
+                .accessibilityLabel("Yenile").accessibilityIdentifier("refreshSystemVoice")
             }
             if model.accelerationAvailable, model.voicePacks.isInstalled { AccelerationSection(model: model) }
-            PageSection(note: "Hazırlanırken teknik aşamayı, hata olursa tam ayrıntıyı sayfada gösterir.") {
-                Toggle("Geliştirici Modu", isOn: $settings.developerMode).tint(Palette.success).accessibilityIdentifier("developerModeToggle")
+            PageSection("Geliştirici", note: "Hazırlanırken teknik aşamayı, hata olursa tam ayrıntıyı gösterir.") {
+                Toggle("Geliştirici modu", isOn: $settings.developerMode).tint(Palette.success).accessibilityIdentifier("developerModeToggle")
             }
         }
         .pageList().dockInset()

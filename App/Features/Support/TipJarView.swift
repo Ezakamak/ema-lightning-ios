@@ -14,7 +14,7 @@ struct TipJarView: View {
         NavigationStack {
             List {
                 PageSection {
-                    Text("EMA Lightning herkes için ücretsiz ve reklamsız kalır. Bu bahşişler tamamen isteğe bağlıdır; hiçbir özelliği açmaz, ayrıcalık ya da abonelik sağlamaz. Her bahşiş tek seferlik bir ödemedir ve Apple üzerinden alınır.")
+                    Text("EMA Lightning herkes için ücretsiz ve reklamsız kalır. Destek isteğe bağlı ve tek seferliktir, hiçbir özelliği açmaz. Ödeme App Store üzerinden yapılır.")
                         .font(.subheadline).foregroundStyle(Palette.secondary)
                         .accessibilityIdentifier("tipIntro")
                 }
@@ -51,7 +51,7 @@ struct TipJarView: View {
         }
         .onDisappear { store.isPresented = false }
         .onChange(of: store.notice) { _, notice in
-            if let notice { AccessibilityNotification.Announcement(NoticeRow.text(for: notice)).post() }
+            if let notice { Announcer.shared.say(NoticeRow.text(for: notice), .important) }
         }
     }
 
@@ -62,11 +62,11 @@ struct TipJarView: View {
                 .accessibilityElement(children: .combine)
         case .failed(let failure):
             Text(failure == .offline
-                 ? "İnternet bağlantısı yok gibi görünüyor. Destek seçenekleri bağlantı gelince yüklenir."
+                 ? "İnternet bağlantısı yok. Bağlanınca yeniden dene."
                  : "Destek seçenekleri şu an yüklenemedi.")
                 .font(.subheadline).foregroundStyle(Palette.secondary)
                 .accessibilityIdentifier("tipLoadError")
-            Button("Tekrar dene") { Task { await store.loadProducts() } }
+            Button("Yeniden dene") { Task { await store.loadProducts() } }
                 .accessibilityIdentifier("tipRetry")
         case .loaded:
             EmptyView()
@@ -93,14 +93,14 @@ private struct TipRow: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(tier.title).font(.subheadline.weight(.semibold))
-                Text(tier.description).font(.caption).foregroundStyle(Palette.secondary)
+                Text(tier.title).font(.body.weight(.semibold))
+                Text(tier.description).font(.footnote).foregroundStyle(Palette.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
             action
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 6).fullWidthSeparator()
     }
 
     @ViewBuilder private var action: some View {
@@ -114,7 +114,7 @@ private struct TipRow: View {
                     .buttonStyle(TileButtonStyle())
                     .disabled(purchasingID != nil || !canPay)
                     .accessibilityLabel("\(tier.title), \(product.displayPrice)")
-                    .accessibilityHint("Apple’ın satın alma onay ekranını açar. Tek seferlik, isteğe bağlı bahşiş.")
+                    .accessibilityHint("Apple’ın onay ekranını açar")
                     .accessibilityIdentifier("tipBuy-\(tier.id)")
             }
         } else if loadState == .loaded {
@@ -149,7 +149,7 @@ private struct NoticeRow: View {
         case .thanks: "Teşekkürler! Desteğin EMA Lightning’in gelişmesine güç veriyor."
         case .pending: "Satın alma onay bekliyor. Onaylanırsa işlem kendiliğinden tamamlanır."
         case .offline: "İnternet bağlantısı yok. Bağlantı gelince yeniden deneyebilirsin."
-        case .notAllowed: "Bu hesapta veya cihazda uygulama içi satın alma kullanılamıyor."
+        case .notAllowed: "Bu hesapta ya da cihazda uygulama içi satın alma kullanılamıyor."
         case .failed: "Satın alma tamamlanamadı. Daha sonra yeniden deneyebilirsin."
         }
     }

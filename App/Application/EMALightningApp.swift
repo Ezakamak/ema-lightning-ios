@@ -72,10 +72,10 @@ private struct DynamicTypeAuditProbe: View {
                 HStack(spacing: 0) { TabLikeButton(title: "Oluştur"); TabLikeButton(title: "Geçmiş"); TabLikeButton(title: "Ayarlar") }
             }
         case "review-real":           // the app's real import screen as the root view (no presenting screen)
-            ImportSheet(session: ImportSession(document: sample), voice: "EMA", useAsText: { _ in false }, listen: { _ in }) { }
+            ImportSheet(session: ImportSession(document: sample), books: model.books, voice: "EMA", useAsText: { _ in false }, listen: { _ in }, resume: { _ in }) { }
         case "review-real-sheet":     // the same screen presented as a sheet over an empty view
             Color.clear.sheet(isPresented: $sheet) {
-                ImportSheet(session: ImportSession(document: sample), voice: "EMA", useAsText: { _ in false }, listen: { _ in }) { }
+                ImportSheet(session: ImportSession(document: sample), books: model.books, voice: "EMA", useAsText: { _ in false }, listen: { _ in }, resume: { _ in }) { }
             }
         case "list-long":             // a plain list long enough that growing text pushes the lower rows off screen (lazy cells)
             List { Section { texts }; Section { ForEach(0..<14, id: \.self) { Text("Satır \($0)") } } footer: { Text("Alt bilgi metni") } }
@@ -101,9 +101,7 @@ private struct DynamicTypeAuditProbe: View {
             List { }.overlay { ContentUnavailableView { Label("Metin", systemImage: "books.vertical") } description: { Text("Okuttuğun her metin burada durur.") } actions: { Button("Dosya aç") { } } }
         case "empty-own":             // ours
             List { }.pageList().overlay { EmptyPage("Metin", symbol: "books.vertical", text: "Okuttuğun her metin burada durur.") { Button("Dosya aç") { } } }
-        case "symbol-small":          // a symbol of another text style inside a line of text
-            List { Text("Metin"); (Text(Image(systemName: "play.fill")).font(.caption2) + Text("  Bitti")).font(.footnote) }
-        case "symbol-same":
+        case "symbol-same":           // a symbol in a line of text; one of another text style is refused ("partially unsupported")
             List { Text("Metin"); Text("\(Image(systemName: "play.fill"))  Bitti").font(.footnote).imageScale(.small) }
         case "list-long-inset":       // long list + the bottom bar: rows end up behind the growing bar
             List { Section { texts }; Section { ForEach(0..<14, id: \.self) { Text("Satır \($0)") } } footer: { Text("Alt bilgi metni") } }
@@ -210,7 +208,7 @@ struct EMALightningApp: App {
     private static func startFresh() {
         if let name = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: name) }
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        for folder in ["EMA/Recordings", "EMA/Audiobooks"] { try? FileManager.default.removeItem(at: support.appendingPathComponent(folder)) }
+        for folder in ["EMA/Recordings", "EMA/Audiobooks", "EMA/drafts.json"] { try? FileManager.default.removeItem(at: support.appendingPathComponent(folder)) }
     }
     #endif
     var body: some Scene {

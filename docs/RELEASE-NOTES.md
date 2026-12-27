@@ -8,7 +8,7 @@ IPA is unsigned and requires your own signing/provisioning. Verify SHA256SUMS. S
 
 ## 1.4.1 (36.1)
 
-TR: Uygulama baştan tasarlandı. Yazdığın sayfa aynı zamanda dinlediğin sayfa: okunan cümle öne çıkar, bir cümleye dokununca okuma oradan sürer. Düğmeler her ekranda altta, aynı yerde. Kayıtlar ve kitaplar tek bir Kitaplık'ta, kaldıkları yerden sürer. Okuma hızı, uyku zamanlayıcısı ve kilit ekranı denetimleri eklendi. Kilitleme Modu açıkken de EMA, Enpe AI ve Antalia uygulama içinde konuşur. Kayıtların, kitapların, sözlüğün ve ayarların güncellemede korunur.
+TR: Uygulama baştan tasarlandı. Yazdığın sayfa aynı zamanda dinlediğin sayfa: okunan cümle öne çıkar, bir cümleye dokununca okuma oradan sürer. Düğmeler her ekranda altta, aynı yerde. Kayıtlar ve kitaplar tek bir Kitaplık'ta, kaldıkları yerden sürer. Okuma hızı, uyku zamanlayıcısı ve kilit ekranı denetimleri eklendi. Kilit Modu açıkken de EMA, Enpe AI ve Antalia uygulama içinde konuşur. Kayıtların, kitapların, sözlüğün ve ayarların güncellemede korunur.
 
 EN: The app has been designed anew. The page you write on is the page you listen to: the sentence being read stands out, and a touch on a sentence goes on from there. The controls lie at the bottom of every page, always in the same place. Recordings and books share one library and go on where you stopped. New: reading speed, sleep timer, lock screen controls. With Lockdown Mode on, EMA, Enpe AI and Antalia speak in the app as well. Recordings, books, dictionary and settings are kept.
 

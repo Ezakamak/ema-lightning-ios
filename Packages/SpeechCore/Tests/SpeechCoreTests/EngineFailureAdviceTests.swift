@@ -11,7 +11,7 @@ final class EngineFailureAdviceTests: XCTestCase {
             "JavaScript / Worker: WebAssembly is not defined",
         ] {
             XCTAssertEqual(EngineFailureAdvice.kind(forDetail: detail), .webAssemblyUnavailable, detail)
-            XCTAssertTrue(EngineFailureAdvice.userMessage(forDetail: detail).contains("Kilitleme Modu"), detail)
+            XCTAssertTrue(EngineFailureAdvice.userMessage(forDetail: detail).contains("Kilit Modu"), detail)
         }
     }
 

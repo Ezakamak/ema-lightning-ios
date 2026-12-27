@@ -63,6 +63,7 @@ final class EMADiagnostics: ObservableObject {
         var lines = ["EMA Lightning iOS — Tanılama raporu", "Cihaz modeli: \(modelName) / \(identifier)",
                      "iOS: \(UIDevice.current.systemVersion) / build \(String(cString: osBuild))",
                      "Uygulama: \(bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") ?? "?") (\(bundle.object(forInfoDictionaryKey: "CFBundleVersion") ?? "?"))"]
+        if let problem = ExportProblem.last { lines.append("Son dosya hatası: \(problem)") }
         guard let trace else { return lines.joined(separator: "\n") + "\nHenüz istek yok." }
         lines += ["Seçilen motor: \(trace.engine)", "Son başarılı aşama: \(trace.lastSuccess?.title ?? "Yok")",
                   "İlk başarısız aşama: \(trace.firstFailure?.title ?? "Yok")", "", "Aşamalar:"]

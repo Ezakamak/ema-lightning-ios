@@ -73,8 +73,8 @@ struct ProviderReport: Decodable {
         guard let count = voiceFallbacks, count > 0 else { return "Okuyan ses: \(name)." }
         let reason: String
         switch lastVoiceFallback ?? "" {
-        case "low-memory": reason = "iOS’un verdiği bellek yetmedi"
-        case "voice-not-installed": reason = "ses paketi silinmiş veya kapatılmış"
+        case "low-memory": reason = "iOS’in verdiği bellek yetmedi"
+        case "voice-not-installed": reason = "ses paketi silinmiş ya da kapatılmış"
         case let other: reason = "ses çalıştırılamadı (\(other))"
         }
         return "Okuyan ses: \(name). İndirilen ses yerine \(count) kez EMA okudu; son neden: \(reason)."
@@ -103,7 +103,7 @@ extension ProviderReport {
         default: lines.append("Eklenti boşta.")
         }
         if let voice = r.voiceText { lines.append(voice) }
-        lines.append(String(format: "Bellek: %.0f MB (tepe %.0f MB), iOS’un verdiği kalan pay: %.0f MB.", r.footprintMB, r.peakFootprintMB, r.availableMB))
+        lines.append(String(format: "Bellek: %.0f MB (tepe %.0f MB), iOS’in verdiği kalan pay: %.0f MB.", r.footprintMB, r.peakFootprintMB, r.availableMB))
         lines.append(String(format: "İlk ses: %.0f ms. Üretilen ses: %.1f sn. Üretim hızı çarpanı: %.2f.", r.timeToFirstPCMMs, r.audioSeconds, r.realTimeFactor))
         lines.append(String(format: "Çalınan: %.1f sn. Kesinti (boşluk): %.1f sn. Atılan: %.1f sn.", r.renderedSeconds, r.underrunSeconds, r.droppedSeconds))
         lines.append("İstek: \(r.requests), tamam: \(r.completed), iptal: \(r.cancelled), hata: \(r.failures). Model yükleme: \(Int(r.modelInitMs)) ms.")
@@ -125,14 +125,14 @@ struct SystemVoiceSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Metrics.section) {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("EMA, iPhone’un okuma sesi olabilir: VoiceOver ve Ekranı Seslendir onunla konuşur. İnternet gerekmez.").font(.body)
+                    Text("VoiceOver ve Ekranı Seslendir, EMA’nın sesiyle konuşabilir. İnternet gerekmez.").font(.body)
                     Button { probe.previewState == .speaking ? probe.stopPreview() : listen() } label: {
-                        Label(probe.previewState == .speaking ? "Durdur" : "Sistem sesini dinle", systemImage: probe.previewState == .speaking ? "stop.fill" : "play.fill")
+                        Label(probe.previewState == .speaking ? "Durdur" : "EMA’yı dinle", systemImage: probe.previewState == .speaking ? "stop.fill" : "play.fill")
                     }
                     .buttonStyle(PrimaryButtonStyle()).disabled(isMissing).accessibilityIdentifier("previewSystemVoice")
                     .accessibilityHint("VoiceOver’da duyacağın sesle kısa bir cümle okur").accessibilityAddTraits(.startsMediaSession)
                     if isMissing {
-                        Text("iPhone bu sesi henüz görmüyor. Yeni kurulumdan sonra birkaç dakika sürebilir. Görünmezse iPhone’u yeniden başlat.").font(.subheadline)
+                        Text("EMA henüz sistemin ses listesinde yok. Kurulumdan sonra birkaç dakika sürebilir. Yine de gelmezse cihazını yeniden başlat.").font(.subheadline)
                             .accessibilityIdentifier("systemVoiceMissing")
                         Button("Yeniden bak") {
                             probe.refresh()
@@ -141,19 +141,25 @@ struct SystemVoiceSettingsView: View {
                         .buttonStyle(TileButtonStyle()).accessibilityIdentifier("checkSystemVoice")
                     }
                 }
-                steps("VoiceOver için", ["Ayarlar uygulamasını aç.", "Erişilebilirlik, sonra VoiceOver’a gir.", "Konuşma’ya, sonra Ses’e gir.", "Türkçe altında “EMA Lightning – Türkçe” sesini seç."])
-                steps("Ekranı Seslendir için", ["Ayarlar uygulamasını aç.", "Erişilebilirlik’e gir. \(spokenContent)", "Sesler’e, sonra Türkçe’ye gir.", "“EMA Lightning – Türkçe” sesini seç."])
-                note("Menü adları iOS sürümüne göre biraz değişebilir. Bulamazsan Ayarlar’da “Ekranı Seslendir” diye ara. Bu sayfaları senin yerine açamam, hangi sesi seçtiğini de göremem; iOS buna izin vermiyor.")
+                steps("VoiceOver için", ["Ayarlar uygulamasını aç.", "Erişilebilirlik’e, sonra VoiceOver’a gir.", "Konuşma’ya, sonra Ses’e gir. Ses yoksa önce şu anki sesin adına dokun.", "Türkçe altında “EMA Lightning – Türkçe” sesini seç."])
+                steps("Ekranı Seslendir için", ["Ayarlar uygulamasını aç.", spokenContent, "Sesler’e, sonra Türkçe’ye gir.", "“EMA Lightning – Türkçe” sesini seç."])
+                note("Menü adları iOS sürümüne göre biraz değişebilir. Bulamazsan Ayarlar’da “Ekranı Seslendir” diye ara.")
                 downloadedVoices
                 VStack(alignment: .leading, spacing: 8) {
                     heading("Ses gelmiyorsa")
-                    Text("Önce başka bir sese geç, sonra yeniden EMA’yı seç. Listede yoksa uygulamayı bir kez aç ve iPhone’u yeniden başlat. İstediğin an Apple’ın sesine dönebilirsin.")
+                    Text("Önce başka bir sese geç, sonra yeniden EMA’yı seç. Listede yoksa cihazını yeniden başlat. İstediğin an Apple’ın sesine dönebilirsin.")
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    heading("Bu uygulamada")
+                    Text("İki parmakla çift dokun: okuma başlar ya da durur.")
+                    Text("Metinde “Cümleler” rotoruyla cümle cümle gez. Çift dokununca oradan okur.")
+                    Text("Hız düğmesinde yukarı ya da aşağı kaydır: okuma hızı değişir.")
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(Metrics.margin).frame(maxWidth: Metrics.readable, alignment: .leading).frame(maxWidth: .infinity)
         }
-        .dockInset()
+        .clearTopEdge().dockInset()
         .navigationTitle("VoiceOver’da kullan").navigationBarTitleDisplayMode(.inline)
         .onDisappear { probe.stopPreview() }
     }
@@ -162,8 +168,8 @@ struct SystemVoiceSettingsView: View {
 
     /// Apple renamed the menu; both names are given where the version does not settle it.
     private var spokenContent: String {
-        if #available(iOS 26, *) { return "Oku ve Seslendir’i aç." }
-        return "Oku ve Seslendir’i aç (bazı sürümlerde Konuşma İçeriği)."
+        if #available(iOS 26, *) { return "Erişilebilirlik’e, sonra Oku ve Seslendir’e gir." }
+        return "Erişilebilirlik’e, sonra Seslendirilen İçerik’e gir (bazı sürümlerde Oku ve Seslendir)."
     }
 
     @ViewBuilder private var downloadedVoices: some View {
@@ -173,9 +179,9 @@ struct SystemVoiceSettingsView: View {
                 Toggle("İndirilen sesleri VoiceOver’da göster", isOn: $systemVoices.isEnabled).tint(Palette.success)
                     .disabled(!systemVoices.isSupported).accessibilityIdentifier("systemVoicesToggle")
                 note(systemVoices.statusText).accessibilityIdentifier("systemVoicesStatus")
-                note("Enpe ve Antalia listeye eklenir. Konuşmaya EMA’dan geç başlarlar ve daha çok bellek isterler; iOS belleği vermezse o cümleyi EMA okur.")
+                note("Enpe AI ve Antalia-2 Mini de listede görünür. EMA’dan biraz geç başlarlar. Bellek yetmezse o cümleyi EMA okur.")
             } else {
-                note("Enpe veya Antalia sesini indirirsen onları da VoiceOver’a ekleyebilirsin.")
+                note("Enpe AI ya da Antalia-2 Mini seslerini indirirsen VoiceOver’da da kullanabilirsin.")
             }
         }
     }
@@ -190,7 +196,7 @@ struct SystemVoiceSettingsView: View {
                     Text("\(index + 1)").font(.body.weight(.semibold).monospacedDigit()).foregroundStyle(Palette.brandInk).accessibilityHidden(true)
                     Text(step)
                 }
-                .accessibilityElement(children: .ignore).accessibilityLabel("Adım \(index + 1) / \(steps.count). \(step)")
+                .accessibilityElement(children: .ignore).accessibilityLabel("Adım \(index + 1): \(step)")
             }
         }
     }

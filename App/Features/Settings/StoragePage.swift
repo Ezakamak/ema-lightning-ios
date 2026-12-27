@@ -5,6 +5,8 @@ import SwiftUI
 struct StorageUse: Equatable, Sendable {
     var recordings: Int64 = 0, books: Int64 = 0, voices: Int64 = 0
     var total: Int64 { recordings + books + voices }
+    /// "0 MB" and not "Boş": that would be read as free space.
+    static func text(_ bytes: Int64) -> String { bytes == 0 ? "0 MB" : bytes.formatted(.byteCount(style: .file)) }
 
     static func measure() async -> StorageUse {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -33,16 +35,12 @@ struct StoragePage: View {
 
     var body: some View {
         List {
-            PageSection {
+            PageSection(note: "Hepsi yalnızca bu cihazda durur. Uygulamayı silersen onlar da silinir. Kayıtları tek tek ya da seçerek silmek için Kitaplık’a dön.") {
                 amount("Kayıtlar", count: library.recordings.count, noun: "kayıt", bytes: use.recordings)
-                if !library.recordings.isEmpty { Button("Tüm kayıtları sil…", role: .destructive) { asks = .recordings }.accessibilityIdentifier("deleteAllRecordings") }
-            }
-            PageSection {
                 amount("Kitaplar", count: books.books.count, noun: "kitap", bytes: use.books)
-                if !books.books.isEmpty { Button("Tüm kitapları sil…", role: .destructive) { asks = .books }.accessibilityIdentifier("deleteAllBooks") }
-            }
-            PageSection(note: "Hepsi yalnızca bu cihazda durur. Uygulamayı silersen onlar da silinir.") {
                 SettingsLink(title: "İndirilen sesler", value: use.voices == 0 ? "Yok" : use.voices.formatted(.byteCount(style: .file))) { page.go(.voices) }
+                if !library.recordings.isEmpty { Button("Tüm kayıtları sil…", role: .destructive) { asks = .recordings }.accessibilityIdentifier("deleteAllRecordings") }
+                if !books.books.isEmpty { Button("Tüm kitapları sil…", role: .destructive) { asks = .books }.accessibilityIdentifier("deleteAllBooks") }
             }
             if let error { PageSection { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.warning) } }
         }

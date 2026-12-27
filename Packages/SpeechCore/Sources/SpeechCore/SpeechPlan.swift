@@ -16,7 +16,7 @@ public enum SpeechPlan: Equatable, Sendable {
         public var errorDescription: String? {
             switch self {
             case .emptyText: return SpeechRequest.ValidationError.emptyText.errorDescription
-            case .beyondQuickMode: return "Bu metin bir kitap kadar uzun. Onu sesli kitap olarak aç: bölümler, kaldığın yerden devam etme ve paylaşma orada."
+            case .beyondQuickMode: return "Bu metin bir kitap kadar uzun. Kitap olarak açarsan istediğin yerde bırakıp sonra oradan sürdürebilirsin."
             }
         }
     }

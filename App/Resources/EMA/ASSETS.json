@@ -457,8 +457,8 @@
     },
     {
       "path": "text-preparation.js",
-      "bytes": 12569,
-      "sha256": "51806e38df3b36a45aa1f58630fa68cdb993a95112622dffc2122715d38a9bc3"
+      "bytes": 12566,
+      "sha256": "29b081316e3432a8ad058d8f91a59fb4ae626dbe3d9af928cd926bb6abaf99e4"
     },
     {
       "path": "tts.js",
@@ -467,8 +467,8 @@
     },
     {
       "path": "viewport.css",
-      "bytes": 782,
-      "sha256": "9059fda09ddac16b6a5dbd544c5ace294a8a68e2c54da3a943e103881bb1c538"
+      "bytes": 870,
+      "sha256": "7bdf6f453a0fb37e0d4ea69bea93c3fa2610a4df371aaf7110fe75046964b016"
     },
     {
       "path": "worker.js",

@@ -54,20 +54,35 @@ enum ReadingVoice: Hashable {
         case .apple: return "Apple sesi"
         }
     }
+    /// The same for the ear: a pause where the eye sees a dot.
+    var spokenName: String { Self.spoken(name) }
+    /// For narrow places: "EMA", "Kadın 1", "Antalia", "Apple".
+    var shortName: String {
+        switch self {
+        case .ema: return "EMA"
+        case .downloaded(let id): return VoicePack.shortName(forVoice: id)
+        case .apple: return "Apple"
+        }
+    }
+    static func spoken(_ name: String) -> String { name.replacingOccurrences(of: " · ", with: ", ") }
 }
 
 /// Why a text could not be read, in words that lead somewhere.
 struct SpeechProblem: Equatable {
-    enum Action: Equatable { case retry, chooseVoice, write, openAsBook, readWithEMA }
+    enum Action: Hashable { case retry, chooseVoice, write, openAsBook, readWithEMA, storage, dictionary }
     var message: String
+    /// "Yeniden dene" is the main button's job; the message offers the other ways.
     var action: Action
-    /// A second way out, where there is one.
     var alternative: Action?
+    /// For those who hear it and do not see the buttons.
+    var spoken: String?
+    var canRetry: Bool { action == .retry || alternative == .retry }
+    var otherWays: [Action] { [action, alternative].compactMap { $0 }.filter { $0 != .retry } }
+    static let noSpace = SpeechProblem(message: "Boş yer bitti.", action: .retry, alternative: .storage, spoken: "Boş yer bitti. Biraz yer aç, sonra yeniden dene.")
 }
 
 @MainActor
 final class SpeechViewModel: ObservableObject {
-    static let exampleText = "Merhaba! Bugün güzel bir fikri sese dönüştürmek için harika bir gün."
     @Published var text = "" { didSet { if text != oldValue { textChanged(from: oldValue) } } }
     @Published var choice: EngineChoice = .ema { didSet {
         cancelBackgroundWork(); defaults.set(choice == .alternative ? "alternative" : "ema", forKey: Self.choiceKey)
@@ -154,6 +169,7 @@ final class SpeechViewModel: ObservableObject {
     private var bookWatch: AnyCancellable?
     private var phaseWatch: AnyCancellable?
     let draft: DraftStore
+    let shelf: DraftShelf
     let diagnostics: EMADiagnostics
     let ema: EMASpeechEngine
     let library: RecordingStore
@@ -165,7 +181,7 @@ final class SpeechViewModel: ObservableObject {
     private let injectedAction: ((SpeechRequest, UUID) async throws -> Void)?
 
     init(fault: EMATestFault = .none, timing: EMATiming = EMATiming(), nativeFallback: Bool? = nil,
-         defaults: UserDefaults = .standard, library: RecordingStore? = nil, voicePacks: VoicePackStore? = nil,
+         defaults: UserDefaults = .standard, library: RecordingStore? = nil, voicePacks: VoicePackStore? = nil, shelf: DraftShelf? = nil,
          action: ((SpeechRequest, UUID) async throws -> Void)? = nil) {
         let prefs = EnpePreferences(defaults: defaults)
         enpePrefs = prefs
@@ -187,9 +203,12 @@ final class SpeechViewModel: ObservableObject {
         nowPlaying = NowPlaying(player: player)
         books = BookStore(engine: ema)
         draft = DraftStore(defaults: defaults)
+        self.shelf = shelf ?? DraftShelf()
         let packs = voicePacks ?? VoicePackStore()
         self.voicePacks = packs
         VoicePackCatalog.shared.adopt(packs)
+        // Whoever tried a voice and then downloaded its pack wants to read with it, on whatever page they are by then.
+        for pack in VoicePack.all { VoicePackCatalog.shared.store(for: pack).onInstalled = { [weak self] wanted in if let wanted { self?.select(.downloaded(wanted)) } } }
         SystemVoicePublisher.shared.start()
         alternativeVoiceID = defaults.string(forKey: Self.voiceKey).flatMap { id in VoicePack.pack(forVoice: id) != nil ? id : nil } ?? packs.pack.voices[0].id
         ema.voiceDirectory = { VoicePackCatalog.shared.installedDirectory(forVoice: $0) }
@@ -200,11 +219,14 @@ final class SpeechViewModel: ObservableObject {
         // Deleting the pack (or a failed refresh) must never leave the app pointing at a voice that is gone.
         packObservation = VoicePackCatalog.shared.stateChanges.sink { [weak self] change in
             if change.state == .notInstalled { self?.ema.packWasRemoved(change.packID) }
+            // The event comes before the change; a download keeps the screen on.
+            DispatchQueue.main.async { self?.updateIdleTimer() }
             guard let self, self.choice == .alternative, change.state != .installed,
                   change.packID == VoicePack.pack(forVoice: self.alternativeVoiceID)?.id else { return }
             self.choice = .ema
         }
         if let saved = draft.saved { text = saved }
+        player.beforePlaying = { [weak self] in self?.goesOnInChosenVoice() ?? false }
         player.needsPart = { [weak self] part in self?.renderForListener(from: part) }
         player.onFinish = { [weak self] source in self?.heardToTheEnd(source) }
         player.onFailure = { [weak self] message in self?.reportPlaybackFailure(message) }
@@ -216,14 +238,24 @@ final class SpeechViewModel: ObservableObject {
     var voice: ReadingVoice {
         switch choice { case .ema: return .ema; case .alternative: return .downloaded(alternativeVoiceID); case .system: return .apple }
     }
-    /// The voice of the next reading. What is being heard goes on with its own voice.
+    /// The voice from now on: of the next reading, and of what is open, which goes on in it as soon as it is played again.
     func select(_ voice: ReadingVoice) {
         guard voice != self.voice else { return }
+        voiceChosenFor = player.track?.source
         switch voice {
         case .ema: choice = .ema
         case .downloaded(let id): alternativeVoiceID = id; choice = .alternative
         case .apple: choice = .system
         }
+    }
+    /// What was open when the user chose another voice. Something opened later is played as it is.
+    private var voiceChosenFor: Player.Source?
+    /// True when the reading was handed to the chosen voice instead of being continued.
+    private func goesOnInChosenVoice() -> Bool {
+        guard let source = voiceChosenFor, let track = player.track, track.source == source, injectedAction == nil else { return false }
+        voiceChosenFor = nil
+        guard track.voice != voice.name, voice != .apple, voiceIsReady(voice) else { return false }
+        return readAgainWithSelectedVoice()
     }
     func voiceIsReady(_ voice: ReadingVoice) -> Bool {
         if case .downloaded(let id) = voice { return VoicePackCatalog.shared.isInstalled(voice: id) }
@@ -247,17 +279,33 @@ final class SpeechViewModel: ObservableObject {
     var textIsLoaded: Bool { spokenText != nil && spokenText == Self.trimmed(text) }
     /// The player is on its way through the text on screen: it can go on, pause or be waited for.
     var textIsBeingRead: Bool { textIsLoaded && player.track != nil && player.phase != .finished && player.phase != .idle }
+    /// No recording holds the text on the page: it was not read, or not to its end, or by Apple's voice, or the recording was deleted.
+    var textIsUnread: Bool {
+        let clean = Self.trimmed(text)
+        return !clean.isEmpty && !library.recordings.contains { !$0.textIsExcerpt && $0.text == clean }
+    }
+    /// Puts an unread text where it can be found again before another one takes its place. True when it was unread.
+    @discardableResult
+    func keepUnreadText() -> Bool {
+        guard textIsUnread else { return false }
+        shelf.add(text)
+        return true
+    }
     /// Apple's voice speaks on its own; it can only be stopped.
     var isSpeakingWithApple: Bool { isGenerating && choice == .system }
     private static func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     func speak() { read(text) }
-    /// Starts with the sentence at `offset` (UTF-16, in the trimmed text).
-    func speak(from offset: Int) { read(text, from: offset) }
+    /// Starts with the sentence at `offset` (UTF-16, in the text as it is written; it may begin with blank lines).
+    func speak(from offset: Int) { read(text, from: max(0, offset - text.prefix(while: \.isWhitespace).utf16.count)) }
+
+    /// What was asked for last, for "Yeniden dene": the page may show something else by then.
+    private var lastRequest: (text: String, start: Int?)?
 
     private func read(_ text: String, from start: Int? = nil) {
         let clean = Self.trimmed(text)
         if isGenerating { guard clean != spokenText || start != nil else { return }; stop() }
+        lastRequest = (text, start)
         // This receipt is published synchronously, before validation, WebKit or Task creation.
         let id = diagnostics.begin(engine: choice.rawValue, input: text)
         requestID = id
@@ -274,8 +322,9 @@ final class SpeechViewModel: ObservableObject {
             problem = SpeechProblem(message: error.localizedDescription, action: (error as? SpeechPlan.PlanError) == .emptyText ? .write : .openAsBook)
             return
         }
-        errorMessage = nil; problem = nil
+        errorMessage = nil; problem = nil; brokenBook = nil
         finishedRecording = nil; savedRecordingAfterStream = nil
+        voiceChosenFor = nil
         cancelBackgroundWork()
         waitingBook = bookToContinue
         stopBook()
@@ -283,7 +332,7 @@ final class SpeechViewModel: ObservableObject {
         spokenText = clean
         // The same words in the same voice are on this device already.
         let key = readingKey(for: clean)
-        if injectedAction == nil, start == nil, choice != .system, let recording = lastReading(of: clean, key: key) {
+        if injectedAction == nil, (start ?? 0) == 0, choice != .system, let recording = lastReading(of: clean, key: key) {
             diagnostics.note("Aynı metin bu sesle kayıtlı; kayıt çalınıyor.", id: id)
             diagnostics.update(.completed, .running, id: id); diagnostics.update(.completed, .success, id: id, detail: "Kayıt yeniden kullanıldı")
             player.open(content(for: recording))
@@ -294,11 +343,11 @@ final class SpeechViewModel: ObservableObject {
         // Longer than a sentence or two: read in parts, so the sound starts after the first one and not after the whole text.
         if injectedAction == nil, selected != .system, SpokenLength.of(clean) > (nativePathActive ? EnpeChunkPlan.leadingLength : Self.leadingSegmentLength + 60) {
             let job = makeJob(for: clean)
-            player.open(readingContent(id: job.manifest.id, manifest: job.manifest, text: clean), at: place(of: start, in: clean, manifest: job.manifest))
+            open(readingContent(id: job.manifest.id, manifest: job.manifest, text: clean), from: start)
             run(id) { try await $0.speak(job, text: clean, id: id, key: key) }
             return
         }
-        if selected == .system || injectedAction != nil { player.pause() } else { player.open(readingContent(id: id, text: clean)) }
+        if selected == .system || injectedAction != nil { player.pause() } else { open(readingContent(id: id, text: clean), from: start) }
         run(id) { model in
             guard case .single(let request) = plan else { try await model.speakParts(clean, id: id, selected: selected); return }
             if let action = model.injectedAction { try await action(request, id) }
@@ -332,9 +381,28 @@ final class SpeechViewModel: ObservableObject {
         if let id = waitingBook { waitingBook = nil; prepare(book: id) } else { calibrateSoonWhenIdle() }
     }
 
-    /// After a failure: a long text goes on with the part that failed, what exists is neither made nor heard twice.
+    /// Opens a text and starts with the sentence at `start`. Its part may still have to be made: the player lands on the sentence then.
+    private func open(_ content: Player.Content, from start: Int?) {
+        guard let start, start > 0 else { player.open(content); return }
+        player.open(content, playing: false)
+        guard let sentence = player.text.passages.lastIndex(where: { $0.lower <= start }) else { player.play(); return }
+        player.play(passage: sentence)
+    }
+
+    /// After a failure. A book and a long text go on with the part that failed; what exists is neither made nor heard twice.
     func retry() {
-        guard let job = brokenJob, let text = spokenText, text == Self.trimmed(self.text), job.manifest.voice == currentAlternativeVoice else { speak(); return }
+        errorMessage = nil
+        if let id = brokenBook, player.track?.source == .book(id) {
+            brokenBook = nil
+            if player.phase.isBusy { renderForListener(from: player.place.part) } else { player.play() }
+            return
+        }
+        if resumeBrokenJob() { return }
+        if let lastRequest { read(lastRequest.text, from: lastRequest.start) } else { speak() }
+    }
+    @discardableResult
+    private func resumeBrokenJob() -> Bool {
+        guard let job = brokenJob, let text = spokenText, job.manifest.voice == currentAlternativeVoice else { return false }
         brokenJob = nil
         let id = diagnostics.begin(engine: choice.rawValue, input: text)
         requestID = id
@@ -344,10 +412,30 @@ final class SpeechViewModel: ObservableObject {
         ema.activeVoice = currentAlternativeVoice
         let key = readingKey(for: text)
         run(id) { try await $0.speak(job, text: text, id: id, key: key) }
+        if !player.phase.isBusy { player.play() }
+        return true
     }
+    /// The way out of a failure that keeps the place: EMA is always there.
+    func goOnWithEMA() {
+        select(.ema)
+        errorMessage = nil; brokenBook = nil; voiceChosenFor = nil
+        if player.track != nil, readAgainWithSelectedVoice() { return }
+        if case .book = player.track?.source { player.play(); return }
+        if let lastRequest { read(lastRequest.text, from: lastRequest.start) } else { speak() }
+    }
+    /// The open book whose next part could not be made.
+    private var brokenBook: UUID?
     /// A long text whose rendering failed on the way, kept for `retry`.
     private var brokenJob: AudiobookJob? { didSet { if let old = oldValue, old !== brokenJob, old !== longJob { old.discard(); books.hide(old.manifest.id, false) } } }
 
+    /// The renderer has given up on what is open: once the sound that exists is over, nothing more will come.
+    private var isBroken: Bool { brokenJob != nil || brokenBook != nil }
+    /// The same while it is on the screen.
+    var partIsMissing: Bool { problem != nil && isBroken }
+
+    private func missingVoice(_ voice: ReadingVoice) -> SpeechProblem {
+        SpeechProblem(message: "\(voice.name) bu cihazda yüklü değil.", action: .readWithEMA, alternative: .chooseVoice)
+    }
     private func fail(_ error: Error, id: UUID) {
         let detail = diagnostics.trace?.firstFailure.flatMap { diagnostics.trace?.records[$0]?.detail } ?? diagnostics.clean(error.localizedDescription)
         // A recognised failure (WebContent killed, blocked loopback, time limit) gets one actionable sentence; the technical detail
@@ -355,13 +443,19 @@ final class SpeechViewModel: ObservableObject {
         errorMessage = EngineFailureAdvice.userMessage(forDetail: detail)
         if diagnostics.trace?.firstFailure == nil { diagnostics.fail(diagnostics.currentStage ?? .engine, error: detail, id: id) }
         let known = EngineFailureAdvice.kind(forDetail: detail).map(EngineFailureAdvice.message(for:))
-        problem = !voiceIsReady(voice)
-            ? SpeechProblem(message: "\(voice.name) bu cihazda yüklü değil. Sesi indir ya da başka bir sesle oku.", action: .chooseVoice)
+        problem = (error as? LongTextFailure)?.ranOutOfSpace == true
+            ? .noSpace
+            : !voiceIsReady(voice)
+            ? missingVoice(voice)
+            : EngineFailureAdvice.isAboutTheDictionary(detail)
+            ? SpeechProblem(message: "Sözlüğündeki okunuşlar bu metni çok uzatıyor. Uzun olanları kısalt.", action: .dictionary)
             : EngineFailureAdvice.isAboutTheText(detail)
-            ? SpeechProblem(message: "Bu metinde okunacak bir sözcük bulunamadı.", action: .write)
-            : SpeechProblem(message: known ?? "Metin okunamadı. Yeniden dene ya da başka bir ses seç.", action: .retry, alternative: voice == .ema ? .chooseVoice : .readWithEMA)
-        // Nothing was heard: the player has nothing to offer. Otherwise it waits where the sound ends, and `retry` goes on from there.
-        if case .reading = player.track?.source, brokenJob == nil { player.close(); spokenText = nil } else { player.pause() }
+            ? SpeechProblem(message: "Bu metinde okunacak bir kelime yok.", action: .write)
+            : SpeechProblem(message: known ?? (brokenJob == nil ? "Ses hazırlanamadı." : "Devamı hazırlanamadı."), action: .retry, alternative: voice == .ema ? .chooseVoice : .readWithEMA,
+                            spoken: known ?? "\(brokenJob == nil ? "Ses" : "Devamı") hazırlanamadı. Yeniden deneyebilir ya da başka bir ses seçebilirsin.")
+        // Nothing was heard: the player has nothing to offer. Otherwise it plays what there is, and `retry` goes on from there.
+        if case .reading = player.track?.source, brokenJob == nil { player.close(); spokenText = nil }
+        else if player.phase != .playing { player.pause() }
     }
 
     /// One short request: rendered whole, saved, then played from the saved file.
@@ -375,7 +469,13 @@ final class SpeechViewModel: ObservableObject {
         try player.partIsReady(0, of: .reading(id), at: library.url(for: recording), seconds: recording.duration)
         _ = diagnostics.update(.player, .success, id: id, detail: "Kayıt oynatıcıya verildi")
         _ = diagnostics.update(.playback, .running, id: id)
-        player.adopt(content(for: recording), from: .reading(id))
+        handOver(to: recording, from: .reading(id))
+    }
+    /// The reading has become a recording; what is heard goes on.
+    private func handOver(to recording: SpeechRecording, from source: Player.Source) {
+        shelf.remove(text: recording.text)
+        if voiceChosenFor == source { voiceChosenFor = .recording(recording.id) }
+        player.adopt(content(for: recording), from: source)
     }
 
     /// Longer texts are split into engine-sized parts, rendered one by one in the background (resumable files on disk, never the whole
@@ -425,7 +525,7 @@ final class SpeechViewModel: ObservableObject {
             case .completed: break waiting
             case .failed(let message):
                 if job.manifest.completedCount > 0 { brokenJob = job }
-                throw LongTextFailure(message: message)
+                throw LongTextFailure(message: message, ranOutOfSpace: job.ranOutOfSpace)
             case .paused where !heldBack: throw CancellationError()
             case .idle, .running, .paused: continue
             }
@@ -437,7 +537,7 @@ final class SpeechViewModel: ObservableObject {
         guard requestID == id else { return }
         lastReadings[key] = recording.id
         let streamed = streaming.firstAudioLatency != nil
-        player.adopt(content(for: recording), from: source)
+        handOver(to: recording, from: source)
         _ = diagnostics.update(.engine, .success, id: id)
         _ = diagnostics.update(.completed, .running, id: id)
         _ = diagnostics.update(.completed, .success, id: id, detail: "\(total) parça tek kayıtta birleştirildi")
@@ -504,15 +604,15 @@ final class SpeechViewModel: ObservableObject {
     private func parts(of segments: [AudiobookManifest.Segment]) -> [ListeningTimeline.Part] {
         segments.enumerated().map { .init(seconds: $1.seconds, characters: SpokenLength.of($1.text), pause: $0 == segments.count - 1 ? 0 : streaming.pause(after: $1.endsParagraph)) }
     }
-    private func place(of offset: Int?, in text: String, manifest: AudiobookManifest) -> Player.Place {
-        guard let offset, let passage = PassageMap.passages(parts: manifest.segments.map(\.text), in: text)?.last(where: { $0.lower <= offset }) else { return .start }
-        return .init(part: passage.part)
-    }
-
     /// Plays a recording, or pauses it when it is the one being heard.
     func listen(to recording: SpeechRecording) {
-        if player.track?.source == .recording(recording.id) { player.toggle(); return }
-        player.open(content(for: recording), at: player.progress.place(recording.id) ?? .start)
+        if player.track?.source == .recording(recording.id) { player.toggle() } else { open(recording, playing: true) }
+    }
+    /// Loads it without a sound, for its page.
+    func show(_ recording: SpeechRecording) { if player.track?.source != .recording(recording.id) { open(recording, playing: false) } }
+    private func open(_ recording: SpeechRecording, playing: Bool) {
+        voiceChosenFor = nil; brokenJob = nil
+        player.open(content(for: recording), at: player.progress.place(recording.id) ?? .start, playing: playing)
         spokenText = recording.textIsExcerpt ? nil : recording.text
     }
     /// Plays a book from where the listener stopped, or from the start of `chapter`. Missing parts are rendered on the way.
@@ -522,24 +622,37 @@ final class SpeechViewModel: ObservableObject {
             return
         }
         guard let job = books.job(id) else { return }
+        voiceChosenFor = nil; brokenJob = nil
         let start = chapter.flatMap { job.manifest.chapters.indices.contains($0) ? Player.Place(part: job.manifest.chapters[$0].firstSegment) : nil }
         player.open(content(for: job), at: start ?? player.progress.place(id) ?? .start)
         spokenText = nil
     }
-    /// Reads the open text again with the voice chosen now, from the sentence that is being heard.
-    func readAgainWithSelectedVoice() {
-        guard let track = player.track else { return }
+    func show(book id: UUID) {
+        guard player.track?.source != .book(id), let job = books.job(id) else { return }
+        voiceChosenFor = nil; brokenJob = nil
+        player.open(content(for: job), at: player.progress.place(id) ?? .start, playing: false)
+        spokenText = nil
+    }
+    /// Reads what is open in the voice chosen now, from the sentence that was being heard. A book changes its voice for good from there.
+    @discardableResult
+    func readAgainWithSelectedVoice() -> Bool {
+        guard let track = player.track, choice != .system else { return false }
+        let sentence = player.passage
         switch track.source {
         case .book(let id):
-            guard let job = books.job(id), currentAlternativeVoice != job.manifest.voice, choice != .system else { return }
-            let place = player.place, playing = player.phase.isBusy
+            guard let job = books.job(id), currentAlternativeVoice != job.manifest.voice else { return false }
+            let place = player.place
             stopBook()
-            job.changeVoice(to: currentAlternativeVoice, from: place.part + 1)
-            player.open(content(for: job), at: place, playing: playing)
+            job.changeVoice(to: currentAlternativeVoice, from: place.part)
+            player.open(content(for: job), at: .init(part: place.part), playing: false)
+            if let sentence { player.play(passage: sentence) } else { player.play() }
+        case .recording(let id) where library.recordings.first(where: { $0.id == id })?.textIsExcerpt != false:
+            return false
         case .reading, .recording:
-            let start = player.passage.flatMap { player.text.passages.indices.contains($0) ? player.text.passages[$0].lower : nil }
-            read(player.text.text, from: start ?? 0)
+            let text = player.text
+            read(text.text, from: sentence.flatMap { text.passages.indices.contains($0) ? text.passages[$0].lower : nil } ?? 0)
         }
+        return true
     }
 
     private func heardToTheEnd(_ source: Player.Source) {
@@ -586,8 +699,11 @@ final class SpeechViewModel: ObservableObject {
         switch player.track?.source {
         case .book(let id):
             guard let job = books.job(id) else { return }
+            if brokenBook == id { brokenBook = nil; errorMessage = nil }
             render(job, from: part, everything: renderingBook == id && job.isPreparingEverything)
-        case .reading: heldBack = false; longJob?.start(from: part)
+        case .reading:
+            heldBack = false
+            if let longJob { longJob.start(from: part) } else if brokenJob != nil, !isGenerating { resumeBrokenJob() }
         default: break
         }
     }
@@ -596,8 +712,12 @@ final class SpeechViewModel: ObservableObject {
         guard let job = books.job(id) else { return }
         render(job, from: player.track?.source == .book(id) ? player.place.part : 0, everything: true)
     }
-    /// The user stops the preparation of a book; finished parts stay.
-    func pausePreparing() { waitingBook = nil; stopBook() }
+    /// The user stops the preparation of a book; finished parts stay. Whoever is listening to it still gets the next minutes.
+    func pausePreparing() {
+        waitingBook = nil
+        if let id = renderingBook, player.track?.source == .book(id), player.phase.isBusy, let job = books.job(id) { render(job, from: player.place.part, everything: false) }
+        else { stopBook() }
+    }
     private func stopBook() {
         guard let id = renderingBook else { return }
         books.job(id)?.pause()
@@ -631,24 +751,40 @@ final class SpeechViewModel: ObservableObject {
                 guard let self, self.renderingBook == id, state != .running, state != .idle else { return }
                 self.renderingBook = nil; self.bookWatch = nil
                 self.updateIdleTimer()
+                if case .failed(let message) = state { self.bookFailed(id, message) }
             }
         }
         updateIdleTimer()
     }
 
+    /// The next part of a book could not be made. Whoever is listening hears it stop and must know why.
+    private func bookFailed(_ id: UUID, _ message: String) {
+        guard player.track?.source == .book(id), let job = books.job(id) else { return }
+        brokenBook = id
+        errorMessage = message
+        let itsVoice = job.manifest.voice.map(ReadingVoice.downloaded) ?? .ema
+        problem = job.ranOutOfSpace ? .noSpace
+            : !voiceIsReady(itsVoice) ? SpeechProblem(message: "Bu kitabı okuyan ses silinmiş: \(itsVoice.name).", action: .readWithEMA, alternative: .chooseVoice)
+            : SpeechProblem(message: "Kitabın devamı hazırlanamadı.", action: .retry, alternative: itsVoice == .ema ? nil : .readWithEMA, spoken: "Kitabın devamı hazırlanamadı. Yeniden deneyebilirsin.")
+        if player.phase != .playing { player.pause() }
+    }
+    /// The whole book is being made because the user asked for it, not only what is heard next.
+    func isPreparingAll(of id: UUID) -> Bool { renderingBook == id && books.job(id)?.isPreparingEverything == true }
+
     /// Without sound the phone would lock and stop the work, so the screen stays on. While something is heard it may lock: the audio
     /// keeps the app awake and the native engine goes on.
     private func updateIdleTimer() {
-        let wanted = (isGenerating || renderingBook != nil) && player.phase != .playing
+        let wanted = (isGenerating || renderingBook != nil) && player.phase != .playing || VoicePack.all.contains { VoicePackCatalog.shared.store(for: $0).isDownloading }
         if UIApplication.shared.isIdleTimerDisabled != wanted { UIApplication.shared.isIdleTimerDisabled = wanted }
     }
 
     // MARK: The app comes and goes
 
-    /// Opens what was heard last, paused at its place.
-    func restoreLast() async {
+    /// What was heard last was not heard to its end, and no unread text claims the page: it is what the app opens with.
+    var willContinue: Bool { player.lastSource.map { player.progress.place($0.id) != nil } == true && !textIsUnread }
+    /// Opens what was heard last, paused at its place. Only this one book is read for it; the list of the others can wait.
+    func restoreLast() {
         prepareEngine()
-        await books.load()
         guard player.track == nil, let source = player.lastSource else { return }
         switch source {
         case .recording(let id):
@@ -701,6 +837,8 @@ final class SpeechViewModel: ObservableObject {
         updateIdleTimer()
         ema.waveMoves = phase == .playing || phase == .preparing || phase == .waiting
         if phase == .playing || !phase.isBusy { letSleep() }
+        // The sound has caught up with a renderer that gave up: the problem is on the screen, waiting would be a lie.
+        if phase == .waiting, isBroken { player.pause() }
         // Paused from the lock screen: iOS may suspend the app now.
         if ema.isInBackground, !phase.isBusy { holdRenderers() }
     }
@@ -920,12 +1058,13 @@ final class SpeechViewModel: ObservableObject {
     }
 
     func reportPlaybackFailure(_ message: String) {
-        errorMessage = "Kayıt hazır ama oynatılamadı: \(diagnostics.clean(message))"
-        problem = SpeechProblem(message: "Ses hazır ama çalınamadı. Yeniden dene.", action: .retry)
+        errorMessage = "Kayıt hazır ama başlatılamadı: \(diagnostics.clean(message))"
+        problem = SpeechProblem(message: "Ses hazır ama başlatılamadı.", action: .retry)
     }
 
     private struct LongTextFailure: LocalizedError {
         let message: String
+        var ranOutOfSpace = false
         var errorDescription: String? { message }
     }
 

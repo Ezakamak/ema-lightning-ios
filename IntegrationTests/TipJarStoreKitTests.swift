@@ -136,6 +136,20 @@ final class TipJarStoreKitTests: XCTestCase {
         XCTAssertTrue(TipTier.all.allSatisfy { storeKitDown.product(for: $0) == nil })
     }
 
+    /// An App Store that does not answer must not leave the sheet waiting for ever; the answer still counts when it comes.
+    func testAnAppStoreThatDoesNotAnswerIsSaidAndALateAnswerCounts() async throws {
+        let store = TipJarStore(patience: .milliseconds(200), loader: { ids in
+            try await Task.sleep(for: .milliseconds(1500))
+            return try await Product.products(for: ids)
+        })
+        let loading = Task { await store.loadProducts() }
+        try await Task.sleep(for: .milliseconds(700))
+        XCTAssertEqual(store.loadState, .failed(.unavailable))
+        await loading.value
+        XCTAssertEqual(store.loadState, .loaded)
+        XCTAssertEqual(store.products.count, 3)
+    }
+
     func testRetryAfterAFailedLoadRecovers() async throws {
         var fail = true
         let store = TipJarStore(loader: { ids in

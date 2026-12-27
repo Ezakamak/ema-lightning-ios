@@ -16,17 +16,26 @@ extension View {
     private func materialSurface(_ shape: RoundedRectangle) -> some View {
         background(.regularMaterial, in: shape)
             .overlay(shape.strokeBorder(Color(uiColor: .separator).opacity(0.5), lineWidth: 0.5))
+            .modifier(ContrastEdge(shape: shape))
             .shadow(color: .black.opacity(0.12), radius: 18, y: 6)
     }
-    /// The page runs under the floating controls and fades there instead of ending at a line.
+    /// What scrolls away ends at the bar. Letters behind a title are read as part of it.
     @ViewBuilder
-    func softScrollEdges() -> some View {
+    func clearTopEdge() -> some View {
         #if compiler(>=6.2)
-        if #available(iOS 26, *) { scrollEdgeEffectStyle(.soft, for: .all) } else { self }
+        if #available(iOS 26, *) { scrollEdgeEffectStyle(.hard, for: .top) } else { self }
         #else
         self
         #endif
     }
+}
+
+/// With Increase Contrast a quiet surface gets an edge: its grey alone is too close to the page.
+struct ContrastEdge<Edge: InsettableShape>: ViewModifier {
+    let shape: Edge
+    var isOn = true
+    @Environment(\.colorSchemeContrast) private var contrast
+    func body(content: Content) -> some View { content.overlay { if isOn, contrast == .increased { shape.strokeBorder(Color.primary, lineWidth: 1) } } }
 }
 
 // MARK: Pages
@@ -34,21 +43,59 @@ extension View {
 extension View {
     /// Every page is the same sheet of paper with hairlines, not a set of cards.
     /// The second level is what the system uses for values and descriptions; its own grey is too light to read.
-    func pageList() -> some View { listStyle(.plain).environment(\.defaultMinListRowHeight, 52).foregroundStyle(Color.primary, Palette.secondary) }
+    func pageList() -> some View { listStyle(.plain).environment(\.defaultMinListRowHeight, 52).foregroundStyle(Color.primary, Palette.secondary).clearTopEdge().modifier(PageColumn()) }
 
-    /// The one main action of a page, held at its lower edge. The page fades away behind it.
-    @ViewBuilder
+    /// The one main action of a sheet, held at its lower edge. The page fades into its own colour before it gets there, as it does above the
+    /// strip: no line of text stands behind a button.
     func mainAction<Action: View>(@ViewBuilder _ action: () -> Action) -> some View {
-        let bar = action().padding(.horizontal, Metrics.margin).padding(.top, 10).padding(.bottom, 8).frame(maxWidth: Metrics.readable).frame(maxWidth: .infinity)
-        #if compiler(>=6.2)
-        if #available(iOS 26, *) { safeAreaBar(edge: .bottom) { bar } } else { safeAreaInset(edge: .bottom, spacing: 0) { bar.background(.bar) } }
-        #else
-        safeAreaInset(edge: .bottom, spacing: 0) { bar.background(.bar) }
-        #endif
+        let bar = action().padding(.horizontal, Metrics.margin).padding(.top, 6).padding(.bottom, 8).frame(maxWidth: Metrics.readable).frame(maxWidth: .infinity)
+        let page = Color(uiColor: .systemBackground)
+        return safeAreaInset(edge: .bottom, spacing: 0) {
+            bar.background(alignment: .bottom) {
+                VStack(spacing: 0) {
+                    LinearGradient(colors: [page.opacity(0), page], startPoint: .top, endPoint: .bottom).frame(height: 24)
+                    page
+                }
+                .padding(.top, -24).ignoresSafeArea(edges: .bottom).allowsHitTesting(false)
+            }
+        }
     }
+
+    /// The name of a page of the app. On a wide screen it stands in the column of the text, not at the edge of the window.
+    func pageTitle(_ title: String) -> some View { modifier(PageTitle(title: title)) }
 
     /// Sheets are opaque: a half-high sheet of glass would show the controls behind it.
     func paperSheet() -> some View { presentationBackground(Color(uiColor: .systemBackground)) }
+}
+
+/// Lists keep to the column of the reading page: from page to page nothing moves sideways, and on an iPad a value stands near its name.
+private struct PageColumn: ViewModifier {
+    @State private var width: CGFloat = 0
+    func body(content: Content) -> some View {
+        content.contentMargins(.horizontal, max(0, (width - Metrics.readable - 2 * Metrics.margin) / 2), for: .scrollContent)
+            .background(GeometryReader { space in Color.clear.onAppear { width = space.size.width }.onChange(of: space.size.width) { _, new in width = new } })
+    }
+}
+private struct PageTitle: ViewModifier {
+    let title: String
+    @Environment(\.horizontalSizeClass) private var size
+    func body(content: Content) -> some View {
+        if size == .regular {
+            content.navigationTitle(title).navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) } }
+        } else { content.navigationTitle(title).navigationBarTitleDisplayMode(.large) }
+    }
+}
+/// The same name as the first row of the column, on wide screens only.
+struct WideTitle: View {
+    let title: String
+    init(_ title: String) { self.title = title }
+    @Environment(\.horizontalSizeClass) private var size
+    var body: some View {
+        if size == .regular {
+            Text(title).font(.system(.largeTitle, design: .serif).bold()).foregroundStyle(Color.primary).accessibilityAddTraits(.isHeader)
+                .listRowInsets(EdgeInsets(top: 8, leading: Metrics.margin, bottom: 8, trailing: Metrics.margin)).listRowSeparator(.hidden)
+        }
+    }
 }
 
 /// The heading of a group of rows, the same on every page. A row like the others: the headers of a list stick to its top and would lie
@@ -122,10 +169,11 @@ struct EmptyPage<Actions: View>: View {
     }
 }
 
-/// Two lines are enough for a title until the text is so large that two lines are two words.
+/// Two lines are enough for a title in a list, three when the letters are so large that two lines are two words. The whole text is one touch
+/// away, and screen readers hear the whole title.
 struct TitleLines: ViewModifier {
     @Environment(\.dynamicTypeSize) private var typeSize
-    func body(content: Content) -> some View { content.lineLimit(typeSize.isAccessibilitySize ? nil : 2).multilineTextAlignment(.leading) }
+    func body(content: Content) -> some View { content.lineLimit(typeSize.isAccessibilitySize ? 3 : 2).multilineTextAlignment(.leading) }
 }
 
 // MARK: Buttons
@@ -136,12 +184,13 @@ struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
+        // Switched off it is a quiet button: a pale red would be a second red, and white on it is hard to read.
         configuration.label.labelStyle(ActionLabelStyle())
-            .font(.headline).foregroundStyle(.white).multilineTextAlignment(.center)
+            .font(.headline).foregroundStyle(isEnabled ? Color.white : Palette.secondary).multilineTextAlignment(.center)
             .padding(.horizontal, 24).padding(.vertical, 14)
             .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 56)
-            .background(Palette.brandFill, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-            .opacity(isEnabled ? (configuration.isPressed ? 0.82 : 1) : 0.45)
+            .background(isEnabled ? Palette.brandFill : Palette.tile, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .opacity(configuration.isPressed ? 0.82 : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
@@ -154,16 +203,19 @@ struct ActionLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View { HStack(spacing: spacing) { configuration.icon.imageScale(.medium); configuration.title } }
 }
 
-/// A quiet button on a neutral tile: everything that is not the main action.
+/// A quiet button on a neutral tile: everything that is not the main action. `isMain`: the one step that comes next on a page without a
+/// main button of its own.
 struct TileButtonStyle: ButtonStyle {
     var fillsWidth = false
+    var isMain = false
     @Environment(\.isEnabled) private var isEnabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.subheadline.weight(.semibold)).foregroundStyle(.primary).multilineTextAlignment(.center)
+            .font(.subheadline.weight(.semibold)).foregroundStyle(isMain ? Color.white : Color.primary).multilineTextAlignment(.center)
             .padding(.horizontal, 16).padding(.vertical, 10)
             .frame(minWidth: Metrics.touch, maxWidth: fillsWidth ? .infinity : nil, minHeight: Metrics.touch)
-            .background(Palette.tile, in: Capsule())
+            .background(isMain ? Palette.brandFill : Palette.tile, in: Capsule())
+            .modifier(ContrastEdge(shape: Capsule(), isOn: !isMain))
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.45)
             .contentShape(Capsule())
     }
@@ -201,7 +253,7 @@ struct MarginMark: ViewModifier {
     let isOn: Bool
     func body(content: Content) -> some View {
         content.overlay(alignment: .leading) {
-            Capsule().fill(Palette.brandInk).frame(width: 3).padding(.vertical, 4).offset(x: -12).opacity(isOn ? 1 : 0).accessibilityHidden(true)
+            Capsule().fill(Palette.brandInk).frame(width: Metrics.mark).padding(.vertical, 4).offset(x: -(Metrics.margin + Metrics.mark) / 2).opacity(isOn ? 1 : 0).accessibilityHidden(true)
         }
     }
 }

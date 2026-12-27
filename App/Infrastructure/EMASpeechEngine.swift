@@ -339,7 +339,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
     private func claimEngine() throws -> Bool {
         let low = markNextLowPriority; markNextLowPriority = false
         if let current = active {
-            guard current.lowPriority else { throw Failure(message: "EMA isteği zaten çalışıyor; önce Durdur’a basın.") }
+            guard current.lowPriority else { throw Failure(message: "EMA isteği zaten çalışıyor; önce Durdur’a dokun.") }
             abort(current.id, error: CancellationError())
         }
         return low
@@ -431,7 +431,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
     /// The engine's mark: five bars, the same in the idle page and in `viewport.css` of the engine page. They move only while there is
     /// something to hear or to wait for, and never with Reduce Motion.
     private static let idleHTML = """
-    <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:transparent;height:100%;display:grid;place-items:center}div{display:flex;gap:3px;align-items:center;height:26px}i{display:block;width:4px;background:#000;border-radius:2px;height:9px}i:nth-child(2),i:nth-child(4){height:17px}i:nth-child(3){height:26px}.on i{background:#b3122a}@media(prefers-contrast:more){.on i{background:#7f0a1c}}@media(prefers-color-scheme:dark){i{background:#fff}.on i{background:#ff8f98}}@keyframes ema{from{transform:scaleY(.45)}to{transform:scaleY(1)}}@media(prefers-reduced-motion:no-preference){.on i{animation:ema .62s ease-in-out infinite alternate}.on i:nth-child(2){animation-duration:.48s}.on i:nth-child(3){animation-duration:.74s}.on i:nth-child(4){animation-duration:.55s}.on i:nth-child(5){animation-duration:.68s}}</style><div aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;background:transparent;height:100%;display:grid;place-items:center}div{display:flex;gap:3px;align-items:center;height:26px}i{display:block;width:4px;background:#000;border-radius:2px;height:9px}i:nth-child(2),i:nth-child(4){height:17px}i:nth-child(3){height:26px}.on i{background:#b3122a}@media(prefers-contrast:more){.on i{background:#7f0a1c}}@media(prefers-color-scheme:dark){i{background:#fff}.on i{background:#f5495f}}@media(prefers-color-scheme:dark) and (prefers-contrast:more){.on i{background:#ff8f98}}@keyframes ema{from{transform:scaleY(.45)}to{transform:scaleY(1)}}@media(prefers-reduced-motion:no-preference){.on i{animation:ema .62s ease-in-out infinite alternate}.on i:nth-child(2){animation-duration:.48s}.on i:nth-child(3){animation-duration:.74s}.on i:nth-child(4){animation-duration:.55s}.on i:nth-child(5){animation-duration:.68s}}</style><div aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
     """
     var waveMoves = false { didSet { if waveMoves != oldValue { moveWave() } } }
     private func moveWave() { webView.evaluateJavaScript("document.body?.classList.toggle('on', \(waveMoves))") }

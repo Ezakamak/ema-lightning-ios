@@ -25,7 +25,7 @@ public enum EngineFailureAdvice {
     public static let wasmUnavailableCode = "EMA_WASM_UNAVAILABLE"
 
     public enum Kind: String, Sendable, Equatable {
-        case webAssemblyUnavailable, webContentTerminated, localConnectionFailed, timedOut
+        case webAssemblyUnavailable, webContentTerminated, localConnectionFailed, timedOut, outOfMemory
     }
 
     public static func kind(forDetail detail: String) -> Kind? {
@@ -42,6 +42,8 @@ public enum EngineFailureAdvice {
         if (text.contains("nsurlerrordomain") && connectionCodes.contains(where: text.contains)) || text.contains("could not connect to the server") {
             return .localConnectionFailed
         }
+        // The native engines say how much was left; the web engine gets it from JavaScript.
+        if text.contains("yeterli bellek yok") || text.contains("out of memory") { return .outOfMemory }
         if text.contains("zaman aşımı") || text.contains("süresi aşıldı") || text.contains("doğrulanmış tamamlanma olayı alınamadı") { return .timedOut }
         return nil
     }
@@ -51,6 +53,8 @@ public enum EngineFailureAdvice {
     static let textProblems = ["Metinde okunabilir Türkçe sözcük bulunamadı", "Invalid text (maximum 1000 user-visible characters)", "Telaffuz kuralları metni çok uzattı"]
     /// The text itself cannot be spoken: trying again, or another voice, does not help.
     public static func isAboutTheText(_ detail: String) -> Bool { textProblems.contains(where: detail.contains) }
+    /// Not the words of the text but how the dictionary spells them out makes it too long.
+    public static func isAboutTheDictionary(_ detail: String) -> Bool { detail.contains("Telaffuz kuralları metni çok uzattı") }
 
     /// Why the web path failed, for the decision whether another engine speaks the text (`EngineRouting.next`).
     public static func category(forWebDetail detail: String) -> EngineFailureCategory {
@@ -59,6 +63,7 @@ public enum EngineFailureAdvice {
         case .webContentTerminated: return .webContentTerminated
         case .localConnectionFailed: return .localConnection
         case .timedOut: return .webStalled
+        case .outOfMemory: return .webRuntime
         case nil: break
         }
         if textProblems.contains(where: detail.contains) { return .invalidText }
@@ -71,13 +76,15 @@ public enum EngineFailureAdvice {
         switch kind {
         case .webAssemblyUnavailable:
             // Only seen when the native engine could not take over either. Lockdown Mode protects its user and stays on.
-            return "Kilitleme Modu’nda okuma yedek motorla yapılır, ama yedek motor bu kez başlatılamadı. Uygulamayı kapatıp yeniden aç; sürerse EMA sesini seçip dene."
+            return "Kilit Modu açık ve ses bu kez hazırlanamadı. Uygulamayı kapatıp yeniden aç."
         case .webContentTerminated:
-            return "iOS ses motorunu kapattı; bu çoğunlukla bellek azaldığında olur. Kullanmadığın uygulamaları kapatıp yeniden dene."
+            return "iOS okumayı durdurdu. Bu çoğunlukla bellek azalınca olur. Kullanmadığın uygulamaları kapatıp yeniden dene."
         case .localConnectionFailed:
-            return "Ses motoru cihazın içindeki bağlantısını kuramadı. Bir VPN veya içerik filtresi engelliyor olabilir; kısa süre kapatıp yeniden dene."
+            return "Ses hazırlanamadı. VPN ya da içerik engelleyici kullanıyorsan kısa süre kapatıp yeniden dene."
         case .timedOut:
-            return "Okuma zamanında hazırlanamadı. Yeniden dene; sürerse Ayarlar’daki tanılama raporunu bize gönder."
+            return "Ses zamanında hazırlanamadı. Yeniden dene. Yine olmazsa Ayarlar’daki Tanılama sayfasından raporu bize gönder."
+        case .outOfMemory:
+            return "Bellek yetmedi. Kullanmadığın uygulamaları kapat, sonra yeniden dene."
         }
     }
 

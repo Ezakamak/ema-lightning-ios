@@ -66,10 +66,9 @@ final class EMAIntegrationTests: XCTestCase {
         let mp3 = directory.appendingPathComponent("ema.mp3")
         let mp4 = directory.appendingPathComponent("ema.mp4")
         let library = try XCTUnwrap(Bundle.main.url(forResource: "lame.all", withExtension: "js", subdirectory: "MP3"))
-        let logo = Bundle.main.url(forResource: "Logo-original", withExtension: "jpg", subdirectory: "Brand")
         try await Task.detached {
             try MP3Encoder.encode(source: source, destination: mp3, library: library)
-            try await CaptionVideoExporter.export(recording: recording, audioURL: source, destination: mp4, logoURL: logo) { _ in }
+            try await CaptionVideoExporter.export(recording: recording, audioURL: source, destination: mp4) { _ in }
         }.value
         let mp3Audio = try AVAudioPlayer(contentsOf: mp3)
         XCTAssertEqual(mp3Audio.duration, recording.duration, accuracy: 0.3)
@@ -90,7 +89,7 @@ final class EMAIntegrationTests: XCTestCase {
         // Cancellation cannot return a successful export or retain partial video frames.
         let cancelled = Task.detached {
             try Task.checkCancellation()
-            try await CaptionVideoExporter.export(recording: recording, audioURL: source, destination: directory.appendingPathComponent("cancel.mp4"), logoURL: logo) { _ in }
+            try await CaptionVideoExporter.export(recording: recording, audioURL: source, destination: directory.appendingPathComponent("cancel.mp4")) { _ in }
         }
         cancelled.cancel()
         do { try await cancelled.value; XCTFail("Cancelled export must throw") } catch { XCTAssertTrue(error is CancellationError) }
@@ -178,7 +177,7 @@ final class EMAIntegrationTests: XCTestCase {
         model.text = "Merhaba."
         model.speak()
         for _ in 0..<200 where model.isGenerating { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertTrue(model.errorMessage?.contains("Kilitleme Modu") == true, model.errorMessage ?? "nil")
+        XCTAssertTrue(model.errorMessage?.contains("Kilit Modu") == true, model.errorMessage ?? "nil")
     }
 
     @MainActor
@@ -414,7 +413,7 @@ final class AudiobookIntegrationTests: XCTestCase {
         let document = try await DocumentImporter.load(url: textURL)
         XCTAssertFalse(document.chapters.isEmpty)
         XCTAssertTrue(document.chapters.map(\.text).joined().contains("Merhaba dünya"))
-        XCTAssertTrue(document.warnings.contains { $0.contains("okuma sırası") })
+        XCTAssertTrue(document.warnings.contains { $0.contains("satırların sırası") })
 
         let scanned = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
             context.beginPage(); UIColor.gray.setFill(); context.fill(bounds.insetBy(dx: 50, dy: 50)) // image-only page

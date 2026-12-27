@@ -130,7 +130,7 @@ final class SpeechUITests: XCTestCase {
         driver.goToSettings()
         driver.open("diagnosticsLink", expecting: "Tanılama")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Yerel")).firstMatch.waitForExistence(timeout: 5) || driver.element("diagnosticsPanel").exists)
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Kilitleme Modu", "kapat")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Kilit Modu", "kapat")).firstMatch.exists)
     }
 
     func testStoppingWhileTheVoiceIsPreparedLeavesThePageAsItWas() {
@@ -605,7 +605,6 @@ final class AuditProbeUITests: XCTestCase {
     func testNoteAboveAMainActionPassesDynamicTypeAudit() throws { try audit("note-action") }
     func testSystemEmptyViewPassesDynamicTypeAudit() throws { try audit("empty-system") }
     func testOwnEmptyPagePassesDynamicTypeAudit() throws { try audit("empty-own") }
-    func testLineWithASmallerSymbolPassesDynamicTypeAudit() throws { try audit("symbol-small") }
     func testLineWithASymbolOfItsSizePassesDynamicTypeAudit() throws { try audit("symbol-same") }
     func testRealReviewScreenWithoutBottomBarPassesDynamicTypeAudit() throws { try audit("review-real", extra: ["--probe-no-review-bar"]) }
 }

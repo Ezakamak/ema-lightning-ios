@@ -182,7 +182,7 @@ final class DocumentImportFixtureTests: XCTestCase {
         let full = Data("Çocuğun şiirleri güzel. Öğrenmek güzeldir. Şükrü ".utf8) + Data([0xC3]) // cut inside "Ç"/"ö"-style two-byte letter
         let document = try await DocumentImporter.load(url: try temporaryFile("kesik.txt", full))
         XCTAssertTrue(document.chapters[0].text.contains("Çocuğun şiirleri"))
-        XCTAssertTrue(document.warnings.contains("Kodlama: UTF-8"))
+        XCTAssertEqual(document.warnings, [], "read as UTF-8, so there is nothing to warn about")
     }
 
     /// A job over a directory: progress comes from the append-only log, a damaged part file is rendered again,

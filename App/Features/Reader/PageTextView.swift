@@ -26,9 +26,17 @@ struct PageTextView: UIViewRepresentable {
     /// The title of a chapter. Where the text begins with it, it is set as a heading.
     var heading: String?
     var accessibilityLabel: String
+    /// How much of the current sentence has been heard, 0…1. Asked only for sentences that are taller than the page.
+    var progress: () -> Double = { 0 }
+    /// Where the caret belongs when writing begins, given once.
+    var takeCaret: () -> Int? = { nil }
     var onSentence: (Int) -> Void
     /// UTF-16 offset of the caret or of the start of the selection.
     var onReadFrom: (Int) -> Void
+    /// The same, to correct the text there. nil where the page is being written anyway or the text cannot be changed.
+    var onCorrect: ((Int) -> Void)?
+    /// A text was pasted into the empty page with the menu of the system.
+    var onPaste: () -> Void = { }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -42,6 +50,7 @@ struct PageTextView: UIViewRepresentable {
         view.addGestureRecognizer(tap)
         return view
     }
+    static func dismantleUIView(_ view: PageUITextView, coordinator: Coordinator) { coordinator.stopWatching() }
 
     func updateUIView(_ view: PageUITextView, context: Context) {
         let coordinator = context.coordinator, before = coordinator.parent
@@ -53,8 +62,10 @@ struct PageTextView: UIViewRepresentable {
         if view.isEditable != editable { view.isEditable = editable; view.isSelectable = true }
         if view.bottomInset != bottomInset { view.bottomInset = bottomInset }
         coordinator.show(reading, animated: before.reading?.passages == reading?.passages)
-        if isFocused, editable, !view.isFirstResponder, view.window != nil { view.becomeFirstResponder() }
-        else if !isFocused || !editable, view.isFirstResponder { view.resignFirstResponder() }
+        if isFocused, editable, !view.isFirstResponder, view.window != nil {
+            if let caret = takeCaret() { view.selectedRange = NSRange(location: min(max(0, caret), view.textStorage.length), length: 0) }
+            view.becomeFirstResponder()
+        } else if !isFocused || !editable, view.isFirstResponder { view.resignFirstResponder() }
         if !isAway, before.isAway { coordinator.follow(animated: true) }
     }
 
@@ -69,7 +80,7 @@ struct PageTextView: UIViewRepresentable {
 
         func replaceText(with text: String) {
             guard let view else { return }
-            shown = nil; content = text
+            shown = nil; content = text; chosen = nil
             view.headingLength = parent.heading.map { text.hasPrefix($0 + "\n") ? $0.utf16.count : 0 } ?? 0
             view.attributedText = NSAttributedString(string: text, attributes: view.plainAttributes)
             view.setHeading()
@@ -88,7 +99,8 @@ struct PageTextView: UIViewRepresentable {
             func color(_ range: NSRange, _ value: UIColor) { if NSMaxRange(range) <= storage.length { storage.addAttribute(.foregroundColor, value: value, range: range) } }
             storage.beginEditing()
             let dims = reading?.isPlaying == true && reading?.current != nil
-            let dimmed = old?.isPlaying == true && old?.current != nil && old?.passages == reading?.passages
+            // Also when reading has ended or the page has become the editor: then nothing says where the sentences were.
+            let dimmed = old?.isPlaying == true && old?.current != nil && (reading == nil || old?.passages == reading?.passages)
             if dims != dimmed { color(whole, dims ? Palette.UI.textSecondary : .label) }
             if dims, let reading, let current = reading.current {
                 if dimmed, let before = old?.current, before != current, reading.passages.indices.contains(before) { color(reading.passages[before].range, Palette.UI.textSecondary) }
@@ -99,18 +111,43 @@ struct PageTextView: UIViewRepresentable {
             let range = reading.flatMap { value in value.current.flatMap { value.passages.indices.contains($0) ? value.passages[$0].range : nil } }
             view.mark(range)
             if reading?.current != old?.current || old == nil { follow(animated: animated) }
+            watchTallSentence()
         }
 
-        /// Keeps the sentence in the upper half, unless the reader is looking elsewhere or a screen reader moves through the text.
+        /// Keeps the sentence in the upper half, unless the reader is looking elsewhere or a screen reader stands in the text. A sentence
+        /// that is taller than the page is followed line by line.
         func follow(animated: Bool) {
-            guard let view, let range = view.markedRange, !parent.isAway, !view.isTracking, !view.isDecelerating,
-                  !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning, let rect = view.rect(for: range) else { return }
-            let top = view.contentOffset.y + view.adjustedContentInset.top, height = view.bounds.height - view.adjustedContentInset.top - view.adjustedContentInset.bottom
-            guard rect.minY < top + 8 || rect.maxY > top + height * 0.72 else { return }
-            let lowest = -view.adjustedContentInset.top, highest = max(lowest, view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height)
-            let target = min(max(lowest, rect.minY - view.adjustedContentInset.top - height * 0.22), highest)
-            view.setContentOffset(CGPoint(x: 0, y: target), animated: animated && !UIAccessibility.isReduceMotionEnabled)
+            guard let view, !parent.isAway, !view.isTracking, !view.isDecelerating, !screenReaderIsHere, let place = place(in: view) else { return }
+            let inset = view.adjustedContentInset, height = view.bounds.height - inset.top - inset.bottom, top = view.contentOffset.y + inset.top
+            guard place.rect.minY < top + 4 || place.rect.maxY > top + height * (place.isTall ? 0.6 : 0.72) else { return }
+            // Never half a line below the bar.
+            let wanted = view.lineTop(at: place.rect.minY - (place.isTall ? 0 : height * 0.22)) - 6
+            let lowest = -inset.top, highest = max(lowest, view.contentSize.height + inset.bottom - view.bounds.height)
+            view.setContentOffset(CGPoint(x: 0, y: min(max(lowest, wanted - inset.top), highest)), animated: animated && !UIAccessibility.isReduceMotionEnabled)
         }
+        /// Where the eye belongs: the sentence, or the line of it that is being heard.
+        private func place(in view: PageUITextView) -> (rect: CGRect, isTall: Bool)? {
+            guard let range = view.markedRange, let rect = view.rect(for: range) else { return nil }
+            let height = view.bounds.height - view.adjustedContentInset.top - view.adjustedContentInset.bottom
+            guard rect.height > height * 0.7 else { return (rect, false) }
+            let top = view.lineTop(at: rect.minY + rect.height * min(0.999, parent.progress()))
+            return (CGRect(x: rect.minX, y: max(rect.minY, top), width: rect.width, height: view.font?.lineHeight ?? 24), true)
+        }
+        /// VoiceOver is in the text: the page must not move under its cursor. Anywhere else the page follows for whoever can see it.
+        private var screenReaderIsHere: Bool {
+            guard UIAccessibility.isVoiceOverRunning, let view else { return false }
+            return (UIAccessibility.focusedElement(using: .notificationVoiceOver) as? UIView) === view
+        }
+        private var watcher: Timer?
+        private func watchTallSentence() {
+            guard parent.reading?.isPlaying == true, let view, place(in: view)?.isTall == true else { stopWatching(); return }
+            guard watcher == nil else { return }
+            let timer = Timer(timeInterval: 0.8, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.follow(animated: true) } }
+            RunLoop.main.add(timer, forMode: .common)
+            watcher = timer
+        }
+        func stopWatching() { watcher?.invalidate(); watcher = nil }
+
         func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
             if parent.reading?.current != nil, !parent.isAway { parent.isAway = true }
         }
@@ -118,7 +155,7 @@ struct PageTextView: UIViewRepresentable {
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { returnIfVisible() }
         func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate: Bool) { if !willDecelerate { returnIfVisible() } }
         private func returnIfVisible() {
-            guard parent.isAway, let view, let range = view.markedRange, let rect = view.rect(for: range) else { return }
+            guard parent.isAway, let view, let rect = place(in: view)?.rect else { return }
             let visible = CGRect(x: 0, y: view.contentOffset.y + view.adjustedContentInset.top, width: view.bounds.width,
                                  height: view.bounds.height - view.adjustedContentInset.top - view.adjustedContentInset.bottom)
             if visible.contains(CGPoint(x: visible.midX, y: rect.minY)) || visible.contains(CGPoint(x: visible.midX, y: rect.maxY)) { parent.isAway = false }
@@ -126,52 +163,97 @@ struct PageTextView: UIViewRepresentable {
 
         // MARK: Touch
 
+        /// Only a touch on a line counts. The white below a short text is where a thumb rests.
         @objc func tapped(_ gesture: UITapGestureRecognizer) {
-            guard let view, let reading = parent.reading, let position = view.closestPosition(to: gesture.location(in: view)) else { return }
-            let offset = view.offset(from: view.beginningOfDocument, to: position)
-            guard let index = sentence(at: offset, in: reading.passages) else { return }
+            guard let view, let reading = parent.reading else { return }
+            let point = gesture.location(in: view)
+            guard let position = view.closestPosition(to: point) else { return }
+            let line = view.caretRect(for: position)
+            guard point.y > line.minY - 8, point.y < line.maxY + 8 else { return }
+            guard let index = sentence(at: view.offset(from: view.beginningOfDocument, to: position), in: reading.passages) else { return }
             parent.isAway = false
             parent.onSentence(index)
         }
         func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool { parent.reading?.passages.isEmpty == false }
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { false }
-        fileprivate func sentence(at offset: Int, in passages: [Passage]) -> Int? {
+        private func sentence(at offset: Int, in passages: [Passage]) -> Int? {
             passages.lastIndex { $0.lower <= offset } ?? (passages.isEmpty ? nil : 0)
         }
 
         func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? {
             guard textView.textStorage.length > 0 else { return UIMenu(children: suggestedActions) }
-            let read = UIAction(title: "Buradan oku", image: UIImage(systemName: "play")) { [weak self] _ in self?.parent.onReadFrom(range.location) }
-            return UIMenu(children: [read] + suggestedActions)
+            var own: [UIMenuElement] = [UIAction(title: "Buradan oku", image: UIImage(systemName: "play")) { [weak self] _ in self?.parent.onReadFrom(range.location) }]
+            if parent.onCorrect != nil { own.append(UIAction(title: "Burada düzelt", image: UIImage(systemName: "pencil")) { [weak self] _ in self?.parent.onCorrect?(range.location) }) }
+            return UIMenu(children: own + suggestedActions)
         }
 
         // MARK: Writing
 
-        func textViewDidChange(_ textView: UITextView) { content = textView.text; parent.text = content }
+        func textViewDidChange(_ textView: UITextView) { content = textView.text; chosen = nil; parent.text = content }
         func textViewDidBeginEditing(_ textView: UITextView) { if !parent.isFocused { parent.isFocused = true } }
         func textViewDidEndEditing(_ textView: UITextView) { if parent.isFocused { parent.isFocused = false } }
 
         // MARK: Screen readers
 
-        /// Sentences for the rotor: swipe up and down moves from one to the next, a double tap reads from there.
+        /// The sentence a screen reader has moved to with the rotor. It is forgotten once it was read from, or when the reader leaves the
+        /// page: a double tap an hour later means the sentence that is being heard then.
+        fileprivate var chosen: NSRange?
+
+        /// Sentences for the rotor: swipe up and down moves from one to the next, a double tap reads from there. A text that has not been
+        /// read yet has them too.
         fileprivate var rotor: UIAccessibilityCustomRotor {
             UIAccessibilityCustomRotor(name: "Cümleler") { [weak self] predicate in
-                guard let self, let view = self.view, let passages = self.parent.reading?.passages, !passages.isEmpty else { return nil }
+                guard let self, let view = self.view else { return nil }
                 let start = predicate.currentItem.targetRange.map { view.offset(from: view.beginningOfDocument, to: $0.start) }
-                let index: Int
-                if let start, let here = self.sentence(at: start, in: passages) { index = predicate.searchDirection == .next ? here + 1 : here - 1 }
-                else { index = self.parent.reading?.current ?? 0 }
-                guard passages.indices.contains(index), let from = view.position(from: view.beginningOfDocument, offset: passages[index].lower),
-                      let to = view.position(from: from, offset: passages[index].range.length) else { return nil }
-                self.rotorSentence = index
+                guard let range = self.sentence(after: start, forward: predicate.searchDirection == .next), let from = view.position(from: view.beginningOfDocument, offset: range.location),
+                      let to = view.position(from: from, offset: range.length) else { return nil }
+                self.chosen = range
                 return UIAccessibilityCustomRotorItemResult(targetElement: view, targetRange: view.textRange(from: from, to: to))
             }
         }
-        private var rotorSentence: Int?
+        /// The next or the previous sentence; without a place to start from the one being heard, or the first one.
+        private func sentence(after offset: Int?, forward: Bool) -> NSRange? {
+            if let passages = parent.reading?.passages, !passages.isEmpty {
+                let index = offset.flatMap { sentence(at: $0, in: passages) }.map { forward ? $0 + 1 : $0 - 1 } ?? parent.reading?.current ?? 0
+                return passages.indices.contains(index) ? passages[index].range : nil
+            }
+            guard let text = view?.textStorage.string as NSString?, text.length > 0 else { return nil }
+            let place = min(offset ?? 0, text.length)
+            var found: NSRange?
+            text.enumerateSubstrings(in: forward ? NSRange(location: place, length: text.length - place) : NSRange(location: 0, length: place),
+                                     options: forward ? [.bySentences, .substringNotRequired] : [.bySentences, .substringNotRequired, .reverse]) { _, range, _, stop in
+                guard range.length > 0, offset == nil || !forward || range.location > place else { return }
+                found = range; stop.pointee = true
+            }
+            return found
+        }
+        fileprivate func leaves() { chosen = nil }
         fileprivate func activate() -> Bool {
-            guard parent.reading != nil, let index = rotorSentence ?? parent.reading?.current else { return false }
+            guard let reading = parent.reading, let index = chosen.flatMap({ sentence(at: $0.location, in: reading.passages) }) ?? reading.current else { return false }
+            chosen = nil
             parent.onSentence(index)
             return true
+        }
+        /// Without the rotor: Switch Control and Voice Control have only actions.
+        fileprivate var actions: [UIAccessibilityCustomAction] {
+            guard let view, view.textStorage.length > 0 else { return [] }
+            func step(_ forward: Bool) -> Bool {
+                let place = chosen?.location ?? parent.reading.flatMap { reading in reading.current.map { reading.passages[$0].lower } } ?? view.selectedRange.location
+                guard let range = sentence(after: place, forward: forward) else { return false }
+                chosen = range
+                Announcer.shared.say((view.textStorage.string as NSString).substring(with: range), .count)
+                return true
+            }
+            return [
+                UIAccessibilityCustomAction(name: "Buradan oku") { [weak self] _ in
+                    guard let self, let view = self.view else { return false }
+                    if self.parent.reading != nil { return self.activate() }
+                    self.parent.onReadFrom(self.chosen?.location ?? view.selectedRange.location); self.chosen = nil
+                    return true
+                },
+                UIAccessibilityCustomAction(name: "Sonraki cümle") { _ in step(true) },
+                UIAccessibilityCustomAction(name: "Önceki cümle") { _ in step(false) },
+            ]
         }
     }
 }
@@ -191,7 +273,7 @@ final class PageUITextView: UITextView {
         accessibilityIdentifier = "speechInput"
         alwaysBounceVertical = true
         keyboardDismissMode = .interactive
-        textContainerInset = UIEdgeInsets(top: 8, left: Metrics.margin, bottom: 24, right: Metrics.margin)
+        textContainerInset = UIEdgeInsets(top: Self.topInset, left: Metrics.margin, bottom: 24, right: Metrics.margin)
         textContainer.lineFragmentPadding = 0
         adjustsFontForContentSizeCategory = true
         allowsEditingTextAttributes = false
@@ -204,9 +286,9 @@ final class PageUITextView: UITextView {
         #endif
         tintColor = Palette.UI.brandInk
         typingAttributes = plainAttributes
-        font = pageFont
+        font = Self.pageFont(scale: 1)
         margin.backgroundColor = Palette.UI.brandInk
-        margin.layer.cornerRadius = 1.5
+        margin.layer.cornerRadius = Metrics.mark / 2
         margin.isUserInteractionEnabled = false
         margin.isHidden = true
         addSubview(margin)
@@ -214,29 +296,40 @@ final class PageUITextView: UITextView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    override func paste(_ sender: Any?) {
+        let wasEmpty = textStorage.length == 0
+        super.paste(sender)
+        if wasEmpty, textStorage.length > 0 { coordinator?.parent.onPaste() }
+    }
+
+    // MARK: Type
+
+    static let topInset: CGFloat = 8
     /// The page is set like a book: New York, a little larger than body text, following the user's text size without a limit.
-    private var pageFont: UIFont { serif(.title3, UIAccessibility.isBoldTextEnabled ? .semibold : .regular) }
-    private func serif(_ style: UIFont.TextStyle, _ weight: UIFont.Weight) -> UIFont {
-        let size = UIFontDescriptor.preferredFontDescriptor(withTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize * textScale
+    static func pageFont(scale: CGFloat) -> UIFont { serif(.title3, UIAccessibility.isBoldTextEnabled ? .semibold : .regular, scale: scale) }
+    private static func serif(_ style: UIFont.TextStyle, _ weight: UIFont.Weight, scale: CGFloat) -> UIFont {
+        let size = UIFontDescriptor.preferredFontDescriptor(withTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large)).pointSize * scale
         let system = UIFont.systemFont(ofSize: size, weight: weight)
         return UIFontMetrics(forTextStyle: style).scaledFont(for: system.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) } ?? system)
     }
+    /// Room between the lines. The largest letters have enough of it by themselves, and one more line on the page helps more there.
+    static var leading: CGFloat { UIApplication.shared.preferredContentSizeCategory.isAccessibilityCategory ? 1 : 1.18 }
     fileprivate var headingLength = 0
     fileprivate func setHeading() {
         guard headingLength > 0, headingLength <= textStorage.length else { return }
-        textStorage.addAttribute(.font, value: serif(.title1, .bold), range: NSRange(location: 0, length: headingLength))
+        textStorage.addAttribute(.font, value: Self.serif(.title1, .bold, scale: textScale), range: NSRange(location: 0, length: headingLength))
     }
     var plainAttributes: [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
-        paragraph.lineHeightMultiple = 1.18
+        paragraph.lineHeightMultiple = Self.leading
         paragraph.paragraphSpacing = 4
-        return [.font: pageFont, .foregroundColor: UIColor.label, .paragraphStyle: paragraph]
+        return [.font: Self.pageFont(scale: textScale), .foregroundColor: UIColor.label, .paragraphStyle: paragraph]
     }
     private func restyle() {
-        let whole = NSRange(location: 0, length: textStorage.length)
-        textStorage.addAttribute(.font, value: pageFont, range: whole)
+        let whole = NSRange(location: 0, length: textStorage.length), plain = plainAttributes
+        for key in [NSAttributedString.Key.font, .paragraphStyle] { if let value = plain[key] { textStorage.addAttribute(key, value: value, range: whole) } }
         setHeading()
-        typingAttributes = plainAttributes
+        typingAttributes = plain
         setNeedsLayout()
     }
 
@@ -252,9 +345,18 @@ final class PageUITextView: UITextView {
         guard let first = rects.first else { return nil }
         return rects.dropFirst().reduce(first) { $0.union($1) }
     }
+    /// Top of the line of text at the height `y`.
+    func lineTop(at y: CGFloat) -> CGFloat {
+        guard y > textContainerInset.top, let position = closestPosition(to: CGPoint(x: textContainerInset.left + 1, y: y)) else { return 0 }
+        let line = caretRect(for: position)
+        return line.minY.isFinite ? line.minY : y
+    }
     private func placeMargin(animated: Bool) {
         guard let markedRange, let rect = rect(for: markedRange) else { margin.isHidden = true; return }
-        let frame = CGRect(x: textContainerInset.left - 12, y: rect.minY + 3, width: 3, height: max(12, rect.height - 6))
+        // The extra room of a line lies above its letters.
+        let font = textStorage.attribute(.font, at: markedRange.location, effectiveRange: nil) as? UIFont, air = (Self.leading - 1) * (font?.lineHeight ?? 24)
+        let top = rect.minY + 3 + air
+        let frame = CGRect(x: textContainerInset.left - (Metrics.margin + Metrics.mark) / 2, y: top, width: Metrics.mark, height: max(12, rect.maxY - 3 - top))
         guard margin.isHidden || margin.frame != frame else { return }
         margin.isHidden = false
         if animated { UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseInOut, .beginFromCurrentState]) { self.margin.frame = frame } } else { margin.frame = frame }
@@ -276,8 +378,17 @@ final class PageUITextView: UITextView {
     // MARK: Screen readers
 
     override var accessibilityCustomRotors: [UIAccessibilityCustomRotor]? {
-        get { isEditable ? super.accessibilityCustomRotors : coordinator.map { [$0.rotor] } }
+        get { (coordinator.map { [$0.rotor] } ?? []) + (isEditable ? super.accessibilityCustomRotors ?? [] : []) }
         set { super.accessibilityCustomRotors = newValue }
     }
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get { coordinator?.actions }
+        set { super.accessibilityCustomActions = newValue }
+    }
+    override var accessibilityHint: String? {
+        get { isEditable ? super.accessibilityHint : "Cümleler rotoruyla gez, çift dokun: oradan okur." }
+        set { super.accessibilityHint = newValue }
+    }
     override func accessibilityActivate() -> Bool { coordinator?.activate() == true || super.accessibilityActivate() }
+    override func accessibilityElementDidLoseFocus() { super.accessibilityElementDidLoseFocus(); coordinator?.leaves() }
 }

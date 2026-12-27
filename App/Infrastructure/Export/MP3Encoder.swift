@@ -3,8 +3,11 @@ import AVFoundation
 import JavaScriptCore
 
 enum MediaExportError: LocalizedError {
+    /// Something inside went wrong; for the diagnostics.
     case failed(String)
-    var errorDescription: String? { if case .failed(let message) = self { return message }; return nil }
+    /// What was asked for cannot be done, in words for the person who asked.
+    case refused(String)
+    var errorDescription: String? { switch self { case .failed(let message), .refused(let message): return message } }
 }
 
 /// A separately bundled, replaceable LGPL-3.0 JavaScript library; no remote scripts.

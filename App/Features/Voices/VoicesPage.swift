@@ -2,55 +2,39 @@
 import SpeechCore
 import SwiftUI
 
-/// All voices on one page: a touch lets a voice introduce itself and chooses it. Voices that are not on the device can be heard too,
+/// All voices on one page. A touch lets a voice introduce itself; one that is on the device is chosen at once. The others can be heard too,
 /// so nobody downloads blindly.
 @MainActor
 struct VoicesPage: View {
     @ObservedObject var model: SpeechViewModel
-    @ObservedObject var player: Player
     @ObservedObject var page: PageModel
-    @StateObject private var preview: VoicePreview
+    @ObservedObject var preview: VoicePreview
     @ObservedObject private var catalog = VoicePackCatalog.shared
-    init(model: SpeechViewModel, page: PageModel) {
-        self.model = model; player = model.player; self.page = page
-        _preview = StateObject(wrappedValue: VoicePreview(player: model.player))
-    }
+    init(model: SpeechViewModel, page: PageModel, preview: VoicePreview) { self.model = model; self.page = page; self.preview = preview }
 
     var body: some View {
         List {
-            PageSection(note: "İndirilen sesler de internetsiz çalışır. İstediğin zaman silebilirsin.") {
-                Text("Bir sese dokun: kendini tanıtır ve seçilir.").font(.subheadline).foregroundStyle(Palette.secondary).listRowSeparator(.hidden)
-                SimpleVoiceRow(title: "EMA", detail: "Uygulamayla gelir, indirme gerekmez", voice: .ema, size: 84, isSelected: model.voice == .ema, isSpeaking: preview.playing == .ema) { choose(.ema) }
+            WideTitle("Sesler")
+            PageSection {
+                Text("Bir sese dokun, kendini tanıtsın. Beğendiğini indir, internetsiz çalışır.").font(.subheadline).foregroundStyle(Palette.secondary)
+                    .fixedSize(horizontal: false, vertical: true).listRowSeparator(.hidden)
+                SimpleVoiceRow(voice: .ema, detail: "Uygulamayla gelir, indirme gerekmez", size: 84, isSelected: model.voice == .ema, isSpeaking: preview.playing == .ema) { choose(.ema) }
                     .accessibilityIdentifier("voice-ema")
                 ForEach(VoicePack.all) { pack in PackBlock(pack: pack, store: catalog.store(for: pack), model: model, preview: preview, page: page, choose: choose) }
-                SimpleVoiceRow(title: "Apple sesi", detail: "Yalnızca önizleme: kaydedilmez ve paylaşılmaz", voice: nil, isSelected: model.voice == .apple, isSpeaking: false) { choose(.apple) }
+                SimpleVoiceRow(voice: .apple, detail: "Cihazın kendi sesi. Okudukları kitaplığa kaydedilmez.", size: 62, isSelected: model.voice == .apple, isSpeaking: false) { choose(.apple) }
                     .accessibilityIdentifier("voice-apple")
-            }
-            if canReadAgain {
-                PageSection {
-                    Button { model.readAgainWithSelectedVoice(); page.openPage(showingTrack: page.showsTrack) } label: { Label("Açık metni \(model.voice.name) ile oku", systemImage: "arrow.triangle.2.circlepath") }
-                        .buttonStyle(TileButtonStyle(fillsWidth: true)).listRowSeparator(.hidden).accessibilityIdentifier("readAgainWithVoice")
-                }
-            }
-            PageSection {
-                Button { page.go(.systemVoice) } label: { LinkRow(title: "VoiceOver’da kullan", detail: "EMA’yı telefonun okuma sesi yap") }
+                Button { page.go(.systemVoice) } label: { LinkRow(title: "VoiceOver’da kullan", detail: "Ekranını EMA okusun") }
                     .buttonStyle(PlainPressStyle()).accessibilityIdentifier("systemVoiceLink")
             }
         }
         .pageList().dockInset()
-        .navigationTitle("Sesler").navigationBarTitleDisplayMode(.large)
+        .pageTitle("Sesler")
         .sensoryFeedback(.selection, trigger: model.voice)
         .onDisappear { preview.stop() }
     }
-
-    /// A finished or running text in another voice can be heard again in the chosen one.
-    private var canReadAgain: Bool {
-        guard let track = player.track, model.voice != .apple, track.voice != model.voice.name else { return false }
-        if case .recording(let id) = track.source { return model.library.recordings.first { $0.id == id }?.textIsExcerpt == false }
-        return true
-    }
     private func choose(_ voice: ReadingVoice) {
         if model.voiceIsReady(voice) { model.select(voice) }
+        else if case .downloaded(let id) = voice { catalog.store(forVoice: id)?.wanted = id }
         preview.toggle(voice)
     }
 }
@@ -66,34 +50,35 @@ struct LinkRow: View {
                 if let detail { Text(detail).font(.footnote).foregroundStyle(Palette.secondary) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary).accessibilityHidden(true)
+            Chevron()
         }
-        .padding(.vertical, 10).accessibilityElement(children: .combine)
+        .padding(.vertical, 8).frame(minHeight: 52).contentShape(Rectangle()).accessibilityElement(children: .combine)
     }
+}
+/// The arrow of a row that opens another page.
+struct Chevron: View {
+    var body: some View { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary).accessibilityHidden(true) }
 }
 
 private struct SimpleVoiceRow: View {
-    let title: String, detail: String
-    let voice: ReadingVoice?
-    var size: CGFloat = 0
+    let voice: ReadingVoice
+    let detail: String, size: CGFloat
     let isSelected: Bool, isSpeaking: Bool
     let action: () -> Void
     var body: some View {
         Button(action: action) {
             AdaptiveStack(horizontalAlignment: .leading, spacing: 16, verticalSpacing: 10) {
-                if let voice { VoiceTile(voice: voice, size: size, isSelected: isSelected, isSpeaking: isSpeaking) }
+                VoiceTile(voice: voice, size: size, isSelected: isSelected, isSpeaking: isSpeaking)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(voice == nil ? .headline : .system(.title2, design: .serif).weight(.semibold)).foregroundStyle(.primary)
-                    Text(detail).font(.footnote).foregroundStyle(Palette.secondary)
+                    Text(voice.name).font(.system(size > 62 ? .title2 : .title3, design: .serif).weight(.semibold)).foregroundStyle(.primary)
+                    Text(detail).font(.footnote).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                // A voice with a tile has its mark there.
-                if isSelected, voice == nil { Image(systemName: "checkmark").font(.headline).foregroundStyle(Palette.brandInk) }
             }
             .padding(.vertical, 12)
         }
         .buttonStyle(PlainPressStyle()).marginMark(isSelected).fullWidthSeparator()
-        .accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityValue(detail)
+        .accessibilityElement(children: .ignore).accessibilityLabel(voice.name).accessibilityValue(isSpeaking ? "çalıyor" : detail)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected, .startsMediaSession] : [.isButton, .startsMediaSession])
         .accessibilityAction(.default, action)
     }
@@ -110,31 +95,33 @@ private struct PackBlock: View {
     let choose: (ReadingVoice) -> Void
     @State private var asksConsent = false
     @State private var asksDelete = false
-    /// The voice that was tried last: it is chosen when the download is finished.
-    @State private var wanted: String?
+    @AccessibilityFocusState private var titleFocused: Bool
 
     private var size: String { ByteCountFormatter.string(fromByteCount: pack.totalBytes, countStyle: .file) }
-    private var count: String { "\(pack.voices.count) ses" }
+    private var isSingle: Bool { pack.voices.count == 1 }
+    /// Somebody liked a voice that is not here yet: loading it is what comes next.
+    private var isWanted: Bool { store.wanted != nil && !store.isInstalled && !store.isDownloading }
     private var detail: String {
         switch store.state {
-        case .notInstalled: return "\(count), \(size)"
+        case .notInstalled: return isWanted ? "Kullanmak için indir, \(size)" : "\(pack.voices.count) ses, \(size)"
         case .downloading(let fraction, _): return "İndiriliyor, %\(Int(fraction * 100))"
-        case .installed: return "\(count), yüklü"
+        case .installed: return "\(pack.voices.count) ses, yüklü"
         case .failed(let message): return message
         }
     }
+    private var spokenDetail: String { if case .downloading(let fraction, _) = store.state { return "indiriliyor, yüzde \(Int(fraction * 100))" } else { return detail } }
     private func isSelected(_ voice: AlternativeVoice) -> Bool { model.voice == .downloaded(voice.id) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             AdaptiveStack(horizontalAlignment: .leading, spacing: 12, verticalSpacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(pack.engineName).font(.system(.title3, design: .serif).weight(.semibold))
-                    Text(detail).font(.footnote).foregroundStyle(isFailed ? Palette.warning : Palette.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(detail).font(.footnote).monospacedDigit().foregroundStyle(isFailed ? Palette.warning : Palette.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .ignore).accessibilityLabel(pack.engineName).accessibilityValue(detail).accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("pack-\(pack.id)")
+                .accessibilityElement(children: .ignore).accessibilityLabel(pack.engineName).accessibilityValue(spokenDetail).accessibilityAddTraits(.isHeader)
+                .accessibilityIdentifier("pack-\(pack.id)").accessibilityFocused($titleFocused)
                 action
             }
             if case .downloading(let fraction, _) = store.state { ProgressView(value: fraction).tint(Palette.brandInk).accessibilityHidden(true) }
@@ -142,31 +129,36 @@ private struct PackBlock: View {
         }
         .padding(.vertical, 14)
         .marginMark(pack.voices.contains(where: isSelected)).fullWidthSeparator()
-        .onAppear { store.refresh() }
-        .onChange(of: store.state) { old, new in changed(from: old, to: new) }
+        .onAppear { store.refresh(); store.newsIsRead() }
+        .onChange(of: store.news) { _, news in if news != nil { store.newsIsRead() } }
         .sheet(isPresented: $asksConsent) {
-            VoicePackConsent(pack: pack, size: size) { asksConsent = false; store.download() } cancel: { asksConsent = false }
+            VoicePackConsent(pack: pack, size: size) { asksConsent = false; start() } cancel: { asksConsent = false }
         }
         .confirmationDialog("\(pack.engineName) silinsin mi?", isPresented: $asksDelete, titleVisibility: .visible) {
-            Button("Sesleri sil", role: .destructive) { preview.stop(); store.delete() }
-        } message: { Text("\(size) yer açılır. Kayıtların kalır, sesi sonra yeniden indirebilirsin.") }
+            Button(isSingle ? "Sesi sil" : "Sesleri sil", role: .destructive) { preview.stop(); store.delete(); focusTitle() }
+        } message: { Text("\(size) yer açılır. Kayıtların kalır. Bu seslerle okunan yarım kitaplar, sesleri yeniden indirince sürer.") }
     }
     private var isFailed: Bool { if case .failed = store.state { return true } else { return false } }
+    private func start() { store.download(); focusTitle() }
+    /// The button that was touched is gone; how far the download is stands in the heading.
+    private func focusTitle() { Task { try? await Task.sleep(for: .milliseconds(500)); titleFocused = true } }
 
     @ViewBuilder private var action: some View {
+        let them = isSingle ? "sesini" : "seslerini"
         switch store.state {
         case .notInstalled:
-            Button("İndir") { asksConsent = true }.buttonStyle(TileButtonStyle()).accessibilityLabel("\(pack.engineName) indir, \(size)").accessibilityIdentifier("downloadVoicesButton-\(pack.id)")
+            Button("İndir") { asksConsent = true }.buttonStyle(TileButtonStyle(isMain: isWanted)).accessibilityLabel("\(pack.engineName) \(them) indir, \(size)").accessibilityInputLabels(["İndir", "\(pack.engineName) indir"])
+                .accessibilityIdentifier("downloadVoicesButton-\(pack.id)")
         case .failed:
-            Button("Yeniden dene") { store.download() }.buttonStyle(TileButtonStyle()).accessibilityLabel("\(pack.engineName) indirmeyi yeniden dene")
+            Button("Yeniden dene", action: start).buttonStyle(TileButtonStyle()).accessibilityLabel("\(pack.engineName) \(them) yeniden indir")
         case .downloading:
-            Button("İptal") { store.cancel() }.buttonStyle(TileButtonStyle()).accessibilityLabel("\(pack.engineName) indirmeyi iptal et")
+            Button("İptal") { store.cancel(); focusTitle() }.buttonStyle(TileButtonStyle()).accessibilityLabel("\(pack.engineName) indirmesini iptal et")
         case .installed:
             Menu {
                 Button("Lisans ve bildirimler", systemImage: "doc.text") { page.go(.pack(pack.id)) }
-                Button("Sesleri sil…", systemImage: "trash", role: .destructive) { asksDelete = true }.disabled(model.isGenerating && model.voice != .ema)
-            } label: { Image(systemName: "ellipsis").font(.body.weight(.semibold)).frame(minWidth: Metrics.touch, minHeight: Metrics.touch).contentShape(Rectangle()) }
-                .menuStyle(.button).buttonStyle(PlainPressStyle()).accessibilityLabel("\(pack.engineName) seçenekleri").accessibilityIdentifier("packMenu-\(pack.id)")
+                Button(isSingle ? "Sesi sil…" : "Sesleri sil…", systemImage: "trash", role: .destructive) { asksDelete = true }.tint(.red).disabled(model.isGenerating && model.voice != .ema)
+            } label: { MoreSymbol() }
+                .menuStyle(.button).buttonStyle(PlainPressStyle()).offset(x: 12).accessibilityLabel("\(pack.engineName) seçenekleri").accessibilityInputLabels(["Seçenekler", "\(pack.engineName) seçenekleri"]).accessibilityIdentifier("packMenu-\(pack.id)")
         }
     }
 
@@ -174,38 +166,56 @@ private struct PackBlock: View {
         VStack(alignment: .leading, spacing: 14) {
             ForEach([true, false], id: \.self) { female in
                 let group = pack.voices.filter { $0.isFemale == female }
-                if !group.isEmpty { FlowRow(spacing: 14) { ForEach(group) { tile($0) } } }
+                if !group.isEmpty { VoiceGrid { ForEach(group) { tile($0) } } }
             }
         }
     }
     private func tile(_ voice: AlternativeVoice) -> some View {
         let selected = isSelected(voice), speaking = preview.playing == .downloaded(voice.id)
-        return Button { wanted = voice.id; choose(.downloaded(voice.id)) } label: {
-            VStack(spacing: 6) {
-                VoiceTile(voice: .downloaded(voice.id), isSelected: selected, isSpeaking: speaking)
-                Text(voice.title).font(.footnote.weight(selected ? .semibold : .regular)).foregroundStyle(selected ? Color.primary : Palette.secondary).fixedSize()
-            }
-            .frame(minWidth: 62)
-        }
+        return Button { choose(.downloaded(voice.id)) } label: { VoiceName(voice: voice, isSelected: selected, isSpeaking: speaking, isWanted: isWanted && store.wanted == voice.id) }
         .buttonStyle(PlainPressStyle())
-        .accessibilityLabel(pack.voices.count == 1 ? "\(pack.engineName) \(voice.title)" : voice.title)
-        .accessibilityHint(store.isInstalled ? "Kendini tanıtır ve seçilir" : "Kısa bir örnek okur")
+        .accessibilityLabel("\(voice.title), \(pack.engineName)")
+        .accessibilityValue(speaking ? "çalıyor" : store.isInstalled ? "" : "indirilmedi")
+        .accessibilityHint(store.isInstalled ? "Örneğini dinletir ve sesi seçer" : "Örneğini dinletir. Seçmek için önce indir.")
+        .accessibilityInputLabels([voice.title, "\(pack.engineName) \(voice.title)"])
         .accessibilityAddTraits(selected ? [.isSelected, .startsMediaSession] : .startsMediaSession)
         .accessibilityIdentifier("voice-\(voice.id)")
     }
+}
 
-    private func changed(from old: VoicePackStore.State, to new: VoicePackStore.State) {
-        switch new {
-        case .installed where old != .installed && old != .notInstalled:
-            if let wanted { model.select(.downloaded(wanted)) }
-            Announcer.shared.say("\(pack.engineName) hazır")
-        case .failed(let message): Announcer.shared.say("\(pack.engineName) indirilemedi. \(message)", .failure)
-        case .downloading(let fraction, _):
-            var before = -1
-            if case .downloading(let earlier, _) = old { before = Int(earlier * 4) }
-            let quarter = Int(fraction * 4)
-            if quarter != before, (1...3).contains(quarter) { Announcer.shared.say("\(pack.engineName), yüzde \(quarter * 25)", .progress) }
-        default: break
+/// The disc of a voice with its name below.
+private struct VoiceName: View {
+    let voice: AlternativeVoice
+    let isSelected: Bool, isSpeaking: Bool, isWanted: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var body: some View {
+        VStack(spacing: 6) {
+            VoiceTile(voice: .downloaded(voice.id), size: typeSize.isAccessibilitySize ? 96 : 62, isSelected: isSelected, isSpeaking: isSpeaking, isWanted: isWanted)
+            Text(voice.title).font(.footnote.weight(isSelected ? .semibold : .regular)).foregroundStyle(isSelected ? Color.primary : Palette.secondary).lineLimit(1).fixedSize()
+        }
+    }
+}
+
+/// Five places in a row with equal gaps, so that the discs of all packs stand below each other and end where the page ends. Fewer when the
+/// letters are so large that the names need the room.
+private struct VoiceGrid: Layout {
+    private func places(_ width: CGFloat, _ subviews: Subviews) -> (columns: Int, step: CGFloat, start: CGFloat, height: CGFloat) {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }, height = sizes.map(\.height).max() ?? 0, widest = sizes.map(\.width).max() ?? 0
+        let step = 62 + min(20, max(4, (width - 5 * 62) / 4))
+        if widest + 4 <= step { return (5, step, 31, height) }
+        // The names have become wider than their places.
+        let columns = max(2, min(4, Int(width / (widest + 12)))), wide = width / CGFloat(columns)
+        return (columns, wide, wide / 2, height)
+    }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? 390, grid = places(width, subviews), rows = (subviews.count + grid.columns - 1) / grid.columns
+        return CGSize(width: width, height: CGFloat(rows) * grid.height + CGFloat(max(0, rows - 1)) * 14)
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let grid = places(bounds.width, subviews)
+        for (index, view) in subviews.enumerated() {
+            let column = index % grid.columns, row = index / grid.columns
+            view.place(at: CGPoint(x: bounds.minX + grid.start + CGFloat(column) * grid.step, y: bounds.minY + CGFloat(row) * (grid.height + 14)), anchor: .top, proposal: .unspecified)
         }
     }
 }
@@ -252,8 +262,9 @@ private struct VoicePackConsent: View {
                 }
                 .padding(Metrics.margin).frame(maxWidth: Metrics.readable).frame(maxWidth: .infinity)
             }
-            .mainAction { Button("Kabul et ve indir, \(size)", action: accept).buttonStyle(PrimaryButtonStyle()).accessibilityIdentifier("consentAcceptButton") }
-            .navigationTitle("Sesi indir").navigationBarTitleDisplayMode(.inline)
+            .clearTopEdge()
+            .mainAction { Button("Kabul et ve indir", action: accept).buttonStyle(PrimaryButtonStyle()).accessibilityIdentifier("consentAcceptButton") }
+            .navigationTitle(pack.voices.count == 1 ? "Sesi indir" : "Sesleri indir").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { CloseButton(action: cancel).accessibilityIdentifier("consentCancelButton") } }
         }
     }
@@ -264,11 +275,18 @@ struct PackDocuments: View {
     let pack: VoicePack
     var body: some View {
         VStack(spacing: 0) {
-            ForEach([("Bildirim ve yapay zekâ açıklaması", "NOTICE", "md"), ("Lisans metni", "LICENSE", ""), ("Model kartı", "model-card", "md")], id: \.0) { title, name, ext in
-                NavigationLink { LicenseTextView(title: title, name: "\(pack.licenseFilePrefix)-\(name)", ext: ext, directory: "EMA/licenses") } label: { LinkRow(title: title) }.buttonStyle(PlainPressStyle())
-                Divider()
-            }
+            document("Bildirim ve yapay zekâ açıklaması", "NOTICE", "md")
+            Divider()
+            document("Lisans metni", "LICENSE", "")
+            Divider()
+            document("Model kartı", "model-card", "md")
         }
+    }
+}
+
+private extension PackDocuments {
+    func document(_ title: String, _ name: String, _ ext: String) -> some View {
+        NavigationLink { LicenseTextView(title: title, name: "\(pack.licenseFilePrefix)-\(name)", ext: ext, directory: "EMA/licenses") } label: { LinkRow(title: title) }.buttonStyle(PlainPressStyle())
     }
 }
 
@@ -285,7 +303,7 @@ struct PackPage: View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(Metrics.margin).frame(maxWidth: Metrics.readable).frame(maxWidth: .infinity)
         }
-        .dockInset().navigationTitle(pack.engineName).navigationBarTitleDisplayMode(.inline)
+        .clearTopEdge().dockInset().navigationTitle(pack.engineName).navigationBarTitleDisplayMode(.inline)
     }
 }
 

@@ -58,11 +58,12 @@ enum DocumentImporter {
         guard data.count <= limit else { throw DocumentImportError.tooLarge(limit / 1_048_576) }
         let decoded = try TextDecoding.decode(data)
         var text = TextCleaning.normalize(decoded.text).trimmingCharacters(in: .whitespacesAndNewlines)
-        var warnings = ["Kodlama: \(decoded.encodingName)"]
+        // Only a guess about the letters is worth a word: UTF-8 is certain.
+        var warnings = decoded.encodingName.hasPrefix("UTF") ? [] : ["Türkçe harfler bozuk görünüyorsa dosyayı UTF-8 olarak kaydedip yeniden aç."]
         let stripped = ProjectGutenberg.strip(text)
-        if stripped.removed { text = stripped.text; warnings.append("Project Gutenberg başlık ve lisans metni çıkarıldı (kitap metni korundu).") }
+        if stripped.removed { text = stripped.text; warnings.append("Baştaki ve sondaki Project Gutenberg lisans yazısı çıkarıldı.") }
         guard !text.isEmpty else { throw DocumentImportError.empty }
-        return ImportedDocument(title: fallbackTitle, chapters: [ImportedChapter(id: 0, title: "Metin", text: text)], warnings: warnings)
+        return ImportedDocument(title: fallbackTitle, chapters: [ImportedChapter(id: 0, title: "Kitabın tamamı", text: text)], warnings: warnings)
     }
 
     private static func readEPUB(url: URL, fallbackTitle: String) throws -> ImportedDocument {
@@ -106,7 +107,7 @@ enum DocumentImporter {
         let cleaned = PDFPageCleaner.clean(pages: pages)
         pages = cleaned.pages
         starts.sort { $0.1 < $1.1 }
-        if starts.isEmpty || starts[0].1 > 0 { starts.insert(("Başlangıç", 0), at: 0) }
+        if starts.isEmpty { starts = [("Kitabın tamamı", 0)] } else if starts[0].1 > 0 { starts.insert(("Başlangıç", 0), at: 0) }
         var chapters: [ImportedChapter] = []
         for (n, start) in starts.enumerated() {
             let end = n + 1 < starts.count ? starts[n + 1].1 : count
@@ -114,17 +115,18 @@ enum DocumentImporter {
             if !text.isEmpty { chapters.append(ImportedChapter(id: chapters.count, title: start.0, text: text)) }
         }
         guard !chapters.isEmpty else { throw DocumentImportError.noText }
-        var warnings = ["PDF metni sayfa düzeninden çıkarıldı: içindekiler, altbilgiler ve çok sütunlu sayfalarda okuma sırası bozulabilir. Metni dinlemeden önce gözden geçirin."]
+        var missing: [String] = []
+        var warnings = ["PDF’lerde satırların sırası karışabilir, özellikle iki sütunlu sayfalarda. Başlamadan bölümleri gözden geçir."]
         if cleaned.removedRunningLines + cleaned.removedContentsLines > 0 {
-            warnings.append("Sayfa başlığı/altbilgisi ve içindekiler satırları ayıklandı (\(cleaned.removedRunningLines + cleaned.removedContentsLines) satır).")
+            warnings.append("Sayfa numaraları, sayfa başlıkları ve içindekiler çıkarıldı.")
         }
         let empty = rawPages.filter { $0.filter(\.isLetter).count < 5 }.count
         if empty > 0 {
-            warnings.append("\(empty) sayfada metin katmanı yok (görüntü olabilir); bu sayfalar atlandı. OCR yok: görüntüden metin tanınmaz.")
-            if empty * 2 > count { warnings.append("Sayfaların yarısından fazlasında metin yok; kitabın büyük bölümü eksik olabilir. Metin katmanlı bir kopya varsa onu kullanın.") }
+            missing.append("\(empty) sayfa yalnızca resim olduğu için atlandı.")
+            if empty * 2 > count { missing.append("Sayfaların yarısından çoğu yalnızca resim, kitabın büyük bölümü eksik olabilir. Yazısı seçilebilen bir kopyası varsa onu aç.") }
         }
         let title = (pdf.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? fallbackTitle
-        return ImportedDocument(title: title, chapters: chapters, warnings: warnings)
+        return ImportedDocument(title: title, chapters: chapters, warnings: warnings, missing: missing)
     }
 }
 
@@ -138,6 +140,8 @@ final class AudiobookJob: ObservableObject {
     @Published private(set) var manifest: AudiobookManifest
     @Published private(set) var state: State = .idle
     @Published private(set) var status = ""
+    /// The last failure was a full device: another try helps only after something has been deleted.
+    private(set) var ranOutOfSpace = false
     /// 0…1 while a file is being prepared for sharing or the library, nil otherwise.
     @Published private(set) var exportProgress: Double?
     let directory: URL
@@ -327,6 +331,7 @@ final class AudiobookJob: ObservableObject {
                     status = "Duraklatıldı. Tamamlanan parçalar korundu."
                 } else {
                     let message = Self.message(for: error)
+                    ranOutOfSpace = message == AudiobookError.lowDisk.errorDescription
                     state = .failed(message); status = message
                 }
             }
@@ -471,9 +476,9 @@ enum AudiobookError: LocalizedError {
     case lowDisk, lowDiskExport, incomplete
     var errorDescription: String? {
         switch self {
-        case .lowDisk: return "Depolama alanı yetersiz (150 MB altı). Alan açıp ‘Devam et’e basın; tamamlanan parçalar korundu."
-        case .lowDiskExport: return "Dosyayı hazırlamak için depolama alanı yetersiz. Biraz alan açıp tekrar deneyin; sesli kitabınız korundu."
-        case .incomplete: return "Tüm parçalar henüz hazır değil."
+        case .lowDisk: return "Boş yer bitti. Biraz yer aç, sonra hazırlamaya devam et. Hazır bölümler duruyor."
+        case .lowDiskExport: return "Dosya için boş yer yetmiyor. Biraz yer aç, sonra yeniden dene. Kitabın duruyor."
+        case .incomplete: return "Kitabın tamamı henüz hazır değil."
         }
     }
 }

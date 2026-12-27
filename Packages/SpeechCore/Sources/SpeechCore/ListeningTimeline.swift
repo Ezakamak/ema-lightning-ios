@@ -136,4 +136,9 @@ public enum ListeningTime {
     }
     /// "yaklaşık 40 sn"
     public static func approximate(_ seconds: Double) -> String { "yaklaşık " + short(seconds) }
+    /// The same for the ear: "yaklaşık 40 saniye", "yaklaşık 3 dakika".
+    public static func spokenApproximate(_ seconds: Double) -> String {
+        let value = max(0, seconds.isFinite ? seconds : 0)
+        return "yaklaşık " + spoken(value < 55 ? max(5, (value / 5).rounded() * 5) : max(1, (value / 60).rounded()) * 60)
+    }
 }

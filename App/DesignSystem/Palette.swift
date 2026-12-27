@@ -19,6 +19,8 @@ enum Palette {
     static let warning = Color("Palette/Warning")
 
     enum UI {
+        static let brandFill = UIColor(named: "Palette/BrandFill") ?? .systemRed
+        static let tile = UIColor(named: "Palette/Tile") ?? .secondarySystemFill
         static let brandInk = UIColor(named: "Palette/BrandInk") ?? .systemRed
         static let textSecondary = UIColor(named: "Palette/TextSecondary") ?? .secondaryLabel
     }
@@ -28,6 +30,8 @@ enum Palette {
 enum Metrics {
     /// The margin iOS itself uses for lists and bars: 16 pt, 20 pt on wide phones and iPad. Everything else on a page keeps to it.
     static let margin: CGFloat = MainActor.assumeIsolated { UIScreen.main.bounds.width < 414 ? 16 : 20 }
+    /// Width of the line that marks what is being read. It stands in the middle of the margin.
+    static let mark: CGFloat = 3
     static let tight: CGFloat = 4, small: CGFloat = 8, medium: CGFloat = 12, large: CGFloat = 16, section: CGFloat = 28
     /// Smallest touch target.
     static let touch: CGFloat = 44

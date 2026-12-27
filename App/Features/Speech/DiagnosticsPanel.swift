@@ -41,7 +41,7 @@ struct DiagnosticsPanel: View {
                 }.buttonStyle(TileButtonStyle()).accessibilityIdentifier("copyLogsButton")
                 ShareLink("Raporu paylaş", item: diagnostics.report())
                     .buttonStyle(TileButtonStyle()).accessibilityIdentifier("shareDiagnosticsButton")
-            }.accessibilityIdentifier("diagnosticsPanel")
+            }.tint(Palette.secondary).accessibilityIdentifier("diagnosticsPanel")
         }
     }
 }

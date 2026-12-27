@@ -19,8 +19,8 @@ struct PronunciationDictionaryView: View {
         List {
             PageSection {
                 Picker("Sözlük", selection: $selection) {
-                    Text("Senin (\(store.personal.count))").tag(0)
-                    Text("Hazır (\(store.availableRules.count))").tag(1)
+                    Text("Eklediklerin (\(store.personal.count))").tag(0)
+                    Text("Hazır liste (\(store.availableRules.count))").tag(1)
                 }.pickerStyle(.segmented)
             }.listRowSeparator(.hidden)
             if let loadError = store.loadError { PageSection { Label(loadError, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.warning) } }
@@ -47,7 +47,7 @@ struct PronunciationDictionaryView: View {
                 }
             }
         }.pageList().dockInset().navigationTitle("Telaffuz sözlüğü").navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Kelime veya okunuş ara")
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Kelime ya da okunuş ara")
             .toolbar { ToolbarItem(placement: .topBarTrailing) {
                 Button("Kelime ekle", systemImage: "plus") { add() }.accessibilityIdentifier("addPronunciation")
             } }
@@ -69,7 +69,7 @@ struct PronunciationDictionaryView: View {
             if entries.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(store.personal.isEmpty ? "Yanlış okunan bir kelime mi var?" : "Sonuç yok").font(.headline)
-                    Text("Nasıl okunacağını sen yaz. Örnek: iPhone, Ayfon.").font(.subheadline).foregroundStyle(Palette.secondary)
+                    Text("Nasıl okunacağını sen yaz: “iPhone” yerine “ayfon” gibi.").font(.subheadline).foregroundStyle(Palette.secondary)
                     if store.personal.isEmpty { Button("Kelime ekle") { add() }.buttonStyle(TileButtonStyle()).padding(.top, 4) }
                 }.padding(.vertical, 8)
             }
@@ -77,7 +77,8 @@ struct PronunciationDictionaryView: View {
                 Button { editor = DictionaryEditorItem(rule: entry.rule, personalID: entry.id, enabled: entry.enabled) } label: {
                     row(entry.rule, enabled: entry.enabled, badge: nil)
                 }.buttonStyle(.plain)
-                    .swipeActions { Button("Sil", role: .destructive) { deleting = entry } }
+                    .swipeActions { Button("Sil", systemImage: "trash") { deleting = entry }.tint(.red) }
+                    .accessibilityAction(named: "Sil") { deleting = entry }
                     .accessibilityHint("Okunuşu düzenler")
             }
         }
@@ -127,10 +128,10 @@ private struct PronunciationEditor: View {
                         .accessibilityIdentifier("pronunciationWord")
                 }
                 PageSection("Böyle oku") {
-                    TextField("Örnek: Ayfon", text: $pronunciation).autocorrectionDisabled()
+                    TextField("Örnek: ayfon", text: $pronunciation).autocorrectionDisabled()
                         .accessibilityIdentifier("pronunciationReading")
                 }
-                PageSection(note: "Yalnızca tam kelimeler ve ifadeler eşleşir. Kapatırsan kelime yazıldığı gibi okunur. Sözlüğün yalnızca bu cihazda durur.") {
+                PageSection(note: "Ekli hâlleri de tanınır: iPhone’u, iPhone’dan. Başka bir kelimenin içindeyse uygulanmaz. Kapatırsan kelime yazıldığı gibi okunur. Sözlüğün yalnızca bu cihazda durur.") {
                     Toggle("Bu okunuşu kullan", isOn: $enabled).tint(Palette.success)
                 }
                 if let error { PageSection { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Palette.warning) } }

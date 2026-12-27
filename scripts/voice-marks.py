@@ -31,9 +31,9 @@ packs = [[v for v in voices if v.startswith(('kadin', 'erkek'))], [v for v in vo
 for pack in packs:
     ranks = np.array([voices[v] for v in pack]).argsort(0).argsort(0) / (len(pack) - 1)
     for voice, rank in zip(pack, ranks):
-        print(f'"{voice}": [{", ".join(str(round(28 + 72 * r)) for r in rank)}],')
+        print(f'"{voice}": [{", ".join(str(round(40 + 60 * r)) for r in rank)}],')
 # A pack with a single voice is compared with all others.
 everyone = np.array(list(voices.values()))
 for voice in [v for v in voices if not any(v in pack for pack in packs)]:
     distance = (voices[voice] - everyone.mean(0)) / everyone.std(0)
-    print(f'"{voice}": [{", ".join(str(int(10 * round(float(h) * 10))) for h in np.clip(0.62 + 0.24 * distance, 0.24, 1))}],')
+    print(f'"{voice}": [{", ".join(str(int(10 * round(float(h) * 10))) for h in np.clip(0.70 + 0.18 * distance, 0.40, 1))}],')

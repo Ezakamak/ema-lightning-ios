@@ -2,6 +2,7 @@
 import AVFoundation
 import Combine
 import SpeechCore
+import UIKit
 
 /// What is being heard, whatever its source: a text just typed, a recording or a book. The one object behind every play button, the
 /// player bar, the lock screen, headset buttons and Magic Tap. It owns the audio; making the audio is the app model's job.
@@ -77,6 +78,8 @@ final class Player: ObservableObject {
     @Published private(set) var chapters: [ListeningText.Chapter] = []
     @Published private(set) var chapter = 0
     @Published private(set) var sleep: Sleep?
+    /// Where the listener was before a long jump. Offered for a while: a page is easy to touch by accident.
+    @Published private(set) var earlier: Place?
     @Published var speed: Double {
         didSet {
             let value = (min(max(speed, Self.speedRange.lowerBound), Self.speedRange.upperBound) * 100).rounded() / 100
@@ -88,6 +91,8 @@ final class Player: ObservableObject {
     let clock = Clock()
     let stream: StreamingPlayback
 
+    /// Asked before the sound goes on after a pause. true: somebody else has taken over (the text is read in another voice now).
+    var beforePlaying: (() -> Bool)?
     /// The listener is heading for a part that is not rendered: the app model renders from there on.
     var needsPart: ((Int) -> Void)?
     /// A track was heard to its end.
@@ -110,6 +115,7 @@ final class Player: ObservableObject {
     private var sleepEnd: Date?
     private var sleepTask: Task<Void, Never>?
     private var release: Task<Void, Never>?
+    private var offer: Task<Void, Never>?
     private static let speedKey = "player.speed.v1", lastKey = "player.last.v1"
 
     init(stream given: StreamingPlayback? = nil, defaults: UserDefaults = .standard) {
@@ -123,7 +129,7 @@ final class Player: ObservableObject {
         stream.onFinish = { [weak self] in self?.reachedEnd() }
         stream.onFailure = { [weak self] message in self?.refresh(); self?.onFailure?(message) }
     }
-    deinit { ticker?.invalidate(); sleepTask?.cancel(); release?.cancel() }
+    deinit { ticker?.invalidate(); sleepTask?.cancel(); release?.cancel(); offer?.cancel() }
 
     // MARK: Loading
 
@@ -132,7 +138,7 @@ final class Player: ObservableObject {
         savePlace()
         stream.stop()
         self.content = content; successor = nil
-        ended = false; heard = false; awaited = nil; pausedAt = nil; restingPlace = place
+        ended = false; heard = false; awaited = nil; pausedAt = nil; restingPlace = place; dropEarlier()
         track = content.track; chapters = content.chapters
         showChapter(at: place.part, force: true)
         remember()
@@ -177,7 +183,7 @@ final class Player: ObservableObject {
     private func useSuccessor() {
         guard let next = successor, !stream.isActive else { return }
         let seconds = stream.timeline.seconds(at: restingPlace)
-        content = next; successor = nil
+        content = next; successor = nil; dropEarlier()
         restingPlace = Place(part: 0, offset: seconds)
         showChapter(at: 0, force: true)
     }
@@ -193,7 +199,7 @@ final class Player: ObservableObject {
     func close() {
         stream.stop(); setSleep(nil)
         content = nil; successor = nil; track = nil; chapters = []; chapter = 0; passage = nil; text = ListeningText(text: "", passages: [])
-        ended = false; heard = false; awaited = nil
+        ended = false; heard = false; awaited = nil; dropEarlier()
         defaults.removeObject(forKey: Self.lastKey)
         refresh(); releaseSession()
     }
@@ -209,6 +215,7 @@ final class Player: ObservableObject {
 
     func play() {
         guard content != nil else { return }
+        if !phase.isBusy, beforePlaying?() == true { return }
         release?.cancel(); release = nil
         if !stream.isActive { start(at: ended ? .start : restingPlace); return }
         guard stream.isPaused else { return }
@@ -227,6 +234,7 @@ final class Player: ObservableObject {
 
     /// Seconds within the chapter (or the whole text).
     func seek(to seconds: Double) {
+        rememberPlace()
         let range = section
         go(to: currentTimeline.place(at: currentTimeline.start(of: range.lowerBound) + min(max(0, seconds), clock.duration)))
     }
@@ -250,6 +258,44 @@ final class Player: ObservableObject {
         guard let index = passage else { skip(15); return }
         if text.passages.indices.contains(index + 1) { go(to: place(of: text.passages[index + 1]), awaiting: text.passages[index + 1]) }
         else if chapters.indices.contains(chapter + 1) { go(toChapter: chapter + 1) }
+    }
+    /// A touch on a sentence: the page goes on from there.
+    func jump(to index: Int) {
+        guard text.passages.indices.contains(index) else { return }
+        rememberPlace()
+        play(passage: index)
+    }
+    /// Back to where the listener was before the last jump.
+    func returnToEarlier() {
+        guard let target = earlier else { return }
+        dropEarlier()
+        go(to: target); play()
+    }
+    private func rememberPlace() {
+        guard track != nil, !ended, earlier == nil else { return }
+        let from = place, before = currentTimeline.seconds(at: from)
+        offer?.cancel()
+        offer = Task { [weak self] in
+            // The jump itself comes first: only then it is known how far it goes.
+            await Task.yield()
+            guard let self, !Task.isCancelled, self.track != nil, before > 5, abs(self.currentTimeline.seconds(at: self.place) - before) > 20 else { return }
+            self.earlier = from
+            try? await Task.sleep(for: .seconds(UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning ? 40 : 12))
+            if !Task.isCancelled { self.earlier = nil }
+        }
+    }
+    func dropEarlier() { offer?.cancel(); offer = nil; if earlier != nil { earlier = nil } }
+    /// How much of the current sentence has been heard, 0…1. For sentences that are taller than the page.
+    var passageProgress: Double {
+        guard let index = passage, text.passages.indices.contains(index) else { return 0 }
+        let timeline = currentTimeline, start = timeline.seconds(at: place(of: text.passages[index]))
+        let next = index + 1 < text.passages.count ? timeline.seconds(at: place(of: text.passages[index + 1])) : timeline.start(of: section.upperBound)
+        return next > start ? min(1, max(0, (timeline.seconds(at: place) - start) / (next - start))) : 0
+    }
+    /// From the list of chapters.
+    func choose(chapter index: Int) {
+        rememberPlace()
+        go(toChapter: index); play()
     }
     func go(toChapter index: Int) {
         guard chapters.indices.contains(index) else { return }

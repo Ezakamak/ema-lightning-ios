@@ -7,28 +7,31 @@ struct VoiceMark: View {
     let voice: ReadingVoice
     static let ema = [35, 65, 100, 65, 35]
     static let measured: [String: [Int]] = [
-        "erkek_1": [100, 28, 28, 28, 100],
-        "erkek_2": [64, 64, 73, 100, 82],
-        "erkek_3": [82, 55, 46, 73, 73],
-        "erkek_4": [91, 37, 64, 64, 91],
-        "erkek_5": [46, 82, 82, 91, 28],
-        "kadin_1": [73, 91, 37, 37, 64],
-        "kadin_2": [28, 73, 91, 82, 55],
-        "kadin_3": [55, 46, 100, 46, 37],
-        "kadin_4": [37, 100, 55, 55, 46],
-        "yazgi-female-01": [49, 100, 38, 38, 38],
-        "yazgi-female-02": [69, 69, 90, 49, 69],
-        "yazgi-female-03": [90, 59, 49, 59, 79],
-        "yazgi-female-04": [59, 79, 79, 69, 100],
-        "yazgi-male-01": [28, 90, 69, 90, 90],
-        "yazgi-male-02": [79, 38, 59, 100, 49],
-        "yazgi-male-03": [38, 49, 100, 79, 28],
-        "yazgi-male-04": [100, 28, 28, 28, 59],
-        "antalia_erkek": [20, 80, 80, 70, 60],
+        "erkek_1": [100, 40, 40, 40, 100],
+        "erkek_2": [70, 70, 78, 100, 85],
+        "erkek_3": [85, 62, 55, 78, 78],
+        "erkek_4": [92, 48, 70, 70, 92],
+        "erkek_5": [55, 85, 85, 92, 40],
+        "kadin_1": [78, 92, 48, 48, 70],
+        "kadin_2": [40, 78, 92, 85, 62],
+        "kadin_3": [62, 55, 100, 55, 48],
+        "kadin_4": [48, 100, 62, 62, 55],
+        "yazgi-female-01": [57, 100, 49, 49, 49],
+        "yazgi-female-02": [74, 74, 91, 57, 74],
+        "yazgi-female-03": [91, 66, 57, 66, 83],
+        "yazgi-female-04": [66, 83, 83, 74, 100],
+        "yazgi-male-01": [40, 91, 74, 91, 91],
+        "yazgi-male-02": [83, 49, 66, 100, 57],
+        "yazgi-male-03": [49, 57, 100, 83, 40],
+        "yazgi-male-04": [100, 40, 40, 40, 66],
+        "antalia_erkek": [40, 80, 90, 70, 70],
     ]
     static func bars(_ voice: ReadingVoice) -> [Int] {
-        if case .downloaded(let id) = voice { return measured[id] ?? ema }
-        return ema
+        switch voice {
+        case .ema: return ema
+        case .downloaded(let id): return measured[id] ?? ema
+        case .apple: return [60, 60, 60, 60, 60]    // not one of ours, not measured
+        }
     }
     var body: some View {
         Canvas { context, size in
@@ -47,6 +50,8 @@ struct VoiceTile: View {
     let voice: ReadingVoice
     var size: CGFloat = 62
     let isSelected: Bool, isSpeaking: Bool
+    /// Tried, but not on the device yet.
+    var isWanted = false
     var body: some View {
         ZStack {
             Circle().fill(isSelected ? Palette.brandFill : Palette.tile)
@@ -55,7 +60,7 @@ struct VoiceTile: View {
         }
         .foregroundStyle(isSelected ? Color.white : .primary)
         .frame(width: size, height: size)
-        .overlay(Circle().strokeBorder(Palette.brandInk, lineWidth: isSpeaking && !isSelected ? 2 : 0))
+        .overlay(Circle().strokeBorder(Palette.brandInk, lineWidth: (isSpeaking || isWanted) && !isSelected ? 2 : 0))
         .overlay(alignment: .bottomTrailing) {
             if isSelected {
                 Image(systemName: "checkmark").font(.system(size: size * 0.17, weight: .bold)).foregroundStyle(Color(uiColor: .systemBackground))

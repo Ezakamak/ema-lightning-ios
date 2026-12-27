@@ -35,9 +35,15 @@ final class VoicePreview: NSObject, ObservableObject, AVAudioPlayerDelegate {
         playing = audio.play() ? voice : nil
         if playing == nil { finish() }
     }
-    func stop() { audio?.delegate = nil; audio?.stop(); finish() }
+    /// `resuming` false: silence is what was asked for.
+    func stop(resuming: Bool = true) {
+        if !resuming { resumesReading = false }
+        audio?.delegate = nil; audio?.stop(); finish()
+    }
     private func finish() {
-        audio = nil; playing = nil
+        audio = nil
+        if playing != nil { playing = nil }
+        // In the voice that is chosen now: the player asks for that itself.
         if resumesReading { resumesReading = false; player.play() }
     }
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {

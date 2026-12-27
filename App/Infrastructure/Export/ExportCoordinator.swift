@@ -12,10 +12,10 @@ enum ExportFormat: String, CaseIterable, Identifiable {
     var title: String { self == .mp4 ? "Video (MP4)" : "Ses (\(rawValue))" }
     var detail: String {
         switch self {
-        case .wav: return "Kayıpsız, büyük dosya"
+        case .wav: return "En yüksek kalite, büyük dosya"
         case .m4a: return "Küçük dosya, Apple cihazları için en uygunu"
         case .mp3: return "Her yerde çalışır"
-        case .mp4: return "Dikey video; metin sesle birlikte yaklaşık olarak ilerler"
+        case .mp4: return "Altyazılı dikey video, en çok 3 dakika"
         }
     }
 }
@@ -46,7 +46,6 @@ final class ExportCoordinator: ObservableObject {
             self.cancel(); self.errorMessage = "Hazırlama arka planda durdu. Yeniden dene."
         }
         let library = Bundle.main.url(forResource: "lame.all", withExtension: "js", subdirectory: "MP3")
-        let logo = Bundle.main.url(forResource: "Logo-original", withExtension: "jpg", subdirectory: "Brand")
         let worker = Task.detached(priority: .userInitiated) { () async throws -> URL in
             let root = FileManager.default.temporaryDirectory.appendingPathComponent("EMA-Exports", isDirectory: true)
             let directory = root.appendingPathComponent(id.uuidString, isDirectory: true)
@@ -66,7 +65,7 @@ final class ExportCoordinator: ObservableObject {
                         Task { @MainActor [weak self] in guard self?.operationID == id else { return }; self?.progress = value }
                     }
                 } else {
-                    try await CaptionVideoExporter.export(recording: recording, audioURL: source, destination: url, logoURL: logo) { value in
+                    try await CaptionVideoExporter.export(recording: recording, audioURL: source, destination: url) { value in
                         Task { @MainActor [weak self] in
                             guard self?.operationID == id else { return }; self?.progress = value
                         }
@@ -83,7 +82,7 @@ final class ExportCoordinator: ObservableObject {
                 guard let self, self.operationID == id else { return }
                 self.shareFile = ShareFile(url: url)
             } catch is CancellationError { }
-            catch { if self?.operationID == id { self?.errorMessage = error.localizedDescription } }
+            catch { if self?.operationID == id { self?.errorMessage = ExportProblem.message(for: error) } }
             if self?.operationID == id { self?.isExporting = false; self?.task = nil; self?.worker = nil; self?.operationID = nil; self?.endBackgroundTask() }
         }
     }
@@ -105,6 +104,23 @@ final class ExportCoordinator: ObservableObject {
                 try? FileManager.default.removeItem(at: url)
             }
         }
+    }
+}
+
+/// What people read when a file could not be made: a reason only where they can do something about it. The technical one goes into the
+/// diagnostics.
+@MainActor
+enum ExportProblem {
+    /// The last technical reason, for the diagnostics page and its report.
+    private(set) static var last: String?
+    static func message(for error: Error) -> String {
+        if case MediaExportError.refused(let message) = error { return message }
+        if let known = (error as? AudiobookError)?.errorDescription { return known }
+        if error as? WAVError == .tooLarge || error as? MP4ChapterTrack.Failure == .tooLarge { return error.localizedDescription }
+        let system = error as NSError
+        if system.code == NSFileWriteOutOfSpaceError || (error as? AVError)?.code == .diskFull || system.domain == NSPOSIXErrorDomain && system.code == Int(ENOSPC) { return AudiobookError.lowDiskExport.localizedDescription }
+        last = "\(system.domain) \(system.code): \(error.localizedDescription)"
+        return "Dosya hazırlanamadı. Yeniden dene ya da başka bir biçim seç."
     }
 }
 
