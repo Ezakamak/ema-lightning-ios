@@ -27,7 +27,7 @@ final class StoreScreenshotTests: XCTestCase {
         driver.launch(environment: document, fresh: fresh)
         XCTAssertTrue(app.buttons["createAudiobook"].waitForExistence(timeout: 40))
         app.buttons["createAudiobook"].tap()
-        driver.waitUntilItReads()
+        driver.waitUntilItReads(); driver.closeNotice()
     }
     private func recording(_ prefix: String) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label BEGINSWITH %@", "recording-", prefix)).firstMatch

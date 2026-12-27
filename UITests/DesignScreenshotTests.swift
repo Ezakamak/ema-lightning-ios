@@ -39,7 +39,9 @@ final class DesignScreenshotTests: XCTestCase {
         shot("04-metin")
         driver.read.tap(); pause(0.4)
         shot("05-hazirlaniyor")
-        driver.waitUntilItReads(); pause(5)
+        driver.waitUntilItReads(); pause(2)
+        shot("05b-ilk-ipucu")
+        driver.closeNotice(); pause(3)
         shot("06-okunuyor")
         driver.playPause.tap(); pause()
         shot("07-duraklatildi")
@@ -61,6 +63,57 @@ final class DesignScreenshotTests: XCTestCase {
         shot("13-kayit-menusu")
         app.buttons["Paylaş…"].firstMatch.tap(); pause(1.2)
         shot("14-paylas")
+        app.buttons["Kapat"].firstMatch.tap(); pause()
+        driver.goToLibrary(); pause()
+        row.swipeLeft(); app.buttons["Sil"].firstMatch.tap(); pause()
+        shot("14b-silme-sorusu")
+    }
+
+    /// A text of one's own after its last word, one that is corrected, and one that nobody has read yet.
+    func testEndCorrectionAndDrafts() {
+        driver.launch()
+        driver.write(AppDriver.longText); driver.closeKeyboard()
+        driver.read.tap(); driver.waitUntilItReads(); driver.closeNotice()
+        for _ in 0..<3 { app.buttons["nextButton"].tap() }
+        app.buttons["editText"].tap(); pause(1.2)
+        shot("18-duzeltme")
+        driver.page.typeText("Evet. "); driver.closeKeyboard(); pause()
+        shot("18b-kaldigin-yerden")
+        driver.newText(); driver.closeKeyboard(); pause()
+        shot("17-geri-al")
+        driver.write("Yarınki toplantı saat onda. Önce geçen ayın sonuçlarını anlatacağım."); driver.closeKeyboard()
+        driver.goToLibrary(); pause()
+        shot("19-taslaklar")
+        app.buttons["draft-page"].tap(); pause()
+        driver.read.tap(); driver.waitUntilItReads()
+        XCTAssertTrue(driver.read.waitForExistence(timeout: 60)); pause()
+        shot("19b-bitti")
+    }
+
+    /// Text on the clipboard: the first screen most people get, and a fresh copy while another text is open.
+    func testClipboard() {
+        UIPasteboard.general.string = AppDriver.shortText
+        driver.launch(); pause(2)
+        shot("03b-yapistir")
+        app.buttons["libraryButton"].tap(); pause(); driver.newText(); pause(1.2)
+        shot("03c-yapistir-klavye")
+        driver.page.typeText("Eldeki metin."); driver.closeKeyboard()
+        XCUIDevice.shared.press(.home); pause(1.5)
+        UIPasteboard.general.string = "Başka uygulamadan kopyalanan yeni metin."
+        app.activate(); pause(2)
+        shot("03d-yeni-kopya")
+    }
+
+    /// On its side a phone has little height; the strip lies down.
+    func testLandscape() {
+        driver.launch()
+        driver.write(AppDriver.longText); driver.closeKeyboard()
+        driver.read.tap(); driver.waitUntilItReads(); driver.closeNotice()
+        XCUIDevice.shared.orientation = .landscapeLeft; pause(2)
+        shot("80-yatay-okunuyor")
+        driver.goToLibrary(); pause()
+        shot("81-yatay-kitaplik")
+        XCUIDevice.shared.orientation = .portrait
     }
 
     func testEmptyLibraryNoticeAndUndo() {
@@ -76,9 +129,6 @@ final class DesignScreenshotTests: XCTestCase {
         driver.read.tap()
         XCTAssertTrue(driver.error.waitForExistence(timeout: 40)); pause()
         shot("16-hata")
-        app.buttons["newText"].firstMatch.tap(); pause()
-        driver.closeKeyboard(); pause()
-        shot("17-geri-al")
     }
 
     // MARK: Voices and settings
@@ -97,8 +147,13 @@ final class DesignScreenshotTests: XCTestCase {
         let download = app.buttons["downloadVoicesButton-enpe-turbo6"]
         driver.reveal(download); download.tap(); pause(1)
         shot("23-ses-onay")
-        app.buttons["consentAcceptButton"].tap(); pause(3)
+        app.buttons["consentAcceptButton"].tap()
+        // Before the pack is complete: the runner loads it within seconds.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "indirmesini iptal et")).firstMatch.waitForExistence(timeout: 5))
         shot("24-ses-iniyor")
+        driver.goToLibrary()
+        shot("24b-iniyor-kitaplik")
+        driver.voice.tap(); pause()
         XCTAssertTrue(app.buttons["packMenu-enpe-turbo6"].waitForExistence(timeout: 240), "voice pack did not install"); pause()
         shot("25-ses-yuklu")
     }
@@ -140,13 +195,18 @@ final class DesignScreenshotTests: XCTestCase {
         shot("41-bolum-duzenleme")
         driver.back(); pause()
         app.buttons["createAudiobook"].tap()
-        driver.waitUntilItReads(); pause(6)
+        driver.waitUntilItReads(); driver.closeNotice(); pause(6)
         shot("42-kitap-okunuyor")
         app.buttons["chaptersButton"].tap(); pause(1)
         shot("43-bolumler")
         app.buttons["Kapat"].firstMatch.tap(); pause()
         driver.goToLibrary(); pause()
         shot("44-kitaplik-kitap")
+        driver.playPause.tap()
+        driver.row("book").press(forDuration: 1.2); pause()
+        shot("45-kitap-menusu")
+        app.buttons["Paylaş…"].firstMatch.tap(); pause(1.2)
+        shot("46-kitap-paylas")
     }
 
     // MARK: Dark, largest text
@@ -156,7 +216,7 @@ final class DesignScreenshotTests: XCTestCase {
         XCTAssertTrue(driver.greeting.waitForExistence(timeout: 30)); pause()
         shot("50-koyu-bos")
         driver.write(AppDriver.longText); driver.closeKeyboard()
-        driver.read.tap(); driver.waitUntilItReads(); pause(5)
+        driver.read.tap(); driver.waitUntilItReads(); driver.closeNotice(); pause(4)
         shot("51-koyu-okunuyor")
         driver.voice.tap(); pause(1)
         shot("52-koyu-sesler")
@@ -171,7 +231,7 @@ final class DesignScreenshotTests: XCTestCase {
         XCTAssertTrue(app.buttons["createAudiobook"].waitForExistence(timeout: 40)); pause(1)
         shot("55-koyu-kitap-acma")
         app.buttons["createAudiobook"].tap()
-        driver.waitUntilItReads(); pause(6)
+        driver.waitUntilItReads(); driver.closeNotice(); pause(6)
         shot("56-koyu-kitap-okunuyor")
         driver.goToLibrary(); pause()
         shot("57-koyu-kitaplik-kitap")
@@ -185,7 +245,8 @@ final class DesignScreenshotTests: XCTestCase {
         shot("61-xxxl-klavye")
         driver.closeKeyboard(); pause()
         shot("62-xxxl-metin")
-        driver.read.tap(); driver.waitUntilItReads(); pause(2)
+        app.buttons["speedButton"].tap(); app.buttons["1,25×"].firstMatch.tap(); pause()
+        driver.read.tap(); driver.waitUntilItReads(); driver.closeNotice(); pause(1)
         shot("63-xxxl-okunuyor")
         driver.voice.tap(); pause(1)
         shot("64-xxxl-sesler")
@@ -199,12 +260,22 @@ final class DesignScreenshotTests: XCTestCase {
         shot("68-xxxl-voiceover")
     }
 
+    func testLargestTextFailure() {
+        driver.launch(AppDriver.largestText + ["--ema-ui-worker-error"])
+        driver.write(AppDriver.shortText); driver.closeKeyboard()
+        driver.read.tap()
+        XCTAssertTrue(driver.error.waitForExistence(timeout: 40)); pause()
+        shot("71-xxxl-hata")
+    }
+
     func testLargestTextBook() {
         driver.launch(AppDriver.largestText, environment: SampleDocument.book)
         XCTAssertTrue(app.buttons["createAudiobook"].waitForExistence(timeout: 40)); pause(1)
         shot("69-xxxl-kitap-acma")
         app.buttons["createAudiobook"].tap()
-        driver.waitUntilItReads(); pause(3)
+        driver.waitUntilItReads(); driver.closeNotice(); pause(3)
         shot("70-xxxl-kitap-okunuyor")
+        driver.goToLibrary(); pause()
+        shot("72-xxxl-kitaplik-kitap")
     }
 }

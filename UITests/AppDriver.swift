@@ -74,6 +74,9 @@ struct AppDriver {
         waitUntilGone(app.keyboards.firstMatch)
     }
 
+    /// Takes away what is said above the controls, for example how to move in a text while the first one is read.
+    func closeNotice() { let close = app.buttons["closeNotice"]; if close.waitForExistence(timeout: 1) { close.tap() } }
+
     // MARK: Moving around
 
     /// Back from the page the app opens with to the library below it.
