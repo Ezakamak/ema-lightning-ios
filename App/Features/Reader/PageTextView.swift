@@ -121,13 +121,13 @@ struct PageTextView: UIViewRepresentable {
         func follow(animated: Bool, realign: Bool = false) {
             guard let view, !parent.isAway, !view.isTracking, !view.isDecelerating, !screenReaderIsHere, let place = place(in: view) else { return }
             let inset = view.adjustedContentInset, height = view.bounds.height - inset.top - inset.bottom, top = view.contentOffset.y + inset.top
-            guard realign || place.rect.minY < top + 4 || place.rect.maxY > top + height * (place.isTall ? 0.6 : 0.72) else { return }
+            guard realign || place.rect.minY < top + min(4, PageUITextView.lineGap - 1) || place.rect.maxY > top + height * (place.isTall ? 0.6 : 0.72) else { return }
             // Never half a line below the bar.
-            let wanted = view.lineTop(at: place.rect.minY - (place.isTall ? 0 : height * 0.22)) - PageUITextView.lineGap
+            let wanted = view.start(ofLine: view.lineTop(at: place.rect.minY - (place.isTall ? 0 : height * 0.22)))
             let lowest = -inset.top, highest = max(lowest, view.contentSize.height + inset.bottom - view.bounds.height)
             var y = min(max(lowest, wanted - inset.top), highest)
             // The end of a text is reached before the line that was wanted: then the last whole one.
-            if y == highest, highest > lowest { y = max(lowest, view.lineTop(at: highest + inset.top + 2) - PageUITextView.lineGap - inset.top) }
+            if y == highest, highest > lowest { y = max(lowest, view.start(ofLine: view.lineTop(at: highest + inset.top + 2)) - inset.top) }
             view.setContentOffset(CGPoint(x: 0, y: y), animated: animated && !UIAccessibility.isReduceMotionEnabled)
         }
         /// Where the eye belongs: the sentence, or the line of it that is being heard.
@@ -395,13 +395,15 @@ final class PageUITextView: UITextView {
         let first = caret.minY < top ? caret.minY : bottom > top + height ? max(0, bottom - height) : top
         var line = first > textContainerInset.top ? lineTop(at: first + 2) : 0
         if line + height < bottom { line = min(caret.minY, line + caret.height) }
-        guard abs(line - Self.lineGap - top) > 1, line > 0 || top > 1 else { return }
+        guard abs(start(ofLine: line) - top) > 1 else { return }
         let lowest = -inset.top, highest = max(lowest, contentSize.height + inset.bottom - bounds.height)
-        setContentOffset(CGPoint(x: 0, y: min(max(lowest, line - Self.lineGap - inset.top), highest)), animated: false)
+        setContentOffset(CGPoint(x: 0, y: min(max(lowest, start(ofLine: line) - inset.top), highest)), animated: false)
     }
-    /// Air between the bar and the first line. The largest letters stand so close that it would show the feet of the line before.
-    /// Before iOS 26 the bar ends in a hard edge, where even the feet of the usual letters would be seen.
-    static var lineGap: CGFloat { if #available(iOS 26, *) { return leading > 1 ? 5 : 0 } else { return leading > 1 ? 0 : -3 } }
+    /// Air between the bar and the top of the first line. Less than nothing, because the feet of the line before reach down into it, and
+    /// because from iOS 26 on the page shows a little above the lower edge of the bar.
+    static var lineGap: CGFloat { if #available(iOS 26, *) { return leading > 1 ? -3 : -11 } else { return leading > 1 ? 0 : -3 } }
+    /// Where the page begins when this line is its first; the very first line keeps the room above it.
+    fileprivate func start(ofLine line: CGFloat) -> CGFloat { line < textContainerInset.top + 12 ? 0 : line - Self.lineGap }
     /// The keyboard has gone, or the strip has another height, and the page has moved by itself: back by the part of a line that is cut.
     private func startWithAWholeLine() {
         guard !isFirstResponder, markedRange == nil, !isTracking, !isDecelerating else { return }
@@ -410,7 +412,7 @@ final class PageUITextView: UITextView {
             self.layoutIfNeeded()
             let inset = self.adjustedContentInset, top = min(self.contentOffset.y, max(-inset.top, self.contentSize.height + inset.bottom - self.bounds.height)) + inset.top
             guard top > self.textContainerInset.top else { return }
-            self.setContentOffset(CGPoint(x: 0, y: max(-inset.top, self.lineTop(at: top + 2) - Self.lineGap - inset.top)), animated: false)
+            self.setContentOffset(CGPoint(x: 0, y: max(-inset.top, self.start(ofLine: self.lineTop(at: top + 2)) - inset.top)), animated: false)
         }
     }
 
