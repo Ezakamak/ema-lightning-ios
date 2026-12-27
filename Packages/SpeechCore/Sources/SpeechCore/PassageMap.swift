@@ -7,8 +7,8 @@ public struct Passage: Codable, Equatable, Hashable, Sendable {
     public var lower: Int, upper: Int
     /// Index of the rendered part.
     public var part: Int
-    /// Where in the part the sentence starts, 0..<1. The first sentence of a part is exact (0); later ones are placed by their share
-    /// of the letters, because the models return no timing for the original text.
+    /// Where in the part the sentence starts, 0..<1. The first sentence of a part is exact (0); later ones are placed by what comes
+    /// before them (`SpokenLength`), because the models return no timing for the original text.
     public var fraction: Double
     public init(lower: Int, upper: Int, part: Int, fraction: Double) { self.lower = lower; self.upper = upper; self.part = part; self.fraction = fraction }
     public var range: NSRange { NSRange(location: lower, length: upper - lower) }
@@ -23,17 +23,18 @@ public enum PassageMap {
         var index = text.startIndex, offset = 0
         func advance() { offset += text[index].utf16.count; index = text.index(after: index) }
         for (number, part) in parts.enumerated() {
-            let letters = Double(max(1, part.reduce(0) { $0 + ($1.isWhitespace ? 0 : 1) }))
+            let sentences = TextSegmenter.splitSentences(part), lengths = sentences.map { SpokenLength.of($0) + 1 }
+            let total = Double(max(1, lengths.reduce(0, +)))
             var before = 0
-            for sentence in TextSegmenter.splitSentences(part) {
+            for (sentence, length) in zip(sentences, lengths) {
                 var lower: Int?, upper = offset
-                let fraction = Double(before) / letters
+                let fraction = Double(before) / total
+                before += length
                 for character in sentence where !character.isWhitespace {
                     while index < text.endIndex, text[index].isWhitespace { advance() }
                     guard index < text.endIndex, text[index] == character else { return nil }
                     if lower == nil { lower = offset }
                     advance(); upper = offset
-                    before += 1
                 }
                 if let lower { result.append(Passage(lower: lower, upper: upper, part: number, fraction: fraction)) }
             }
@@ -68,11 +69,19 @@ public struct TimedPassage: Codable, Equatable, Hashable, Sendable {
 
 /// How long a text takes to hear. An estimate until everything is rendered, and shown as one.
 public enum ReadingEstimate {
-    /// EMA at normal speed: 17 to 18 characters a second (simulator runs of RenderCostMeasurementTests: 753 characters in 42.2 s).
+    /// EMA at normal speed: 17 to 18 letters a second (simulator runs of RenderCostMeasurementTests: 753 characters in 42.2 s; 36 mixed
+    /// sentences on Linux: 17.6 as `SpokenLength`).
     public static let charactersPerSecond = 17.5
+    /// `characters` is a `SpokenLength` wherever the text is at hand.
     public static func seconds(characters: Int, measured: (characters: Int, seconds: Double)? = nil) -> Double {
         // A measurement counts once it covers a few sentences; one short sentence says little about the rest.
         if let measured, measured.characters >= 80, measured.seconds > 0 { return Double(characters) * measured.seconds / Double(measured.characters) }
         return Double(characters) / charactersPerSecond
+    }
+    /// For a text on the screen. Only the beginning of a very long one is measured; the rest is like it.
+    public static func seconds(of text: String) -> Double {
+        let sample = text.prefix(4_000), length = Double(SpokenLength.of(sample))
+        guard sample.endIndex < text.endIndex else { return length / charactersPerSecond }
+        return length / charactersPerSecond * Double(text.utf8.count) / Double(max(1, sample.utf8.count))
     }
 }

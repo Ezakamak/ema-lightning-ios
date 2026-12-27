@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.5.0
+## 1.4.1 (36.1)
 
 ### New design
 * **One page, one control strip.** The app opens on a page that is written in and listened to; there is no separate editor and player. The sentence being read stays dark, the others step back, and a line in the margin marks it. The strip at the bottom is the same on every page: voice, main button, speed, and one line that says what is going on and how much is left. The three tabs are gone; History and Settings are in the library behind the page (users who knew the tabs are told once).

@@ -46,7 +46,7 @@ which lies outside the navigation and is created once. It stays in the window
 whatever page or sheet is open, and host attachment/deadline validation remains
 active.
 
-## One page, one strip (1.5.0)
+## One page, one strip (1.4.1)
 
 `RootView` holds a `NavigationStack` with the library as its root and the page on
 top; the app opens on the page. `PageModel` is the only navigation state. The page
@@ -61,7 +61,7 @@ rendered, a recording or a book. It drives `StreamingPlayback`, the lock screen
 (`ListeningProgress`). `SpeechViewModel` makes the audio: it renders the parts that
 the player asks for. At normal speed the audio does not pass through the speed unit.
 
-## Which engine speaks in the app (1.5.0)
+## Which engine speaks in the app (1.4.1)
 
 `EngineRouting` (SpeechCore, pure) orders the engines for every request:
 WebAssembly in WebKit where it exists, Core ML first for Enpe voices in builds that

@@ -26,6 +26,17 @@ final class ImportSession: ObservableObject, Identifiable {
     }
     init(document: ImportedDocument) { name = document.title; self.document = document }
     func cancel() { task?.cancel() }
+
+    private var estimates: [Int: (bytes: Int, seconds: Double)] = [:]
+    /// How long a chapter takes to hear. Kept until its text changes: the page is drawn anew with every letter of the title.
+    func seconds(of chapter: ImportedChapter) -> Double {
+        let bytes = chapter.text.utf8.count
+        if let known = estimates[chapter.id], known.bytes == bytes { return known.seconds }
+        let seconds = ReadingEstimate.seconds(of: chapter.text)
+        estimates[chapter.id] = (bytes, seconds)
+        return seconds
+    }
+    var seconds: Double { document?.chapters.reduce(0) { $0 + seconds(of: $1) } ?? 0 }
 }
 
 /// What was found in a file. Most people only touch "Dinle"; who wants to can rename, correct or leave out chapters first.
@@ -68,7 +79,7 @@ struct ImportSheet: View {
             PageSection {
                 VStack(alignment: .leading, spacing: 6) {
                     TextField("Kitap adı", text: title, axis: .vertical).font(.system(.title2, design: .serif).weight(.semibold)).accessibilityFocused($titleFocused).accessibilityIdentifier("bookTitle")
-                    ImportFacts(chapters: session.document?.chapters.count ?? 0, characters: session.document?.characterCount ?? 0, voice: voice)
+                    ImportFacts(chapters: session.document?.chapters.count ?? 0, seconds: session.seconds, voice: voice)
                 }
                 .padding(.vertical, 6)
             }
@@ -77,7 +88,7 @@ struct ImportSheet: View {
             }
             PageSection("Bölümler", note: "Yalnızca seslendirme hakkına sahip olduğun metinleri kullan.") {
                 ForEach(session.document?.chapters ?? []) { chapter in
-                    NavigationLink(value: chapter.id) { ChapterRow(title: chapter.title, characters: chapter.text.count) }
+                    NavigationLink(value: chapter.id) { ChapterRow(title: chapter.title, seconds: session.seconds(of: chapter)) }
                         .swipeActions { Button("Çıkar", role: .destructive) { remove(chapter) } }
                         .accessibilityHint("Bölümü okur ve düzeltirsin")
                 }
@@ -99,19 +110,19 @@ struct ImportSheet: View {
 
 /// Length and room on the device, in a view of its own: the free space changes on its own account.
 private struct ImportFacts: View {
-    let chapters: Int, characters: Int, voice: String
+    let chapters: Int, seconds: Double, voice: String
     @State private var isShort = false
     /// 48 kHz, 16 bit, mono.
-    private var bytes: Int64 { Int64(ReadingEstimate.seconds(characters: characters) * 96_000) }
+    private var bytes: Int64 { Int64(seconds * 96_000) }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text("\(chapters) bölüm, \(ListeningTime.approximate(ReadingEstimate.seconds(characters: characters)))").font(.subheadline)
+            Text("\(chapters) bölüm, \(ListeningTime.approximate(seconds))").font(.subheadline)
             Text("\(voice) okur. Sonuna kadar dinlersen yaklaşık \(bytes.formatted(.byteCount(style: .file))) yer kaplar.").font(.footnote).foregroundStyle(Palette.secondary)
             if isShort { Label("Bu kitap için boş yer yetmeyebilir. Dinlemek için gereken kadar hazırlanır, hazır bölümler korunur.", systemImage: "externaldrive.badge.exclamationmark").font(.footnote).foregroundStyle(Palette.warning) }
         }
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
-        .task(id: characters) {
+        .task(id: bytes) {
             let free = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
             isShort = free.map { $0 < bytes + AudiobookJob.minimumFreeBytes } ?? false
         }
@@ -119,13 +130,13 @@ private struct ImportFacts: View {
 }
 
 private struct ChapterRow: View {
-    let title: String, characters: Int
+    let title: String, seconds: Double
     var body: some View {
         AdaptiveStack(horizontalAlignment: .leading, verticalAlignment: .firstTextBaseline, spacing: 8, verticalSpacing: 2) {
             Text(title).font(.body).frame(maxWidth: .infinity, alignment: .leading)
-            Text(ListeningTime.short(ReadingEstimate.seconds(characters: characters))).font(.footnote).foregroundStyle(Palette.secondary)
+            Text(ListeningTime.short(seconds)).font(.footnote).foregroundStyle(Palette.secondary)
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityValue(ListeningTime.approximate(ReadingEstimate.seconds(characters: characters)))
+        .accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityValue(ListeningTime.approximate(seconds))
     }
 }
 
@@ -140,7 +151,8 @@ private struct ChapterEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField("Bölüm adı", text: binding(\.title), axis: .vertical).font(.system(.title3, design: .serif).weight(.semibold)).focused($isWriting)
-            TextEditor(text: binding(\.text)).font(.system(.body, design: .serif)).focused($isWriting).accessibilityLabel("Bölüm metni")
+            // A text view starts 5 pt inside its frame; the title does not.
+            TextEditor(text: binding(\.text)).font(.system(.body, design: .serif)).focused($isWriting).accessibilityLabel("Bölüm metni").padding(.horizontal, -5)
         }
         .padding(.horizontal, Metrics.margin).frame(maxWidth: Metrics.readable).frame(maxWidth: .infinity)
         .navigationTitle("Bölüm").navigationBarTitleDisplayMode(.inline)
@@ -161,13 +173,13 @@ struct ChaptersSheet: View {
                         HStack(spacing: 12) {
                             Text(chapter.title).font(.body.weight(index == player.chapter ? .semibold : .regular)).foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading)
                             if index == player.chapter { Image(systemName: player.phase == .playing ? "waveform" : "pause.fill").foregroundStyle(Palette.brandInk).accessibilityHidden(true) }
-                            else { Text(length(chapter)).font(.footnote).foregroundStyle(Palette.secondary) }
+                            else { Text(length(chapter).written).font(.footnote).monospacedDigit().foregroundStyle(Palette.secondary) }
                         }
                         .padding(.vertical, 6)
                     }
                     .buttonStyle(PlainPressStyle()).marginMark(index == player.chapter)
                     .accessibilityElement(children: .ignore).accessibilityLabel(chapter.title)
-                    .accessibilityValue(index == player.chapter ? "Şu an burada" : length(chapter))
+                    .accessibilityValue(index == player.chapter ? "Şu an burada" : length(chapter).spoken)
                     .accessibilityAddTraits(index == player.chapter ? [.isButton, .isSelected, .startsMediaSession] : [.isButton, .startsMediaSession])
                     .listRowInsets(EdgeInsets(top: 6, leading: Metrics.margin, bottom: 6, trailing: Metrics.margin))
                     .id(index)
@@ -180,9 +192,9 @@ struct ChaptersSheet: View {
         }
         .presentationDetents([.medium, .large]).paperSheet()
     }
-    private func length(_ chapter: ListeningText.Chapter) -> String {
-        guard let parts = player.content?.parts, parts.indices.contains(chapter.parts.lowerBound), chapter.parts.upperBound <= parts.count else { return "" }
-        let timeline = ListeningTimeline(parts: Array(parts[chapter.parts]))
-        return timeline.isExact ? ListeningTime.clock(timeline.total) : ListeningTime.approximate(timeline.total)
+    private func length(_ chapter: ListeningText.Chapter) -> (written: String, spoken: String) {
+        guard let parts = player.content?.parts, parts.indices.contains(chapter.parts.lowerBound), chapter.parts.upperBound <= parts.count else { return ("", "") }
+        let timeline = ListeningTimeline(parts: Array(parts[chapter.parts])), seconds = timeline.total / max(0.1, player.speed)
+        return timeline.isExact ? (ListeningTime.short(seconds), ListeningTime.spoken(seconds)) : ("~" + ListeningTime.short(seconds), "yaklaşık " + ListeningTime.spoken(seconds))
     }
 }

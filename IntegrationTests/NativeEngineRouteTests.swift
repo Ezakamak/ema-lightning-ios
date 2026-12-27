@@ -28,15 +28,19 @@ final class NativeEngineRouteTests: XCTestCase {
     /// The app gives the web view two seconds for this answer and lets the native engine read if it is late; a CI machine that starts its
     /// first web content process may need more.
     private func answersThatItHasWebAssembly(_ engine: EMASpeechEngine, file: StaticString = #filePath, line: UInt = #line) async throws {
-        for _ in 0..<4 { if await engine.webAssemblySupport(limit: 10) == .available { return } }
-        XCTFail("the web view never answered", file: file, line: line)
+        await answers(engine, .available, file: file, line: line)
+    }
+    private func answers(_ engine: EMASpeechEngine, _ expected: WebAssemblySupport, _ message: String = "", file: StaticString = #filePath, line: UInt = #line) async {
+        let deadline = Date().addingTimeInterval(40)
+        var answer = WebAssemblySupport.unanswered
+        while answer == .unanswered, Date() < deadline { answer = await engine.webAssemblySupport(limit: 10) }
+        XCTAssertEqual(answer, expected, message, file: file, line: line)
     }
 
     func testWithLockdownModeOnEMASpeaksAndNothingIsAskedOfTheUser() async throws {
         let engine = EMASpeechEngine(fault: .lockdownMode, nativeFallback: true)
         mount(engine); defer { engine.stop() }
-        let support = await engine.webAssemblySupport(limit: 10)
-        XCTAssertEqual(support, .missing, "a web view in Lockdown Mode has no WebAssembly, and that is known before anything starts")
+        await answers(engine, .missing, "a web view in Lockdown Mode has no WebAssembly, and that is known before anything starts")
         let started = Date()
         let speech = try await engine.render(SpeechRequest(text: "Merhaba dünya. Bugün hava çok güzel."))
         XCTAssertEqual(engine.diagnostics.trace?.records[.server]?.status, .waiting, "the loopback server was never started")

@@ -50,6 +50,26 @@ Core tests exercise all 20 stage transitions, measured durations, cancellation, 
 
 The final CI run and IPA link are recorded in the diagnostics PR. Physical iPhone 15 Pro Max / iOS 27 validation is pending. See [Turkish device diagnostics guide](DEVICE-DIAGNOSTICS.tr.md).
 
+## 1.4.1 (36.1)
+
+`native-speech-provider.yml` runs everything below; a single class can be run with its input `focused_tests` (`build` compiles only), on a
+chosen device and iOS version.
+
+| What | Where | Class |
+|---|---|---|
+| Player: speed, seek, waiting for a part, places, sleep timer, lock screen text | simulator, offline rendering | `PlayerTests`, `StreamingPlaybackTests` |
+| Native route: Lockdown Mode web view, failing web engine, background, warm engine, stop, downloaded voices | simulator | `NativeEngineRouteTests` |
+| Settings, recordings and books written by the versions before this one (up to 1.4.1, build 35.1) | simulator | `UpgradeTests` |
+| Writing, reading, library, undo, draft, paste, edge swipe | iPhone 15 Pro Max, iPhone SE | `SpeechUITests` |
+| Apple's accessibility audit on every screen, touch targets, largest text | iPhone 15 Pro Max, iPhone SE, iPad | `AccessibilityUITests`, `DynamicTypeLayoutUITests` |
+| Pictures for a design review (by hand) | any simulator | `DesignScreenshotTests` |
+
+Lockdown Mode is simulated with WebKit's own switch (`isLockdownModeEnabled = true`), which removes WebAssembly from the web view as on a
+locked-down phone. That is not the same as a phone in Lockdown Mode.
+
+Only an iPhone can show: Lockdown Mode as a whole, audio with the screen locked for a long time, calls and headphones, listening quality,
+memory, heat and battery, VoiceOver with the system voices. See [the checklist](SYSTEM-SPEECH-DEVICE-TESTING.tr.md).
+
 ## 1.3.0 native engine and speech provider
 
 Automated (workflow `native-speech-provider.yml`):

@@ -41,7 +41,7 @@ defaults:
   run:
     shell: bash
 env:
-  EMA_VERSION: 1.5.0
+  EMA_VERSION: 1.4.1
 jobs:
   repository:
     name: Repository validation

@@ -27,6 +27,11 @@ struct PronunciationDictionaryView: View {
             if selection == 0 {
                 personalSection
             } else {
+                PageSection(note: "Uygulamalar, markalar ve kısaltmalar için hazır okunuşlar.") {
+                    Toggle("Hazır listeyi kullan", isOn: $store.useBuiltIns).tint(Palette.success)
+                        .accessibilityIdentifier("useBuiltInPronunciations")
+                }
+                PronunciationSyncSection(sync: store.sync)
                 ForEach(Array(Set(store.availableRules.map(\.category))).sorted(), id: \.self) { category in
                     let entries = store.availableRules.filter { $0.category == category && matches($0) }.sorted { $0.word.localizedStandardCompare($1.word) == .orderedAscending }
                     if !entries.isEmpty {
@@ -41,11 +46,6 @@ struct PronunciationDictionaryView: View {
                     }
                 }
             }
-            PageSection(note: "Senin eklediğin okunuş her zaman önce gelir. Değişiklik bir sonraki okumada geçerli olur; metnin ve eski kayıtların değişmez.") {
-                Toggle("Hazır listeyi kullan", isOn: $store.useBuiltIns).tint(Palette.success)
-                    .accessibilityIdentifier("useBuiltInPronunciations")
-            }
-            PronunciationSyncSection(sync: store.sync)
         }.pageList().dockInset().navigationTitle("Telaffuz sözlüğü").navigationBarTitleDisplayMode(.inline)
             .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Kelime veya okunuş ara")
             .toolbar { ToolbarItem(placement: .topBarTrailing) {
@@ -64,7 +64,7 @@ struct PronunciationDictionaryView: View {
     }
     private func add() { editor = DictionaryEditorItem(rule: PronunciationRule(word: "", pronunciation: ""), personalID: nil, enabled: true) }
     private var personalSection: some View {
-        PageSection {
+        PageSection(note: "Senin okunuşun hazır listeden önce gelir. Bir sonraki okumada geçerli olur; metnin ve eski kayıtların değişmez.") {
             let entries = store.personal.filter { matches($0.rule) }.sorted { $0.rule.word.localizedStandardCompare($1.rule.word) == .orderedAscending }
             if entries.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
@@ -152,16 +152,25 @@ private struct PronunciationEditor: View {
 private struct PronunciationSyncSection: View {
     @ObservedObject var sync: PronunciationSyncService
     var body: some View {
-        PageSection("Hazır liste") {
-            LabeledContent("Sürüm", value: sync.dictionary.map { String($0.version) } ?? "Uygulamayla gelen")
-            if let dictionary = sync.dictionary { LabeledContent("Kelime sayısı", value: String(dictionary.ruleCount)) }
-            if let date = sync.lastSuccess { LabeledContent("Son kontrol") { Text(date, style: .date) } }
-            Text(sync.message).font(.footnote).foregroundStyle(Palette.secondary)
+        PageSection(note: "Yalnızca liste indirilir. Metinlerin ve kendi sözlüğün gönderilmez.") {
             Button { Task { await sync.check(force: true) } } label: {
-                AdaptiveStack(horizontalAlignment: .leading, spacing: 8, verticalSpacing: 6) { Text("Güncellemeleri kontrol et").fixedSize(horizontal: false, vertical: true); if sync.checking { ProgressView() } }
-            }.disabled(sync.checking)
-            Text("Yalnızca liste indirilir. Metinlerin ve kendi sözlüğün gönderilmez.")
-                .font(.footnote).foregroundStyle(Palette.secondary)
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Güncellemeleri kontrol et").foregroundStyle(Color.primary)
+                        Text(state).font(.footnote).foregroundStyle(Palette.secondary)
+                    }
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    if sync.checking { ProgressView() } else { Image(systemName: "arrow.clockwise").font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary).accessibilityHidden(true) }
+                }
+                .padding(.vertical, 6).contentShape(Rectangle())
+            }
+            .disabled(sync.checking).accessibilityElement(children: .combine).accessibilityIdentifier("checkDictionary")
         }
+    }
+    private var state: String {
+        var parts = [sync.message]
+        if let dictionary = sync.dictionary { parts.append("Sürüm \(dictionary.version).") }
+        if let date = sync.lastSuccess { parts.append("Son kontrol: \(date.formatted(date: .long, time: .omitted)).") }
+        return parts.joined(separator: " ")
     }
 }

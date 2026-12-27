@@ -33,7 +33,8 @@ extension View {
 
 extension View {
     /// Every page is the same sheet of paper with hairlines, not a set of cards.
-    func pageList() -> some View { listStyle(.plain).environment(\.defaultMinListRowHeight, 52) }
+    /// The second level is what the system uses for values and descriptions; its own grey is too light to read.
+    func pageList() -> some View { listStyle(.plain).environment(\.defaultMinListRowHeight, 52).foregroundStyle(Color.primary, Palette.secondary) }
 
     /// The one main action of a page, held at its lower edge. The page fades away behind it.
     @ViewBuilder
@@ -54,9 +55,11 @@ extension View {
 /// over the text that scrolls below them.
 struct SectionTitle: View {
     let title: String
-    init(_ title: String) { self.title = title }
+    /// The name of a text or book is set like the text itself.
+    var isContent = false
+    init(_ title: String, isContent: Bool = false) { self.title = title; self.isContent = isContent }
     var body: some View {
-        Text(title).font(.headline).foregroundStyle(Color.primary)
+        Text(title).font(isContent ? .system(.title3, design: .serif).weight(.semibold) : .headline).foregroundStyle(Color.primary)
             .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
             .listRowInsets(EdgeInsets(top: 26, leading: Metrics.margin, bottom: 4, trailing: Metrics.margin)).listRowSeparator(.hidden)
     }
@@ -75,11 +78,14 @@ struct SectionNote: View {
 struct PageSection<Rows: View>: View {
     var title: String?
     var note: String?
+    var isContent: Bool
     let rows: Rows
-    init(_ title: String? = nil, note: String? = nil, @ViewBuilder rows: () -> Rows) { self.title = title; self.note = note; self.rows = rows() }
+    init(_ title: String? = nil, isContent: Bool = false, note: String? = nil, @ViewBuilder rows: () -> Rows) {
+        self.title = title; self.isContent = isContent; self.note = note; self.rows = rows()
+    }
     var body: some View {
         Section {
-            if let title { SectionTitle(title) }
+            if let title { SectionTitle(title, isContent: isContent) }
             rows
             if let note { SectionNote(note) }
         }
@@ -101,7 +107,7 @@ struct PrimaryButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        configuration.label.labelStyle(ActionLabelStyle())
             .font(.headline).foregroundStyle(.white).multilineTextAlignment(.center)
             .padding(.horizontal, 24).padding(.vertical, 14)
             .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 56)
@@ -111,6 +117,12 @@ struct PrimaryButtonStyle: ButtonStyle {
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
             .contentShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
     }
+}
+
+/// Symbol and words with a distance that grows with the letters.
+struct ActionLabelStyle: LabelStyle {
+    @ScaledMetric(relativeTo: .headline) private var spacing: CGFloat = 9
+    func makeBody(configuration: Configuration) -> some View { HStack(spacing: spacing) { configuration.icon.imageScale(.medium); configuration.title } }
 }
 
 /// A quiet button on a neutral tile: everything that is not the main action.
@@ -166,4 +178,6 @@ struct MarginMark: ViewModifier {
 }
 extension View {
     func marginMark(_ isOn: Bool) -> some View { modifier(MarginMark(isOn: isOn)) }
+    /// Hairlines start at the margin, also under a row that begins with a picture.
+    func fullWidthSeparator() -> some View { alignmentGuide(.listRowSeparatorLeading) { _ in 0 } }
 }

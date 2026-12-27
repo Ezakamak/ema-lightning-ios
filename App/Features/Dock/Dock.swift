@@ -37,7 +37,10 @@ struct Dock: View {
     var body: some View {
         VStack(spacing: 0) {
             if mode == .transport { NowReading(player: player, clock: player.clock, title: page.isOnPage ? nil : player.track?.title) { page.openPage(showingTrack: !model.textIsLoaded) } }
-            else if !page.isWriting, let words { StatusWords(voice: words.voice, text: words.text).padding(.top, 6) }
+            else if !page.isWriting, let words {
+                StripLine(text: words.text, time: words.time).padding(.top, 4)
+                    .accessibilityElement(children: .ignore).accessibilityLabel(words.spoken).accessibilityAddTraits(.isStaticText).accessibilityIdentifier("dockStatus")
+            }
             // The voice stays the first child in every state: its web view must keep its identity.
             DockRow {
                 VoiceSlot(model: model) { page.go(.voices) }
@@ -62,14 +65,22 @@ struct Dock: View {
         }
     }
 
+    private struct Words {
+        let text: Text, spoken: String
+        var time: String?
+        init(_ words: String) { text = Text(words); spoken = words }
+        init(voice: String, seconds: Double) {
+            text = StripLine.voice(voice); time = ListeningTime.approximate(seconds); spoken = "\(voice), yaklaşık \(ListeningTime.spoken(seconds))"
+        }
+    }
     /// What the strip says while nothing can be played: who will read and how long it takes, or what the wait is for.
-    private var words: (voice: String?, text: String)? {
+    private var words: Words? {
         switch mode {
-        case .empty: return page.clipboardHasText ? (nil, readsOnPaste ? "Kopyaladığın metin hemen okunur" : "Kopyaladığın metin sayfaya gelir") : nil
+        case .empty: return page.clipboardHasText ? Words(readsOnPaste ? "Kopyaladığın metin hemen okunur" : "Kopyaladığın metin sayfaya gelir") : nil
         case .ready:
-            if model.textIsLoaded, player.phase == .finished { return (nil, "Bitti, kitaplığa kaydedildi") }
-            return (model.voice.name, ", " + ListeningTime.approximate(ReadingEstimate.seconds(characters: model.text.count) / player.speed))
-        case .preparing: return model.isSpeakingWithApple ? ("Apple sesi", " okuyor") : (nil, "Hazırlanıyor, ilk cümle bitince başlar")
+            if model.textIsLoaded, player.phase == .finished { return Words("Bitti, kitaplığa kaydedildi") }
+            return Words(voice: model.voice.name, seconds: ReadingEstimate.seconds(of: model.text) / player.speed)
+        case .preparing: return Words(model.isSpeakingWithApple ? "Apple sesi okuyor" : "İlk cümle hazırlanıyor")
         case .elsewhere, .transport: return nil
         }
     }
@@ -83,6 +94,10 @@ struct Dock: View {
                 .labelStyle(.titleAndIcon).buttonBorderShape(.capsule).controlSize(.large).tint(Palette.brandFill)
                 .accessibilityIdentifier("pasteButton").accessibilityHint(readsOnPaste ? "Kopyaladığın metni yerleştirir ve okur" : "Kopyaladığın metni yerleştirir")
                 .accessibilityAddTraits(.startsMediaSession).accessibilityFocused($mainFocused)
+        case .empty where page.isWriting:
+            // The keyboard is open: reading is what comes next.
+            Button {} label: { Label("Oku", systemImage: "play.fill").labelStyle(DockLabelStyle()) }
+                .buttonStyle(DockPrimaryStyle()).disabled(true).accessibilityIdentifier("readButton").accessibilityHint("Önce bir şey yaz").accessibilityFocused($mainFocused)
         case .empty:
             Button { page.isWriting = true } label: { Label("Yaz", systemImage: "keyboard").labelStyle(DockLabelStyle()) }
                 .buttonStyle(DockPrimaryStyle()).accessibilityIdentifier("writeButton").accessibilityHint("Klavyeyi açar").accessibilityFocused($mainFocused)
@@ -138,15 +153,26 @@ struct Dock: View {
 
 // MARK: Words
 
-/// "EMA okuyor": the name of the voice is set like the text it reads.
-private struct StatusWords: View {
-    let voice: String?
-    let text: String
+/// The line above the controls. Left: who reads, or what the wait is for. Right: how long it takes. The same places before, during and
+/// after reading, so nothing jumps when the sound starts.
+private struct StripLine: View {
+    let text: Text
+    var time: String?
+    var chevron = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The name of a voice is set like the text it reads.
+    static func voice(_ name: String) -> Text { Text(name).font(.system(.subheadline, design: .serif).weight(.semibold)).foregroundStyle(Color.primary) }
     var body: some View {
-        (Text(voice ?? "").font(.system(.subheadline, design: .serif).weight(.semibold)).foregroundStyle(.primary) + Text(text).font(.subheadline).foregroundStyle(Palette.secondary))
-            .lineLimit(1).minimumScaleFactor(0.6)
-            .frame(maxWidth: .infinity, minHeight: 28).padding(.horizontal, 12)
-            .accessibilityIdentifier("dockStatus")
+        // At the largest sizes smaller letters say more than the first three of a word.
+        let scale = typeSize.isAccessibilitySize ? 0.7 : 1
+        HStack(spacing: 6) {
+            text.lineLimit(1).minimumScaleFactor(scale)
+            if chevron { Image(systemName: "chevron.up").font(.caption2.weight(.bold)).accessibilityHidden(true) }
+            Spacer(minLength: 8)
+            if let time { Text(time).monospacedDigit().lineLimit(1).minimumScaleFactor(scale).layoutPriority(1) }
+        }
+        .font(.subheadline).foregroundStyle(Palette.secondary)
+        .padding(.horizontal, 12).frame(minHeight: 32).contentShape(Rectangle())
     }
 }
 
@@ -163,7 +189,7 @@ private struct NowReading: View {
     private var left: Double { max(0, clock.duration - position) / max(0.1, player.speed) }
     private var state: Text {
         switch player.phase {
-        case .playing, .preparing: return Text(player.track?.voice ?? "").font(.system(.subheadline, design: .serif).weight(.semibold)).foregroundStyle(.primary) + Text(" okuyor")
+        case .playing, .preparing: return StripLine.voice(player.track?.voice ?? "") + Text(" okuyor")
         case .waiting: return Text("Devamı hazırlanıyor")
         case .finished: return Text("Bitti")
         case .paused, .idle: return Text("Duraklatıldı")
@@ -187,13 +213,13 @@ private struct NowReading: View {
     var body: some View {
         VStack(spacing: 0) {
             if let title {
-                Button(action: open) { line(Text(title).font(.system(.subheadline, design: .serif).weight(.semibold)).foregroundStyle(.primary), chevron: true) }
+                Button(action: open) { StripLine(text: StripLine.voice(title), time: time, chevron: true) }
                     .buttonStyle(PlainPressStyle())
                     .accessibilityLabel(title).accessibilityValue(spokenState).accessibilityHint("Okunan sayfayı açar").accessibilityIdentifier("openPage")
                     .accessibilityShowsLargeContentViewer { Label(title, systemImage: "text.alignleft") }
             } else {
-                line(state, chevron: false)
-                    .accessibilityElement(children: .ignore).accessibilityLabel(spokenState).accessibilityIdentifier("dockStatus")
+                StripLine(text: state, time: time)
+                    .accessibilityElement(children: .ignore).accessibilityLabel(spokenState).accessibilityAddTraits(.isStaticText).accessibilityIdentifier("dockStatus")
             }
             Slider(value: Binding(get: { position }, set: { dragged = $0 }), in: 0...max(1, clock.duration)) { editing in
                 if !editing, let value = dragged { player.seek(to: value); dragged = nil }
@@ -205,16 +231,6 @@ private struct NowReading: View {
             .accessibilityIdentifier("positionSlider")
         }
         .padding(.top, 4)
-    }
-    private func line(_ text: Text, chevron: Bool) -> some View {
-        HStack(spacing: 6) {
-            text.lineLimit(1).minimumScaleFactor(0.7)
-            if chevron { Image(systemName: "chevron.up").font(.caption2.weight(.bold)).accessibilityHidden(true) }
-            Spacer(minLength: 8)
-            Text(time).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1).accessibilityHidden(true)
-        }
-        .font(.subheadline).foregroundStyle(Palette.secondary)
-        .padding(.horizontal, 12).frame(minHeight: 32).contentShape(Rectangle())
     }
 }
 
@@ -332,12 +348,13 @@ private struct DockLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View { HStack(spacing: 10) { configuration.icon.imageScale(.medium); configuration.title.fixedSize() } }
 }
 private struct DockPrimaryStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.headline).foregroundStyle(.white)
             .padding(.horizontal, 24).frame(minWidth: 164, minHeight: 60)
             .background(Palette.brandFill, in: Capsule())
-            .opacity(configuration.isPressed ? 0.82 : 1).scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .opacity(isEnabled ? (configuration.isPressed ? 0.82 : 1) : 0.45).scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed).contentShape(Capsule())
     }
 }

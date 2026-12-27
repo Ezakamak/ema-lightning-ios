@@ -27,7 +27,7 @@ struct ShareSheet: View {
 
     private func recordingFormats(_ recording: SpeechRecording) -> some View {
         List {
-            PageSection(recording.name) {
+            PageSection(recording.name, isContent: true) {
                 ForEach([ExportFormat.mp3, .m4a, .wav, .mp4].filter { $0 != .mp4 || !recording.textIsExcerpt }) { format in
                     Button { exporter.export(recording, source: model.library.url(for: recording), format: format) } label: {
                         ShareRow(title: format.title, detail: format.detail, isWorking: exporter.isExporting && exporter.format == format)
@@ -43,7 +43,7 @@ struct ShareSheet: View {
                 }
             }
         }
-        .pageList().foregroundStyle(.primary)
+        .pageList()
     }
 }
 
@@ -102,7 +102,7 @@ private struct BookShareList: View {
     }
 
     private var missing: some View {
-        PageSection(job.manifest.title, note: "Hazırlanırken dinleyebilirsin. Biten bölümler korunur.") {
+        PageSection(job.manifest.title, isContent: true, note: "Hazırlanırken dinleyebilirsin. Biten bölümler korunur.") {
             VStack(alignment: .leading, spacing: 10) {
                 Text(isPreparing ? "Kitap hazırlanıyor, %\(Int(job.manifest.progress * 100))" : "Paylaşmadan önce kitabın tamamı seslendirilmeli.").font(.body)
                 ProgressView(value: job.manifest.progress).tint(Palette.brandInk)
@@ -116,7 +116,7 @@ private struct BookShareList: View {
     }
 
     private var ready: some View {
-        PageSection(job.manifest.title) {
+        PageSection(job.manifest.title, isContent: true) {
             row("Tek dosya (M4A)", "Bölümler dosyanın içinde; Kitaplar gibi uygulamalar gösterir", id: "shareBookM4A") { [try await job.bookWithChapters()] }
             row("Bölüm bölüm MP3", "Her bölüm ayrı dosya; her yerde çalışır", id: "shareChaptersMP3") { try await job.chapterFiles(format: .mp3) }
             row("Bölüm bölüm M4A", "Her bölüm ayrı, küçük dosya", id: "shareChaptersM4A") { try await job.chapterFiles(format: .m4a) }

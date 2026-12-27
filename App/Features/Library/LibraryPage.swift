@@ -31,7 +31,7 @@ struct LibraryPage: View {
         }
         .pageList().dockInset()
         .overlay { emptyState }
-        .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Kitaplıkta ara")
+        .modifier(LibrarySearch(text: $search, isOn: !isEmpty))
         .navigationTitle("Kitaplık").navigationBarTitleDisplayMode(.large)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -50,15 +50,16 @@ struct LibraryPage: View {
     @ViewBuilder private var emptyState: some View {
         if let message = library.errorMessage, library.recordings.isEmpty {
             ContentUnavailableView("Kayıtlar açılamadı", systemImage: "exclamationmark.triangle", description: Text(message))
-        } else if books.books.isEmpty, library.recordings.isEmpty {
+        } else if isEmpty {
             ContentUnavailableView {
-                Label("Kitaplığın boş", systemImage: "books.vertical")
-            } description: { Text("Okuttuğun her metin ve açtığın her kitap burada saklanır.") } actions: {
-                Button("Metin yaz", action: actions.newText).buttonStyle(TileButtonStyle())
+                Label { Text("Kitaplığın boş").font(.system(.title2, design: .serif).weight(.semibold)) } icon: { Image(systemName: "books.vertical").foregroundStyle(Palette.secondary) }
+            } description: { Text("Okuttuğun her metin ve açtığın her kitap burada durur.").foregroundStyle(Palette.secondary) } actions: {
                 Button("Dosya aç", action: actions.openFile).buttonStyle(TileButtonStyle())
             }
         } else if foundBooks.isEmpty, foundRecordings.isEmpty { ContentUnavailableView.search(text: search) }
     }
+
+    private var isEmpty: Bool { books.books.isEmpty && library.recordings.isEmpty }
 
     private func announceResults(_ text: String) {
         guard !text.isEmpty else { return }
@@ -244,5 +245,14 @@ enum PlainDate {
         if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) { return "Dün \(time)" }
         let style = Date.FormatStyle(locale: locale).day().month(.wide)
         return date.formatted(calendar.isDate(date, equalTo: now, toGranularity: .year) ? style : style.year())
+    }
+}
+
+/// Nothing to search in, nothing to search with.
+private struct LibrarySearch: ViewModifier {
+    @Binding var text: String
+    let isOn: Bool
+    func body(content: Content) -> some View {
+        if isOn { content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Kitaplıkta ara") } else { content }
     }
 }

@@ -89,7 +89,7 @@ private struct DynamicTypeAuditProbe: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text("EMA Lightning").font(.headline)
                             Text("Türkçe ses stüdyon.").font(.subheadline).foregroundStyle(.secondary)
-                            Text("1.5.0 (100)").font(.caption).foregroundStyle(.tertiary)
+                            Text("1.4.1 (100)").font(.caption).foregroundStyle(.tertiary)
                         }
                     }.accessibilityElement(children: .combine)
                 }

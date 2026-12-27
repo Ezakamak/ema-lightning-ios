@@ -7,6 +7,7 @@ public struct ListeningTimeline: Equatable, Sendable {
     public struct Part: Equatable, Sendable {
         /// Measured length of the rendered audio; nil until it exists.
         public var seconds: Double?
+        /// Length of the text as `SpokenLength`: what the estimate is made from.
         public var characters: Int
         /// Silence after the part.
         public var pause: Double

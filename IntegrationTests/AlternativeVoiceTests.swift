@@ -47,6 +47,27 @@ final class VoicePackStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: installed.path))
     }
 
+    /// A connection that breaks costs the file it was loading, not the whole pack.
+    @MainActor
+    func testAnInterruptedDownloadKeepsTheFilesItHas() async throws {
+        let payloads = ["a.bin": Data(repeating: 3, count: 6_000), "b.bin": Data(repeating: 7, count: 3_000)], pack = makePack(payloads)
+        let (remote, root) = try directories(); defer { try? FileManager.default.removeItem(at: remote.deletingLastPathComponent()) }
+        let first = pack.files[0].name, second = pack.files[1].name
+        try XCTUnwrap(payloads[first]).write(to: remote.appendingPathComponent(first))
+        let store = VoicePackStore(pack: pack, rootDirectory: root, baseURL: remote)
+        await store.downloadAndWait()
+        guard case .failed = store.state else { return XCTFail("the second file does not exist yet: \(store.state)") }
+        XCTAssertNil(store.installedDirectory, "a pack is offered only when it is complete")
+        // The first file is gone from the source: only a kept copy can complete the pack.
+        try FileManager.default.removeItem(at: remote.appendingPathComponent(first))
+        try XCTUnwrap(payloads[second]).write(to: remote.appendingPathComponent(second))
+        await store.downloadAndWait()
+        XCTAssertEqual(store.state, .installed)
+        let installed = try XCTUnwrap(store.installedDirectory)
+        for (name, data) in payloads { XCTAssertEqual(try Data(contentsOf: installed.appendingPathComponent(name)), data) }
+        XCTAssertEqual(VoicePackStore.message(for: URLError(.notConnectedToInternet)), "İnternet bağlantısı yok. Bağlanınca yeniden dene.")
+    }
+
     // MARK: Shared folder (App Group) and system voices
 
     /// A sparse file has the right size without using disk space; `isComplete` looks at sizes only.

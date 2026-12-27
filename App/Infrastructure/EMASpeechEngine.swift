@@ -249,6 +249,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
     var keepsWarm = false
     private var warm: (op: Operation, timer: Task<Void, Never>)?
     private var warming: Task<Void, Never>?
+    private var warmingOperation: UUID?
     private static let warmSeconds = 120.0
     var isWarm: Bool { warm != nil }
 
@@ -293,11 +294,24 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
     func warmUp() {
         guard keepsWarm, active == nil, warm == nil, warming == nil, !isInBackground, hostReady, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
         warming = Task { [weak self] in
-            defer { self?.warming = nil }
+            defer { self?.warming = nil; self?.warmingOperation = nil }
             guard let self, let session = try? await self.openRenderSession(isWarmUp: true) else { return }
             _ = try? await session.render(SpeechRequest(text: "Merhaba."))
             session.close()
         }
+    }
+
+    /// A request that comes in the meantime waits: the engine it needs is the one that is starting. Taking the request back ends the wait
+    /// and the warm-up with it.
+    private func finishWarmUp() async throws {
+        guard let warming else { return }
+        await withTaskCancellationHandler { await warming.value } onCancel: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self, let id = self.warmingOperation, self.active?.id == id else { return }
+                self.abort(id, error: CancellationError())
+            }
+        }
+        try Task.checkCancellation()
     }
 
     private func coreMLRenderer(pack: URL) -> EnpeCoreMLEngine? {
@@ -459,7 +473,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
 
     private func perform(_ request: SpeechRequest, diagnosticID: UUID?, shouldPlay: Bool,
                          onRendered: ((RenderedSpeech) async throws -> Void)? = nil) async throws -> RenderedSpeech {
-        await warming?.value
+        try await finishWarmUp()
         let lowPriority = try claimEngine()
         dropWarmSession()
         let traceID = diagnosticID ?? diagnostics.begin(engine: displayName, input: request.text)
@@ -497,6 +511,8 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
     /// or handed out before this returns, so a listener never hears a text twice. The voice never changes.
     private func render(_ request: SpeechRequest, op: Operation) async throws -> RenderedSpeech {
         diagnostics.protect(request.text)
+        // A single letter is nearly silent in the downloaded voices unless its name is drawn out.
+        let request = try op.voice.flatMap { _ in SpokenSymbols.drawnOut(letter: request.text) }.map { try SpeechRequest(text: $0) } ?? request
         for value in pronunciations.privateValues { diagnostics.protect(value) }
         let rules = pronunciations.rulesForSpeech(request.text)
         let operationID = op.id
@@ -772,7 +788,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
 
     /// `diagnosticID` continues a trace that the caller has begun; without it the session has a trace of its own.
     func openRenderSession(diagnosticID: UUID? = nil, isWarmUp: Bool = false) async throws -> RenderSession {
-        if !isWarmUp { await warming?.value }
+        if !isWarmUp { try await finishWarmUp() }
         _ = try claimEngine()
         let selection = try resolveVoice()
         // Warming up is not a request: it leaves the report of the last reading alone.
@@ -788,6 +804,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         op.isSession = true
         active = op
         let operationID = op.id
+        if isWarmUp { warmingOperation = operationID }
         return try await withTaskCancellationHandler {
             do {
                 try await chooseRoute(op)

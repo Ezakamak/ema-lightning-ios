@@ -34,7 +34,7 @@ struct VoicePack: Sendable, Identifiable, Equatable {
     var fallbackFolders: [URL] = []
     let files: [VoicePackFile]
     let voices: [AlternativeVoice]
-    /// Shown (and must be accepted) before the first download.
+    /// Shown (and must be accepted) before the first download. What matters to everybody comes first; the last line names source and licence.
     let consentLines: [String]
     /// Which inference pipeline reads the files. Decides the loopback directory, the Worker and whether Core ML applies.
     var kind: Kind = .enpe
@@ -80,9 +80,9 @@ struct VoicePack: Sendable, Identifiable, Equatable {
             AlternativeVoice(id: "erkek_5", title: "Erkek 5", isFemale: false),
         ],
         consentLines: [
-            "Model: Enpeai/enpe-ai-tts (Apache-2.0), vokoder: Vocos (MIT). Dosyalar değiştirilmeden indirilir ve SHA-256 ile doğrulanır.",
-            "İndirme huggingface.co adresine bağlanır; yazdığın metin hiçbir yere gönderilmez. Sesler indirildikten sonra çevrimdışı çalışır.",
-            "Bu sesler yapay zekâ ile üretilmiş sentetik konuşmadır. Başkasını taklit etmek, aldatmak veya dolandırıcılık için kullanmak yasaktır.",
+            "Bu sesler yapay zekâ ile üretildi. Başkasını taklit etmek, aldatmak ya da dolandırmak için kullanmak yasaktır.",
+            "İndirdikten sonra internetsiz çalışır. Yazdığın metin hiçbir yere gönderilmez.",
+            "Kaynak: Enpeai/enpe-ai-tts (Apache-2.0) ve Vocos (MIT). huggingface.co adresinden değiştirilmeden indirilir ve doğrulanır.",
         ])
 }
 
@@ -106,9 +106,9 @@ extension VoicePack {
         ],
         voices: [AlternativeVoice(id: "antalia_erkek", title: "Erkek", isFemale: false)],
         consentLines: [
-            "Model: Antalia-2 Mini 1.0.1 (PatientDesk AI, Apache-2.0). Metin ön yüzü verisi kısmen CMU Telaffuz Sözlüğü’nden türetilmiştir (BSD tarzı bildirim). Dosyalar değiştirilmeden indirilir ve SHA-256 ile doğrulanır.",
-            "İndirme huggingface.co adresine, ulaşılamazsa models.ekatech.net (Cloudflare) adresine bağlanır; yazdığın metin hiçbir yere gönderilmez. Ses indirildikten sonra çevrimdışı çalışır.",
-            "Bu ses yapay zekâ ile üretilmiş sentetik bir erkek sesidir; gerçek bir kişinin sesi değildir. Başkasını taklit etmek, aldatmak veya dolandırıcılık için kullanmak yasaktır; paylaştığın kayıtlarda sesin yapay olduğunu belirt.",
+            "Bu erkek sesi yapay zekâ ile üretildi, gerçek bir kişinin sesi değil. Başkasını taklit etmek, aldatmak ya da dolandırmak için kullanmak yasaktır. Paylaştığın kayıtlarda sesin yapay olduğunu belirt.",
+            "İndirdikten sonra internetsiz çalışır. Yazdığın metin hiçbir yere gönderilmez.",
+            "Kaynak: Antalia-2 Mini 1.0.1, PatientDesk AI (Apache-2.0). Okunuş verisinin bir bölümü CMU Telaffuz Sözlüğü’nden gelir (BSD tarzı bildirim). huggingface.co, ulaşılamazsa models.ekatech.net (Cloudflare) adresinden değiştirilmeden indirilir ve doğrulanır.",
         ],
         kind: .antalia, engineName: "Antalia-2 Mini", licenseSummary: "Apache-2.0 · CMU sözlük bildirimi", licenseFilePrefix: "antalia-mini")
 
@@ -136,10 +136,10 @@ extension VoicePack {
             AlternativeVoice(id: "yazgi-male-03", title: "Erkek 3", isFemale: false), AlternativeVoice(id: "yazgi-male-04", title: "Erkek 4", isFemale: false),
         ],
         consentLines: [
-            "Model: Yazgı-TTS-1 (Erkam Kavak, Apache-2.0). Eğitim verisi atıfları (CC BY 4.0 / CC BY 3.0) Model kartı bölümündedir. Özgün ağırlıklar ONNX biçimine dönüştürülüp INT8 olarak nicemlenmiştir; değişiklikler Bildirim bölümünde yazılıdır.",
-            "İndirme models.ekatech.net (Cloudflare) adresine bağlanır; dosyalar SHA-256 ile doğrulanır, yazdığın metin hiçbir yere gönderilmez. Sesler indirildikten sonra çevrimdışı çalışır.",
-            "Bu model diğer seslerden daha ağırdır: üretim sırasında birkaç yüz MB bellek kullanır ve eski cihazlarda gerçek zamandan yavaş olabilir.",
-            "Bu sesler yapay zekâ ile üretilmiş sentetik konuşmadır. Başkasını taklit etmek, aldatmak veya dolandırıcılık için kullanmak yasaktır; paylaştığın kayıtlarda sesin yapay olduğunu belirt.",
+            "Bu sesler yapay zekâ ile üretildi. Başkasını taklit etmek, aldatmak ya da dolandırmak için kullanmak yasaktır. Paylaştığın kayıtlarda sesin yapay olduğunu belirt.",
+            "İndirdikten sonra internetsiz çalışır. Yazdığın metin hiçbir yere gönderilmez.",
+            "Diğer seslerden ağırdır: hazırlarken birkaç yüz MB bellek kullanır, eski cihazlarda okumaya yetişemeyebilir.",
+            "Kaynak: Yazgı-TTS-1, Erkam Kavak (Apache-2.0). Ağırlıklar ONNX biçimine çevrilip küçültüldü (INT8); değişiklikler Bildirim’de, eğitim verisi atıfları (CC BY 4.0 / CC BY 3.0) Model kartı’nda yazar. models.ekatech.net (Cloudflare) adresinden indirilir ve doğrulanır.",
         ],
         kind: .yazgi, engineName: "Yazgı", licenseSummary: "Apache-2.0 · eğitim verisi atıfları (CC BY)", licenseFilePrefix: "yazgi-tts-1")
 
@@ -301,9 +301,18 @@ final class VoicePackStore: ObservableObject {
             } catch is CancellationError {
                 self.state = .notInstalled
             } catch {
-                self.state = .failed((error as? LocalizedError)?.errorDescription ?? error.localizedDescription)
+                self.state = .failed(Self.message(for: error))
             }
             self.task = nil
+        }
+    }
+
+    /// What the user can do about it, in one or two short sentences.
+    static func message(for error: Error) -> String {
+        switch (error as? URLError)?.code {
+        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: return "İnternet bağlantısı yok. Bağlanınca yeniden dene."
+        case .networkConnectionLost, .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed: return "Bağlantı koptu. Yeniden dene, kaldığı yerden sürer."
+        default: return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
 
@@ -317,10 +326,12 @@ final class VoicePackStore: ObservableObject {
 
     func delete() {
         task?.cancel(); task = nil
-        for folder in [directory, legacyDirectory].compactMap({ $0 }) { try? FileManager.default.removeItem(at: folder) }
+        for folder in [directory, legacyDirectory, stagingDirectory].compactMap({ $0 }) { try? FileManager.default.removeItem(at: folder) }
         directory = rootDirectory.appendingPathComponent(pack.id, isDirectory: true)
         state = .notInstalled
     }
+
+    private var stagingDirectory: URL { rootDirectory.appendingPathComponent(".staging-\(pack.id)", isDirectory: true) }
 
     private func install() async throws {
         let fm = FileManager.default
@@ -329,14 +340,20 @@ final class VoicePackStore: ObservableObject {
         if let free = try? rootDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage, free < needed {
             throw VoicePackError.notEnoughSpace(needed: needed)
         }
-        let staging = rootDirectory.appendingPathComponent(".staging-\(pack.id)", isDirectory: true)
-        try? fm.removeItem(at: staging)
+        let staging = stagingDirectory
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: staging) }
+        // Only a broken connection leaves the finished files for the next attempt.
+        var connectionBroke = false
+        defer { if !connectionBroke { try? fm.removeItem(at: staging) } }
         var finished: Int64 = 0
         for file in pack.files {
             try Task.checkCancellation()
-            let base = finished, total = pack.totalBytes
+            let base = finished, total = pack.totalBytes, kept = staging.appendingPathComponent(file.name)
+            if fm.fileExists(atPath: kept.path) {
+                let size = (try? fm.attributesOfItem(atPath: kept.path)[.size] as? NSNumber)?.int64Value
+                if size == file.bytes, try await Task.detached(priority: .utility, operation: { try Self.sha256(of: kept) }).value == file.sha256 { finished += file.bytes; continue }
+                try fm.removeItem(at: kept)
+            }
             let progress = ProgressRelay { [weak self] written in
                 let fraction = min(1, Double(base + written) / Double(total))
                 Task { @MainActor [weak self] in
@@ -363,9 +380,9 @@ final class VoicePackStore: ObservableObject {
                 } catch is CancellationError { throw CancellationError() }
                 catch { lastError = error }   // unreachable host, bad status, wrong size or wrong hash: try the next source
             }
-            guard let temporary else { throw lastError }
+            guard let temporary else { connectionBroke = lastError is URLError; throw lastError }
             defer { try? fm.removeItem(at: temporary) }
-            try fm.moveItem(at: temporary, to: staging.appendingPathComponent(file.name))
+            try fm.moveItem(at: temporary, to: kept)
             finished += file.bytes
         }
         try Task.checkCancellation()

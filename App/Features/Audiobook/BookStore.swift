@@ -17,6 +17,7 @@ final class BookStore: ObservableObject {
         var chapterStarts: [Int]
         var parts: Int
         var readyParts: Int
+        /// The text's `SpokenLength`.
         var characters: Int
         /// Seconds of audio that exist, and an estimate for the rest.
         var readySeconds: Double
@@ -33,8 +34,9 @@ final class BookStore: ObservableObject {
             chapters = manifest.chapters.count; chapterStarts = manifest.chapters.map(\.firstSegment); parts = manifest.segments.count
             var ready = 0, seconds = 0.0, all = 0, missing = 0
             for segment in manifest.segments {
-                all += segment.text.count
-                if let known = segment.seconds { ready += 1; seconds += known } else { missing += segment.text.count }
+                let length = SpokenLength.of(segment.text)
+                all += length
+                if let known = segment.seconds { ready += 1; seconds += known } else { missing += length }
             }
             readyParts = ready; characters = all; readySeconds = seconds; missingCharacters = missing
         }

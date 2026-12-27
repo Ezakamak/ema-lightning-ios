@@ -95,7 +95,7 @@ ext_id = app_id + '.speechprovider'
 assert 'PRODUCT_BUNDLE_IDENTIFIER = ' + app_id + ';' in project, 'Main bundle identifier must not change'
 assert 'PRODUCT_BUNDLE_IDENTIFIER = ' + ext_id + ';' in project, 'Missing speech provider bundle identifier'
 versions = set(re.findall(r'MARKETING_VERSION = ([0-9.]+);', project))
-RELEASE = '1.5.0'
+RELEASE = '1.4.1'
 assert versions == {RELEASE} and project.count(f'MARKETING_VERSION = {RELEASE};') == 4, f'App and extension versions must match {RELEASE}, found {versions}'
 # A workflow started with its defaults must build and upload this version, not an older one.
 for path, line in {'.github/workflows/ios.yml': f'version={RELEASE}', '.github/workflows/ios-testflight.yml': f"default: '{RELEASE}'",

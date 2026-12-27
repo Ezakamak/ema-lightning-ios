@@ -292,7 +292,7 @@ final class SpeechViewModel: ObservableObject {
         let selected = choice
         ema.activeVoice = currentAlternativeVoice
         // Longer than a sentence or two: read in parts, so the sound starts after the first one and not after the whole text.
-        if injectedAction == nil, selected != .system, clean.count > (nativePathActive ? EnpeChunkPlan.leadingLength : Self.leadingSegmentLength + 60) {
+        if injectedAction == nil, selected != .system, SpokenLength.of(clean) > (nativePathActive ? EnpeChunkPlan.leadingLength : Self.leadingSegmentLength + 60) {
             let job = makeJob(for: clean)
             player.open(readingContent(id: job.manifest.id, manifest: job.manifest, text: clean), at: place(of: start, in: clean, manifest: job.manifest))
             run(id) { try await $0.speak(job, text: clean, id: id, key: key) }
@@ -490,7 +490,7 @@ final class SpeechViewModel: ObservableObject {
     private func readingContent(id: UUID, manifest: AudiobookManifest? = nil, text: String) -> Player.Content {
         let segments = manifest?.segments ?? []
         return Player.Content(track: .init(source: .reading(id), title: RecordingStore.title(for: text), voice: voice.name),
-                              parts: segments.isEmpty ? [.init(characters: text.count)] : parts(of: segments), files: Array(repeating: nil, count: max(1, segments.count)),
+                              parts: segments.isEmpty ? [.init(characters: SpokenLength.of(text))] : parts(of: segments), files: Array(repeating: nil, count: max(1, segments.count)),
                               text: { _ in ListeningText(text: text, passages: PassageMap.passages(parts: segments.isEmpty ? [text] : segments.map(\.text), in: text) ?? []) },
                               keepsCopies: manifest != nil)
     }
@@ -502,7 +502,7 @@ final class SpeechViewModel: ObservableObject {
                               text: { ListeningText.chapter(segments: manifest.segments[manifest.segmentRange(ofChapter: $0)]) })
     }
     private func parts(of segments: [AudiobookManifest.Segment]) -> [ListeningTimeline.Part] {
-        segments.enumerated().map { .init(seconds: $1.seconds, characters: $1.text.count, pause: $0 == segments.count - 1 ? 0 : streaming.pause(after: $1.endsParagraph)) }
+        segments.enumerated().map { .init(seconds: $1.seconds, characters: SpokenLength.of($1.text), pause: $0 == segments.count - 1 ? 0 : streaming.pause(after: $1.endsParagraph)) }
     }
     private func place(of offset: Int?, in text: String, manifest: AudiobookManifest) -> Player.Place {
         guard let offset, let passage = PassageMap.passages(parts: manifest.segments.map(\.text), in: text)?.last(where: { $0.lower <= offset }) else { return .start }

@@ -23,6 +23,8 @@ struct PageTextView: UIViewRepresentable {
     var bottomInset: CGFloat
     /// The reader's own size, on top of the text size of the phone.
     var textScale: CGFloat = 1
+    /// The title of a chapter. Where the text begins with it, it is set as a heading.
+    var heading: String?
     var accessibilityLabel: String
     var onSentence: (Int) -> Void
     /// UTF-16 offset of the caret or of the start of the selection.
@@ -68,7 +70,9 @@ struct PageTextView: UIViewRepresentable {
         func replaceText(with text: String) {
             guard let view else { return }
             shown = nil; content = text
+            view.headingLength = parent.heading.map { text.hasPrefix($0 + "\n") ? $0.utf16.count : 0 } ?? 0
             view.attributedText = NSAttributedString(string: text, attributes: view.plainAttributes)
+            view.setHeading()
             view.typingAttributes = view.plainAttributes
             view.setContentOffset(CGPoint(x: 0, y: -view.adjustedContentInset.top), animated: false)
             view.mark(nil)
@@ -211,10 +215,17 @@ final class PageUITextView: UITextView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     /// The page is set like a book: New York, a little larger than body text, following the user's text size without a limit.
-    private var pageFont: UIFont {
-        let large = UITraitCollection(preferredContentSizeCategory: .large)
-        let plain = UIFontDescriptor.preferredFontDescriptor(withTextStyle: .title3, compatibleWith: large)
-        return UIFontMetrics(forTextStyle: .title3).scaledFont(for: UIFont(descriptor: plain.withDesign(.serif) ?? plain, size: plain.pointSize * textScale))
+    private var pageFont: UIFont { serif(.title3) }
+    private func serif(_ style: UIFont.TextStyle, bold: Bool = false) -> UIFont {
+        let plain = UIFontDescriptor.preferredFontDescriptor(withTextStyle: style, compatibleWith: UITraitCollection(preferredContentSizeCategory: .large))
+        var descriptor = plain.withDesign(.serif) ?? plain
+        if bold { descriptor = descriptor.withSymbolicTraits(.traitBold) ?? descriptor }
+        return UIFontMetrics(forTextStyle: style).scaledFont(for: UIFont(descriptor: descriptor, size: plain.pointSize * textScale))
+    }
+    fileprivate var headingLength = 0
+    fileprivate func setHeading() {
+        guard headingLength > 0, headingLength <= textStorage.length else { return }
+        textStorage.addAttribute(.font, value: serif(.title1, bold: true), range: NSRange(location: 0, length: headingLength))
     }
     var plainAttributes: [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
@@ -225,6 +236,7 @@ final class PageUITextView: UITextView {
     private func restyle() {
         let whole = NSRange(location: 0, length: textStorage.length)
         textStorage.addAttribute(.font, value: pageFont, range: whole)
+        setHeading()
         typingAttributes = plainAttributes
         setNeedsLayout()
     }

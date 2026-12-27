@@ -3,7 +3,7 @@ import XCTest
 import SpeechCore
 @testable import EMALightning
 
-/// What a user of 1.4.1 has on the phone is still there after the update: settings, dictionary, recordings, books. The files and keys are
+/// What a user of an earlier build (up to 1.4.1, build 35.1) has on the phone is still there after the update: settings, dictionary, recordings, books. The files and keys are
 /// written here exactly as that version wrote them.
 @MainActor
 final class UpgradeTests: XCTestCase {
@@ -57,7 +57,7 @@ final class UpgradeTests: XCTestCase {
     func testRecordingsOfTheOldVersionOpenPlayAndKeepTheirNames() throws {
         let short = UUID(), long = UUID(), book = UUID(), missing = UUID()
         let longText = String(repeating: "Bu eski kayıt birkaç parçadan birleştirilmişti ve cümle zamanları yoktu. ", count: 20)
-        // recordings.json of 1.4.1
+        // recordings.json of build 35.1
         let old: [[String: Any]] = [
             ["id": short.uuidString, "title": "Benim adım", "text": "Merhaba dünya. Nasılsın?", "createdAt": 780_000_000.0, "duration": 2.0, "engine": "EMA Lightning (ONNX)"],
             ["id": long.uuidString, "title": String(longText.prefix(52)), "text": longText, "createdAt": 780_000_100.0, "duration": 2.0, "engine": "Enpe AI (ONNX) · kadin_1"],
@@ -89,7 +89,7 @@ final class UpgradeTests: XCTestCase {
     }
 
     func testABookOfTheOldVersionGoesOnWhereItWas() async throws {
-        // A 1.4.1 folder: manifest.json written once, one line per finished part in progress.log.
+        // A folder of build 35.1: manifest.json written once, one line per finished part in progress.log.
         var manifest = AudiobookManifest(title: "Yarım kalan", chapters: [("Bir", "Birinci cümle burada. İkinci cümle de burada."), ("İki", "Üçüncü cümle burada.")])
         manifest.voice = nil
         let directory = AudiobookJob.rootDirectory.appendingPathComponent(manifest.id.uuidString, isDirectory: true)

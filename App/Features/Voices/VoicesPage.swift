@@ -80,28 +80,23 @@ private struct SimpleVoiceRow: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 16) {
+            AdaptiveStack(horizontalAlignment: .leading, spacing: 16, verticalSpacing: 10) {
                 if let voice { VoiceTile(voice: voice, size: size, isSelected: isSelected, isSpeaking: isSpeaking) }
-                AdaptiveStack(horizontalAlignment: .leading, spacing: 12, verticalSpacing: 6) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(voice == nil ? .headline : .system(.title2, design: .serif).weight(.semibold)).foregroundStyle(.primary)
-                        Text(detail).font(.footnote).foregroundStyle(Palette.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    if isSelected { SelectedMark() }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(voice == nil ? .headline : .system(.title2, design: .serif).weight(.semibold)).foregroundStyle(.primary)
+                    Text(detail).font(.footnote).foregroundStyle(Palette.secondary)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // A voice with a tile has its mark there.
+                if isSelected, voice == nil { Image(systemName: "checkmark").font(.headline).foregroundStyle(Palette.brandInk) }
             }
             .padding(.vertical, 12)
         }
-        .buttonStyle(PlainPressStyle()).marginMark(isSelected)
+        .buttonStyle(PlainPressStyle()).marginMark(isSelected).fullWidthSeparator()
         .accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityValue(detail)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected, .startsMediaSession] : [.isButton, .startsMediaSession])
         .accessibilityAction(.default, action)
     }
-}
-private struct SelectedMark: View {
-    /// Not a `Label`: a list shows only its symbol.
-    var body: some View { HStack(spacing: 5) { Image(systemName: "checkmark"); Text("Seçili") }.font(.subheadline.weight(.semibold)).foregroundStyle(Palette.brandInk) }
 }
 
 /// One downloadable pack: its voices, and what can be done with it.
@@ -146,7 +141,7 @@ private struct PackBlock: View {
             voices
         }
         .padding(.vertical, 14)
-        .marginMark(pack.voices.contains(where: isSelected))
+        .marginMark(pack.voices.contains(where: isSelected)).fullWidthSeparator()
         .onAppear { store.refresh() }
         .onChange(of: store.state) { old, new in changed(from: old, to: new) }
         .sheet(isPresented: $asksConsent) {
@@ -247,9 +242,12 @@ private struct VoicePackConsent: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(pack.engineName).font(.system(.title, design: .serif).weight(.semibold)).accessibilityAddTraits(.isHeader)
-                    Text("\(pack.voices.count) ses · \(size) · \(pack.licenseSummary)").font(.subheadline).foregroundStyle(Palette.secondary)
-                    ForEach(pack.consentLines, id: \.self) { Text($0).font(.callout).fixedSize(horizontal: false, vertical: true) }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(pack.engineName).font(.system(.title, design: .serif).weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        Text("\(pack.voices.count) ses, \(size)").font(.subheadline).foregroundStyle(Palette.secondary)
+                    }
+                    ForEach(pack.consentLines.dropLast(), id: \.self) { Text($0).font(.body).fixedSize(horizontal: false, vertical: true) }
+                    if let source = pack.consentLines.last { Text(source).font(.footnote).foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true) }
                     PackDocuments(pack: pack).padding(.top, 4)
                 }
                 .padding(Metrics.margin).frame(maxWidth: Metrics.readable).frame(maxWidth: .infinity)

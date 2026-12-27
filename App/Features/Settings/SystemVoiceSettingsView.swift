@@ -129,16 +129,21 @@ struct SystemVoiceSettingsView: View {
                     Button { probe.previewState == .speaking ? probe.stopPreview() : listen() } label: {
                         Label(probe.previewState == .speaking ? "Durdur" : "Sistem sesini dinle", systemImage: probe.previewState == .speaking ? "stop.fill" : "play.fill")
                     }
-                    .buttonStyle(PrimaryButtonStyle()).accessibilityIdentifier("previewSystemVoice")
+                    .buttonStyle(PrimaryButtonStyle()).disabled(isMissing).accessibilityIdentifier("previewSystemVoice")
                     .accessibilityHint("VoiceOver’da duyacağın sesle kısa bir cümle okur").accessibilityAddTraits(.startsMediaSession)
-                    if probe.availability == .notRegistered || probe.previewState == .voiceUnavailable {
-                        note("iPhone bu sesi henüz görmüyor. Yeni kurulumdan sonra birkaç dakika sürebilir; olmazsa iPhone’u yeniden başlat.")
+                    if isMissing {
+                        Text("iPhone bu sesi henüz görmüyor. Yeni kurulumdan sonra birkaç dakika sürebilir. Görünmezse iPhone’u yeniden başlat.").font(.subheadline)
                             .accessibilityIdentifier("systemVoiceMissing")
+                        Button("Yeniden bak") {
+                            probe.refresh()
+                            Announcer.shared.say(isMissing ? "Ses henüz görünmüyor" : "Ses hazır")
+                        }
+                        .buttonStyle(TileButtonStyle()).accessibilityIdentifier("checkSystemVoice")
                     }
                 }
                 steps("VoiceOver için", ["Ayarlar uygulamasını aç.", "Erişilebilirlik, sonra VoiceOver’a gir.", "Konuşma’ya, sonra Ses’e gir.", "Türkçe altında “EMA Lightning – Türkçe” sesini seç."])
                 steps("Ekranı Seslendir için", ["Ayarlar uygulamasını aç.", "Erişilebilirlik’e gir. \(spokenContent)", "Sesler’e, sonra Türkçe’ye gir.", "“EMA Lightning – Türkçe” sesini seç."])
-                note("Menü adları iOS sürümüne göre biraz değişebilir. Bulamazsan Ayarlar’da “Ekranı Seslendir” diye ara. iOS, uygulamaların bu sayfaları açmasına ya da hangi sesin seçili olduğunu görmesine izin vermez.")
+                note("Menü adları iOS sürümüne göre biraz değişebilir. Bulamazsan Ayarlar’da “Ekranı Seslendir” diye ara. Bu sayfaları senin yerine açamam, hangi sesi seçtiğini de göremem; iOS buna izin vermiyor.")
                 downloadedVoices
                 VStack(alignment: .leading, spacing: 8) {
                     heading("Ses gelmiyorsa")
@@ -152,6 +157,7 @@ struct SystemVoiceSettingsView: View {
         .navigationTitle("VoiceOver’da kullan").navigationBarTitleDisplayMode(.inline)
         .onDisappear { probe.stopPreview() }
     }
+    private var isMissing: Bool { probe.availability == .notRegistered || probe.previewState == .voiceUnavailable }
     private func listen() { player.pause(); probe.preview() }
 
     /// Apple renamed the menu; both names are given where the version does not settle it.

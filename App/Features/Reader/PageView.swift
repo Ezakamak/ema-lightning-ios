@@ -21,6 +21,7 @@ struct PageView: View {
         ZStack(alignment: .topLeading) {
             PageTextView(text: shown == .track ? .constant(player.text.text) : $model.text, reading: reading, isEditable: shown == .draft,
                          isFocused: $page.isWriting, isAway: $isAway, bottomInset: dockInset + 12, textScale: settings.textSize.scale,
+                         heading: shown == .track && player.chapters.indices.contains(player.chapter) ? player.chapters[player.chapter].title : nil,
                          accessibilityLabel: shown == .draft ? "Okunacak metin" : "Okunan metin",
                          onSentence: { player.play(passage: $0) }, onReadFrom: read)
                 .ignoresSafeArea(.container, edges: .vertical)

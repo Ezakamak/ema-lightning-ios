@@ -25,13 +25,13 @@ struct SettingsPage: View {
             }
             PageSection("Okuma") {
                 SettingsLink(title: "Ses", value: model.voice.name) { page.go(.voices) }.accessibilityIdentifier("voicesLink")
-                Picker("Yazı boyutu", selection: $settings.textSize) { ForEach(TextSize.allCases) { Text($0.title).tag($0) } }.pickerStyle(.navigationLink)
+                Picker("Yazı boyutu", selection: $settings.textSize) { ForEach(TextSize.allCases) { Text($0.title).tag($0) } }.pickerStyle(.menu).tint(Palette.secondary).accessibilityIdentifier("textSizePicker")
                 Toggle("Yapıştırınca hemen oku", isOn: $settings.readsOnPaste).tint(Palette.success).accessibilityIdentifier("readsOnPasteToggle")
                 SettingsLink(title: "Telaffuz sözlüğü", value: pronunciations.personal.isEmpty ? nil : "\(pronunciations.personal.count) kelime") { page.go(.dictionary) }
                     .accessibilityIdentifier("dictionaryLink")
             }
             PageSection("Genel") {
-                Picker("Görünüm", selection: $settings.appearance) { Text("Sistem").tag(0); Text("Açık").tag(1); Text("Koyu").tag(2) }.pickerStyle(.navigationLink)
+                Picker("Görünüm", selection: $settings.appearance) { Text("Sistem").tag(0); Text("Açık").tag(1); Text("Koyu").tag(2) }.pickerStyle(.menu).tint(Palette.secondary).accessibilityIdentifier("appearancePicker")
                 SettingsLink(title: "Depolama", value: storage) { page.go(.storage) }.accessibilityIdentifier("storageLink")
             }
             PageSection("Yardım") {
@@ -46,7 +46,7 @@ struct SettingsPage: View {
                 LabeledContent("Sürüm", value: version)
             }
             PageSection(note: "Uygulama herkes için ücretsiz ve reklamsız kalır. Destek hiçbir özelliği değiştirmez.") {
-                Button { showsTipJar = true } label: { Label("EMA Lightning’i Destekle", systemImage: "heart").foregroundStyle(.primary) }
+                Button { showsTipJar = true } label: { TrailingSymbolRow(title: "EMA Lightning’i Destekle", symbol: "heart") }
                     .accessibilityHint("Destek seçeneklerini açar. Destek isteğe bağlıdır.").accessibilityIdentifier("supportRow")
             }
         }
@@ -84,15 +84,23 @@ struct SettingsLink: View {
     }
 }
 
+private struct TrailingSymbolRow: View {
+    let title: String, symbol: String
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(title).foregroundStyle(Color.primary).frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: symbol).font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary).accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
 /// A row that leaves the app: the symbol says so before it happens.
 private struct SettingsURL: View {
     let title: String, symbol: String, url: String
     var body: some View {
         if let url = URL(string: url) {
-            Link(destination: url) {
-                HStack { Text(title).foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading); Image(systemName: symbol).font(.footnote).foregroundStyle(Palette.secondary).accessibilityHidden(true) }
-                    .contentShape(Rectangle())
-            }
+            Link(destination: url) { TrailingSymbolRow(title: title, symbol: symbol) }
             .accessibilityHint(symbol == "envelope" ? "Posta uygulamasını açar" : "Safari’de açılır")
         }
     }

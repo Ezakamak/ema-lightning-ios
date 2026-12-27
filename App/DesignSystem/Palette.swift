@@ -26,7 +26,8 @@ enum Palette {
 
 /// Distances and sizes in points. Text and symbols use text styles, so there are no font sizes here.
 enum Metrics {
-    static let margin: CGFloat = 20
+    /// The margin iOS itself uses for lists and bars: 16 pt, 20 pt on wide phones and iPad. Everything else on a page keeps to it.
+    static let margin: CGFloat = MainActor.assumeIsolated { UIScreen.main.bounds.width < 414 ? 16 : 20 }
     static let tight: CGFloat = 4, small: CGFloat = 8, medium: CGFloat = 12, large: CGFloat = 16, section: CGFloat = 28
     /// Smallest touch target.
     static let touch: CGFloat = 44
