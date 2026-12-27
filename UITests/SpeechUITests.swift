@@ -387,16 +387,19 @@ final class AccessibilityUITests: XCTestCase {
 
     /// No visible button may stick out of the window (clipping at XXXL Dynamic Type, iPad split widths), and none is smaller than a finger.
     private func assertButtonsInsideWindow(minimum: CGFloat = 0, file: StaticString = #filePath, line: UInt = #line) {
+        // All of one moment: one by one takes seconds, and the buttons change when the sound ends.
+        var buttons: [XCUIElementSnapshot] = []
+        func collect(_ element: XCUIElementSnapshot) { if element.elementType == .button { buttons.append(element) }; element.children.forEach(collect) }
         let window = app.windows.firstMatch.frame
-        for button in app.buttons.allElementsBoundByIndex where button.exists && button.isHittable {
+        do { collect(try app.snapshot()) } catch { XCTFail("no picture of the app: \(error)", file: file, line: line) }
+        XCTAssertFalse(buttons.isEmpty, "no buttons", file: file, line: line)
+        for button in buttons where button.frame.width > 1 && button.frame.height > 1 && button.frame.intersects(window) {
             let f = button.frame
             XCTAssertGreaterThanOrEqual(f.minX, window.minX - 1, "\(button.label) sticks out on the left", file: file, line: line)
             XCTAssertLessThanOrEqual(f.maxX, window.maxX + 1, "\(button.label) sticks out on the right", file: file, line: line)
         }
         guard minimum > 0 else { return }
-        // All of one moment: one by one takes seconds, and the strip changes when the sound ends.
-        var buttons: [XCUIElementSnapshot] = []
-        func collect(_ element: XCUIElementSnapshot) { if element.elementType == .button { buttons.append(element) }; element.children.forEach(collect) }
+        buttons = []
         do { collect(try driver.dock.snapshot()) } catch { XCTFail("no strip: \(error)", file: file, line: line) }
         XCTAssertGreaterThanOrEqual(buttons.count, 3, "voice, main action, speed or file", file: file, line: line)
         for button in buttons {
