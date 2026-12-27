@@ -95,7 +95,12 @@ ext_id = app_id + '.speechprovider'
 assert 'PRODUCT_BUNDLE_IDENTIFIER = ' + app_id + ';' in project, 'Main bundle identifier must not change'
 assert 'PRODUCT_BUNDLE_IDENTIFIER = ' + ext_id + ';' in project, 'Missing speech provider bundle identifier'
 versions = set(re.findall(r'MARKETING_VERSION = ([0-9.]+);', project))
-assert versions == {'1.3.0'}, f'App and extension versions must match 1.3.0, found {versions}'
+RELEASE = '1.5.0'
+assert versions == {RELEASE} and project.count(f'MARKETING_VERSION = {RELEASE};') == 4, f'App and extension versions must match {RELEASE}, found {versions}'
+# A workflow started with its defaults must build and upload this version, not an older one.
+for path, line in {'.github/workflows/ios.yml': f'version={RELEASE}', '.github/workflows/ios-testflight.yml': f"default: '{RELEASE}'",
+                   '.github/workflows/native-speech-provider.yml': f'EMA_VERSION: {RELEASE}', 'scripts/build-unsigned-ipa.sh': '${1:-' + RELEASE + '}'}.items():
+    assert line in (root / path).read_text(), f'{path} does not build {RELEASE}'
 assert 'IPHONEOS_DEPLOYMENT_TARGET = 17.0;' in project and 'IPHONEOS_DEPLOYMENT_TARGET = 1' not in project.replace('IPHONEOS_DEPLOYMENT_TARGET = 17.0;', ''), 'Device deployment target must stay iOS 17'
 assert 'APPLICATION_EXTENSION_API_ONLY = YES' in project and 'Embed Foundation Extensions' in project
 

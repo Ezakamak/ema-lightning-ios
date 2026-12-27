@@ -151,6 +151,11 @@ extension VoicePack {
         guard let pack = pack(forVoice: voice), let item = pack.voices.first(where: { $0.id == voice }) else { return voice }
         return pack.displayName(of: item)
     }
+    /// "Kadın 1", or the name of the pack when it has a single voice ("Antalia").
+    static func shortName(forVoice voice: String) -> String {
+        guard let pack = pack(forVoice: voice), let item = pack.voices.first(where: { $0.id == voice }) else { return voice }
+        return pack.voices.count == 1 ? String(pack.engineName.prefix { $0 != "-" && $0 != " " }) : item.title
+    }
 }
 
 /// One `VoicePackStore` per pack. Settings, the speech view model and the engine all ask the same catalog, so a voice of any pack
@@ -186,6 +191,8 @@ final class VoicePackCatalog: ObservableObject {
     func installedDirectory(forVoice voice: String) -> URL? { store(forVoice: voice)?.installedDirectory }
     func isInstalled(voice: String) -> Bool { store(forVoice: voice)?.isInstalled ?? false }
     var anyInstalled: Bool { VoicePack.all.contains { store(for: $0).isInstalled } }
+    /// A pack that the speech extension can read is on the device.
+    var systemVoicesInstalled: Bool { VoicePack.all.contains { $0.systemEntry != nil && store(for: $0).isInstalled } }
     /// First installed voice id, used as the default when the remembered one is gone.
     var firstInstalledVoice: String? {
         VoicePack.all.first { store(for: $0).isInstalled }?.voices.first?.id

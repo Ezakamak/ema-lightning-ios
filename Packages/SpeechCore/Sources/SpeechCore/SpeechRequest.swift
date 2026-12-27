@@ -8,7 +8,7 @@ public struct SpeechRequest: Equatable, Sendable {
 
         public var errorDescription: String? {
             switch self {
-            case .emptyText: return "Lütfen okunacak bir metin yazın."
+            case .emptyText: return "Önce bir metin yaz veya yapıştır."
             case .textTooLong: return "Metin en fazla 1.000 karakter olabilir."
             }
         }

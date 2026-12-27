@@ -9,8 +9,8 @@ struct DiagnosticsPanel: View {
     @State private var copied = false
 
     var body: some View {
-        Section {
-            DisclosureGroup("EMA Motor Durumu", isExpanded: $expanded) {
+        Section("Uygulama içi okuma") {
+            DisclosureGroup("Son okumanın aşamaları", isExpanded: $expanded) {
                 if expanded {
                 TimelineView(.periodic(from: .now, by: diagnostics.trace?.terminal == false ? 0.2 : 3600)) { _ in
                     VStack(alignment: .leading, spacing: 10) {
@@ -19,7 +19,7 @@ struct DiagnosticsPanel: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("\(index + 1). \(stage.title)").font(.subheadline)
                                 Text("\(record?.status.label ?? DiagnosticStatus.waiting.label) · \(EMADiagnostics.duration(record?.elapsed(at: diagnostics.now)))")
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(Palette.secondary)
                                 if let detail = record?.detail, !detail.isEmpty {
                                     Text(detail).font(.caption).textSelection(.enabled)
                                 }
@@ -35,12 +35,12 @@ struct DiagnosticsPanel: View {
                         .font(.system(.caption, design: .monospaced)).textSelection(.enabled)
                         .accessibilityIdentifier("diagnosticEvents")
                 }
-                Button(copied ? "Loglar Kopyalandı" : "Logları Kopyala") {
+                Button(copied ? "Kopyalandı" : "Raporu kopyala") {
                     UIPasteboard.general.string = diagnostics.report()
                     copied = true
-                }.buttonStyle(.bordered).accessibilityIdentifier("copyLogsButton")
-                ShareLink("Tanılama Raporunu Paylaş", item: diagnostics.report())
-                    .buttonStyle(.bordered).accessibilityIdentifier("shareDiagnosticsButton")
+                }.buttonStyle(TileButtonStyle()).accessibilityIdentifier("copyLogsButton")
+                ShareLink("Raporu paylaş", item: diagnostics.report())
+                    .buttonStyle(TileButtonStyle()).accessibilityIdentifier("shareDiagnosticsButton")
             }.accessibilityIdentifier("diagnosticsPanel")
         }
     }

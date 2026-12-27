@@ -15,7 +15,7 @@ struct TipJarView: View {
             List {
                 Section {
                     Text("EMA Lightning herkes için ücretsiz ve reklamsız kalır. Bu bahşişler tamamen isteğe bağlıdır; hiçbir özelliği açmaz, ayrıcalık ya da abonelik sağlamaz. Her bahşiş tek seferlik bir ödemedir ve Apple üzerinden alınır.")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(Palette.secondary)
                         .accessibilityIdentifier("tipIntro")
                 }
                 if let notice = store.notice {
@@ -36,16 +36,13 @@ struct TipJarView: View {
                 }
             }
             .listStyle(.insetGrouped)
-            .scrollContentBackground(.hidden).background(StudioStyle.background)
+            
             .navigationTitle("Destek ol").navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Kapat") { dismiss() }.accessibilityIdentifier("tipClose")
-                }
+                ToolbarItem(placement: .topBarLeading) { CloseButton { dismiss() }.accessibilityIdentifier("tipClose") }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: store.notice)
         }
-        .tint(StudioStyle.accent)
         .interactiveDismissDisabled(store.purchasingID != nil)
         .task {
             store.isPresented = true
@@ -68,7 +65,7 @@ struct TipJarView: View {
             Text(failure == .offline
                  ? "İnternet bağlantısı yok gibi görünüyor. Destek seçenekleri bağlantı gelince yüklenir."
                  : "Destek seçenekleri şu an yüklenemedi.")
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(Palette.secondary)
                 .accessibilityIdentifier("tipLoadError")
             Button("Tekrar dene") { Task { await store.loadProducts() } }
                 .accessibilityIdentifier("tipRetry")
@@ -76,7 +73,7 @@ struct TipJarView: View {
             EmptyView()
         }
         if !store.canMakePayments {
-            Text("Bu cihazda uygulama içi satın almalar kapalı.").font(.subheadline).foregroundStyle(.secondary)
+            Text("Bu cihazda uygulama içi satın almalar kapalı.").font(.subheadline).foregroundStyle(Palette.secondary)
         }
     }
 }
@@ -98,7 +95,7 @@ private struct TipRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(tier.title).font(.subheadline.weight(.semibold))
-                Text(tier.description).font(.caption).foregroundStyle(.secondary)
+                Text(tier.description).font(.caption).foregroundStyle(Palette.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
@@ -115,7 +112,7 @@ private struct TipRow: View {
             } else {
                 Button(product.displayPrice) { buy(product) }
                     .font(.subheadline.weight(.semibold).monospacedDigit())
-                    .buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    .buttonStyle(TileButtonStyle())
                     .disabled(purchasingID != nil || !canPay)
                     .accessibilityLabel("\(tier.title), \(product.displayPrice)")
                     .accessibilityHint("Apple’ın satın alma onay ekranını açar. Tek seferlik, isteğe bağlı bahşiş.")
@@ -123,7 +120,7 @@ private struct TipRow: View {
             }
         } else if loadState == .loaded {
             // Loaded, but App Store did not return this product: no price and no button rather than a fake one.
-            Text("Şu an yok").font(.caption).foregroundStyle(.secondary)
+            Text("Şu an yok").font(.caption).foregroundStyle(Palette.secondary)
         }
     }
 }
@@ -135,7 +132,7 @@ private struct NoticeRow: View {
         Label {
             Text(Self.text(for: notice)).font(.subheadline)
         } icon: {
-            Image(systemName: icon).foregroundStyle(notice == .thanks ? StudioStyle.accent : .secondary)
+            Image(systemName: icon).foregroundStyle(notice == .thanks ? Palette.brandInk : Palette.secondary)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("tipNotice")

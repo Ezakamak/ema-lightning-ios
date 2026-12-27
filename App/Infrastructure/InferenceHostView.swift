@@ -2,7 +2,7 @@
 import UIKit
 import SwiftUI
 
-/// A real, on-screen viewport. Never place the WKWebView in a 1×1 background.
+/// A real, on-screen viewport: the wave above the voice name in the control strip. Never place the WKWebView in a 1×1 background.
 final class InferenceHostView: UIView {
     let engine: EMASpeechEngine
     init(engine: EMASpeechEngine) {

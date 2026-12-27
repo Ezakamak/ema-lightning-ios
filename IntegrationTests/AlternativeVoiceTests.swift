@@ -258,7 +258,7 @@ final class VoicePackStoreTests: XCTestCase {
         XCTAssertFalse(VoicePack.yazgiTTS1.supportsCoreML)
         XCTAssertFalse(VoicePack.enpeTurbo6.isNativeOnly || VoicePack.antalia2Mini.isNativeOnly)
         XCTAssertEqual(Set(VoicePack.yazgiTTS1.files.map(\.name)), ["manifest.json", "voices.f32", "prefix_embed.onnx", "talker.onnx", "tail.onnx", "codec_decoder.onnx"])
-        XCTAssertEqual(YazgiEngine.modelVoice("yazgi-male-03"), "male-03")
+        XCTAssertEqual(EMASpeechEngine.modelVoice("yazgi-male-03"), "male-03")
     }
 
     /// The Worker, engine files and licence texts every pack refers to are really in the app bundle.
@@ -499,7 +499,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
             let speech = try await engine.render(SpeechRequest(text: text))
             let seconds = Double(speech.sampleCount) / Double(speech.sampleRate)
             lengths[voice] = speech.sampleCount
-            print("YAZGI-RENDER voice=\(voice) audio=\(String(format: "%.2f", seconds))s wall=\(String(format: "%.2f", Date().timeIntervalSince(t0)))s rtf=\(String(format: "%.2f", engine.lastYazgiRealTimeFactor ?? -1)) rms=\(String(format: "%.4f", speech.rms))")
+            print("YAZGI-RENDER voice=\(voice) audio=\(String(format: "%.2f", seconds))s wall=\(String(format: "%.2f", Date().timeIntervalSince(t0)))s rtf=\(String(format: "%.2f", engine.lastNativeRealTimeFactor ?? -1)) rms=\(String(format: "%.4f", speech.rms))")
             XCTAssertEqual(speech.sampleRate, 48000)
             XCTAssertGreaterThan(seconds, 3, "two sentences with a date, a time and a price")
             XCTAssertLessThan(seconds, 20)
@@ -541,7 +541,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
 
         let directory = try XCTUnwrap(store.installedDirectory)
         store.delete()
-        engine.releaseYazgi()
+        engine.packChanged(store.pack.id)
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
         engine.activeVoice = "yazgi-female-01"
         do { _ = try await engine.render(SpeechRequest(text: "Merhaba.")); XCTFail("a deleted voice must not render") }

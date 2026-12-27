@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import Foundation
 import Combine
+import UIKit
 import SpeechCore
 
 enum EngineChoice: String, CaseIterable, Identifiable {
@@ -37,12 +38,37 @@ enum Acceleration: String, CaseIterable, Identifiable {
     }
 }
 
+/// A voice the user can read with.
+enum ReadingVoice: Hashable {
+    /// The voice that is part of the app.
+    case ema
+    /// A downloaded voice, for example "kadin_1".
+    case downloaded(String)
+    /// Apple's Turkish voice, a preview that is neither saved nor shared.
+    case apple
+
+    var name: String {
+        switch self {
+        case .ema: return "EMA"
+        case .downloaded(let id): return VoicePack.displayName(forVoice: id)
+        case .apple: return "Apple sesi"
+        }
+    }
+}
+
+/// Why a text could not be read, in words that lead somewhere.
+struct SpeechProblem: Equatable {
+    enum Action: Equatable { case retry, chooseVoice, write, openAsBook }
+    var message: String
+    var action: Action
+}
+
 @MainActor
 final class SpeechViewModel: ObservableObject {
     static let exampleText = "Merhaba! Bugün güzel bir fikri sese dönüştürmek için harika bir gün."
-    @Published var text = ""
+    @Published var text = "" { didSet { if text != oldValue { textChanged(from: oldValue) } } }
     @Published var choice: EngineChoice = .ema { didSet {
-        stop(); defaults.set(choice == .alternative ? "alternative" : "ema", forKey: Self.choiceKey)
+        cancelBackgroundWork(); defaults.set(choice == .alternative ? "alternative" : "ema", forKey: Self.choiceKey)
         if choice == .alternative, oldValue != .alternative {   // the user just picked an Enpe voice: prepare quietly
             warmUpIfWanted()
             if !warmupEnabled { calibrateIfNeeded() }
@@ -106,25 +132,37 @@ final class SpeechViewModel: ObservableObject {
     private var packObservation: AnyCancellable?
     /// The optional voice a new request would use; nil for EMA and for the Apple preview.
     var currentAlternativeVoice: String? { choice == .alternative ? alternativeVoiceID : nil }
-    @Published var errorMessage: String?
+    /// The full message of the last failure (diagnostics, Developer Mode). Users see `problem`.
+    @Published var errorMessage: String? { didSet { if errorMessage == nil, problem != nil { problem = nil } } }
+    @Published private(set) var problem: SpeechProblem?
+    /// A text is being turned into sound. It may already be heard.
     @Published private(set) var isGenerating = false
     /// "Parça 3 / 20" while a long text is being rendered in the background; nil for ordinary short requests.
     @Published private(set) var progressText: String?
-    /// Set when a long text has been rendered, joined and saved; the view plays it.
+    /// Set when a long text has been rendered and saved but could not be heard on the way; the player has it ready.
     @Published private(set) var finishedRecording: SpeechRecording?
-    /// Plays long text part by part while the rest is still rendering.
-    let streaming = StreamingPlayback()
+    /// The text that the player has: the button on the text screen controls it as long as nothing was edited.
+    @Published private(set) var spokenText: String?
+    let player: Player
+    var streaming: StreamingPlayback { player.stream }
+    let books: BookStore
     private var longJob: AudiobookJob?
+    /// The book whose parts are being rendered, for a listener or as a whole.
+    @Published private(set) var renderingBook: UUID?
+    private var bookWatch: AnyCancellable?
+    private var phaseWatch: AnyCancellable?
+    let draft: DraftStore
     let diagnostics: EMADiagnostics
     let ema: EMASpeechEngine
     let library: RecordingStore
     let pronunciations: PronunciationStore
+    private let nowPlaying: NowPlaying
     private var system: SystemSpeechEngine?
     private var task: Task<Void, Never>?
     private var requestID: UUID?
     private let injectedAction: ((SpeechRequest, UUID) async throws -> Void)?
 
-    init(fault: EMATestFault = .none, timing: EMATiming = EMATiming(),
+    init(fault: EMATestFault = .none, timing: EMATiming = EMATiming(), nativeFallback: Bool? = nil,
          defaults: UserDefaults = .standard, library: RecordingStore? = nil, voicePacks: VoicePackStore? = nil,
          action: ((SpeechRequest, UUID) async throws -> Void)? = nil) {
         let prefs = EnpePreferences(defaults: defaults)
@@ -137,9 +175,16 @@ final class SpeechViewModel: ObservableObject {
         self.library = library ?? RecordingStore()
         let pronunciations = PronunciationStore()
         self.pronunciations = pronunciations
-        ema = EMASpeechEngine(diagnostics: diagnostics, timing: timing, fault: fault, pronunciations: pronunciations)
+        let ema = EMASpeechEngine(diagnostics: diagnostics, timing: timing, fault: fault, pronunciations: pronunciations, nativeFallback: nativeFallback)
+        self.ema = ema
+        ema.keepsWarm = true
         injectedAction = action
         self.defaults = defaults
+        let player = Player(defaults: defaults)
+        self.player = player
+        nowPlaying = NowPlaying(player: player)
+        books = BookStore(engine: ema)
+        draft = DraftStore(defaults: defaults)
         let packs = voicePacks ?? VoicePackStore()
         self.voicePacks = packs
         VoicePackCatalog.shared.adopt(packs)
@@ -152,20 +197,60 @@ final class SpeechViewModel: ObservableObject {
         if defaults.string(forKey: Self.choiceKey) == "alternative", VoicePackCatalog.shared.isInstalled(voice: alternativeVoiceID) { choice = .alternative }
         // Deleting the pack (or a failed refresh) must never leave the app pointing at a voice that is gone.
         packObservation = VoicePackCatalog.shared.stateChanges.sink { [weak self] change in
-            if change.packID == VoicePack.yazgiTTS1.id, change.state != .installed { self?.ema.releaseYazgi() }
+            if change.state != .installed { self?.ema.packChanged(change.packID) }
             guard let self, self.choice == .alternative, change.state != .installed,
                   change.packID == VoicePack.pack(forVoice: self.alternativeVoiceID)?.id else { return }
             self.choice = .ema
         }
-        let exampleShownKey = "speech.hasShownInitialExample.v1"
-        if !defaults.bool(forKey: exampleShownKey) {
-            text = Self.exampleText
-            defaults.set(true, forKey: exampleShownKey)
-        }
+        if let saved = draft.saved { text = saved }
+        player.needsPart = { [weak self] part in self?.renderForListener(from: part) }
+        player.onFinish = { [weak self] source in self?.heardToTheEnd(source) }
+        player.onFailure = { [weak self] message in self?.reportPlaybackFailure(message) }
+        phaseWatch = player.$phase.dropFirst().receive(on: RunLoop.main).sink { [weak self] phase in MainActor.assumeIsolated { self?.playerChanged(to: phase) } }
     }
 
-    func speak() {
-        guard !isGenerating else { return }
+    // MARK: Voice
+
+    var voice: ReadingVoice {
+        switch choice { case .ema: return .ema; case .alternative: return .downloaded(alternativeVoiceID); case .system: return .apple }
+    }
+    /// The voice of the next reading. What is being heard goes on with its own voice.
+    func select(_ voice: ReadingVoice) {
+        guard voice != self.voice else { return }
+        switch voice {
+        case .ema: choice = .ema
+        case .downloaded(let id): alternativeVoiceID = id; choice = .alternative
+        case .apple: choice = .system
+        }
+    }
+    func voiceIsReady(_ voice: ReadingVoice) -> Bool {
+        if case .downloaded(let id) = voice { return VoicePackCatalog.shared.isInstalled(voice: id) }
+        return true
+    }
+
+    // MARK: Reading a text
+
+    private func textChanged(from old: String) {
+        draft.changed(text)
+        if problem != nil { problem = nil }
+        // Someone who writes wants to listen soon: the engine gets ready meanwhile.
+        if !isGenerating, renderingBook == nil, injectedAction == nil, choice != .system, !text.isEmpty { ema.activeVoice = currentAlternativeVoice; ema.warmUp() }
+    }
+    /// The text on screen is the one the player has.
+    var textIsLoaded: Bool { spokenText != nil && spokenText == Self.trimmed(text) }
+    /// The player is on its way through the text on screen: it can go on, pause or be waited for.
+    var textIsBeingRead: Bool { textIsLoaded && player.track != nil && player.phase != .finished && player.phase != .idle }
+    /// Apple's voice speaks on its own; it can only be stopped.
+    var isSpeakingWithApple: Bool { isGenerating && choice == .system }
+    private static func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    func speak() { read(text) }
+    /// Starts with the sentence at `offset` (UTF-16, in the trimmed text).
+    func speak(from offset: Int) { read(text, from: offset) }
+
+    private func read(_ text: String, from start: Int? = nil) {
+        let clean = Self.trimmed(text)
+        if isGenerating { guard clean != spokenText || start != nil else { return }; stop() }
         // This receipt is published synchronously, before validation, WebKit or Task creation.
         let id = diagnostics.begin(engine: choice.rawValue, input: text)
         requestID = id
@@ -179,111 +264,144 @@ final class SpeechViewModel: ObservableObject {
         } catch {
             diagnostics.fail(.validation, error: error.localizedDescription, id: id)
             errorMessage = diagnostics.clean(error.localizedDescription)
+            problem = SpeechProblem(message: error.localizedDescription, action: (error as? SpeechPlan.PlanError) == .emptyText ? .write : .openAsBook)
             return
         }
-        errorMessage = nil
+        errorMessage = nil; problem = nil
         finishedRecording = nil; savedRecordingAfterStream = nil
         cancelBackgroundWork()
-        streaming.stop()
-        isGenerating = true
+        waitingBook = bookToContinue
+        stopBook()
+        brokenJob = nil
+        spokenText = clean
+        // The same words in the same voice are on this device already.
+        let key = readingKey(for: clean)
+        if injectedAction == nil, start == nil, choice != .system, let recording = lastReading(of: clean, key: key) {
+            diagnostics.note("Aynı metin bu sesle kayıtlı; kayıt çalınıyor.", id: id)
+            diagnostics.update(.completed, .running, id: id); diagnostics.update(.completed, .success, id: id, detail: "Kayıt yeniden kullanıldı")
+            player.open(content(for: recording))
+            return
+        }
         let selected = choice
         ema.activeVoice = currentAlternativeVoice
-        // Yazgı keeps ≈150 MB of ONNX sessions loaded between requests; free them once another voice is used.
-        if VoicePack.pack(forVoice: currentAlternativeVoice ?? "")?.kind != .yazgi { ema.releaseYazgi() }
-        let fullText = text
-        task = Task { [weak self] in
-            await Task.yield() // Give SwiftUI a rendering opportunity before engine initialization.
-            guard let self, self.requestID == id, !Task.isCancelled else { return }
-            defer { if self.requestID == id { self.isGenerating = false; self.task = nil; self.progressText = nil; self.calibrateSoonWhenIdle() } }
-            do {
-                // With Core ML, anything longer than the short first part is streamed too: sound starts after ~one sentence, not after the whole request.
-                let streamIt = self.nativePathActive && selected == .alternative && fullText.trimmingCharacters(in: .whitespacesAndNewlines).count > EnpeChunkPlan.leadingLength && self.injectedAction == nil
-                guard case .single(let request) = plan, !streamIt else {
-                    try await self.speakLong(fullText, id: id, selected: selected)
-                    return
-                }
-                if let action = self.injectedAction { try await action(request, id) }
-                else if selected != .system {
-                    let label = selected == .alternative ? self.ema.engineLabel : selected.rawValue
-                    try await self.ema.speak(request, diagnosticID: id) { [weak self] speech in
-                        guard let self, self.requestID == id else { throw CancellationError() }
-                        _ = try await self.library.add(wav: speech.wav, text: request.text,
-                            duration: Double(speech.sampleCount) / Double(speech.sampleRate), engine: label)
-                    }
-                }
-                else {
-                    self.diagnostics.note("Apple sistem sesi açıkça seçildi; EMA aşamaları çalıştırılmıyor.", id: id)
-                    if self.system == nil { self.system = SystemSpeechEngine() }
-                    try await self.system?.speak(request)
-                }
-            } catch is CancellationError { self.diagnostics.cancel(id: id) }
-            catch {
-                guard self.requestID == id, !Task.isCancelled else { return }
-                let detail = self.diagnostics.trace?.firstFailure.flatMap { self.diagnostics.trace?.records[$0]?.detail } ?? self.diagnostics.clean(error.localizedDescription)
-                // A recognised failure (no WebAssembly, WebContent killed, blocked loopback, time limit) gets one actionable
-                // sentence; the technical detail stays in the diagnostics report.
-                self.errorMessage = EngineFailureAdvice.userMessage(forDetail: detail)
-                if self.diagnostics.trace?.firstFailure == nil {
-                    self.diagnostics.fail(self.diagnostics.currentStage ?? .engine, error: detail, id: id)
-                }
+        // Longer than a sentence or two: read in parts, so the sound starts after the first one and not after the whole text.
+        if injectedAction == nil, selected != .system, clean.count > (nativePathActive ? EnpeChunkPlan.leadingLength : Self.leadingSegmentLength + 60) {
+            let job = makeJob(for: clean)
+            player.open(readingContent(id: job.manifest.id, manifest: job.manifest, text: clean), at: place(of: start, in: clean, manifest: job.manifest))
+            run(id) { try await $0.speak(job, text: clean, id: id, key: key) }
+            return
+        }
+        if selected == .system || injectedAction != nil { player.pause() } else { player.open(readingContent(id: id, text: clean)) }
+        run(id) { model in
+            guard case .single(let request) = plan else { try await model.speakParts(clean, id: id, selected: selected); return }
+            if let action = model.injectedAction { try await action(request, id) }
+            else if selected != .system { try await model.speakAtOnce(request, id: id, label: selected == .alternative ? model.ema.engineLabel : selected.rawValue, key: key) }
+            else {
+                model.diagnostics.note("Apple sistem sesi açıkça seçildi; EMA aşamaları çalıştırılmıyor.", id: id)
+                if model.system == nil { model.system = SystemSpeechEngine() }
+                try await model.system?.speak(request)
             }
         }
     }
 
-    /// Long text typed into the ordinary box: split into engine-sized parts in the background, rendered one by one
-    /// (resumable job files on disk, never the whole text as one request), joined into a single recording and played.
-    private func speakLong(_ fullText: String, id: UUID, selected: EngineChoice) async throws {
-        let trimmed = fullText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let title = String(trimmed.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(52))
-        // The first part is short on purpose: playback starts as soon as it is rendered.
-        // Core ML: first part ≤120 characters, then ≈360 (shared `EnpeChunkPlan`); otherwise the original 160 / 600.
-        let native = selected == .alternative && nativePathActive
-        var manifest = AudiobookManifest(title: title, chapters: [("Metin", trimmed)],
-                                         maximumSegmentLength: native ? EnpeChunkPlan.steadyLength : TextSegmenter.defaultMaximum,
+    /// Runs one request; `isGenerating` is true for exactly as long.
+    private func run(_ id: UUID, _ body: @escaping @MainActor (SpeechViewModel) async throws -> Void) {
+        isGenerating = true
+        task = Task { [weak self] in
+            await Task.yield() // Give SwiftUI a rendering opportunity before engine initialization.
+            guard let self, self.requestID == id, !Task.isCancelled else { return }
+            defer { if self.requestID == id { self.isGenerating = false; self.task = nil; self.progressText = nil; self.rendererIsFree() } }
+            do { try await body(self) }
+            catch is CancellationError { self.diagnostics.cancel(id: id) }
+            catch {
+                guard self.requestID == id, !Task.isCancelled else { return }
+                self.fail(error, id: id)
+            }
+        }
+        updateIdleTimer()
+    }
+    private func rendererIsFree() {
+        updateIdleTimer()
+        if let id = waitingBook { waitingBook = nil; prepare(book: id) } else { calibrateSoonWhenIdle() }
+    }
+
+    /// After a failure: a long text goes on with the part that failed, what exists is neither made nor heard twice.
+    func retry() {
+        guard let job = brokenJob, let text = spokenText, text == Self.trimmed(self.text), job.manifest.voice == currentAlternativeVoice else { speak(); return }
+        brokenJob = nil
+        let id = diagnostics.begin(engine: choice.rawValue, input: text)
+        requestID = id
+        for stage in [EMAStage.button, .validation] { diagnostics.update(stage, .running, id: id); diagnostics.update(stage, .success, id: id) }
+        errorMessage = nil; problem = nil
+        cancelBackgroundWork(); stopBook()
+        ema.activeVoice = currentAlternativeVoice
+        let key = readingKey(for: text)
+        run(id) { try await $0.speak(job, text: text, id: id, key: key) }
+    }
+    /// A long text whose rendering failed on the way, kept for `retry`.
+    private var brokenJob: AudiobookJob? { didSet { if let old = oldValue, old !== brokenJob, old !== longJob { old.discard(); books.hide(old.manifest.id, false) } } }
+
+    private func fail(_ error: Error, id: UUID) {
+        let detail = diagnostics.trace?.firstFailure.flatMap { diagnostics.trace?.records[$0]?.detail } ?? diagnostics.clean(error.localizedDescription)
+        // A recognised failure (WebContent killed, blocked loopback, time limit) gets one actionable sentence; the technical detail
+        // stays in the diagnostics report.
+        errorMessage = EngineFailureAdvice.userMessage(forDetail: detail)
+        if diagnostics.trace?.firstFailure == nil { diagnostics.fail(diagnostics.currentStage ?? .engine, error: detail, id: id) }
+        let known = EngineFailureAdvice.kind(forDetail: detail).map(EngineFailureAdvice.message(for:))
+        problem = !voiceIsReady(voice)
+            ? SpeechProblem(message: "\(voice.name) bu cihazda yüklü değil. Sesi indir ya da başka bir sesle oku.", action: .chooseVoice)
+            : SpeechProblem(message: known ?? (EngineFailureAdvice.isAboutTheText(detail) ? "Bu metinde okunacak bir sözcük bulunamadı." : "Metin okunamadı. Yeniden dene; sorun sürerse başka bir ses seç."), action: .retry)
+        // Nothing was heard: the player has nothing to offer. Otherwise it waits where the sound ends, and `retry` goes on from there.
+        if case .reading = player.track?.source, brokenJob == nil { player.close(); spokenText = nil } else { player.pause() }
+    }
+
+    /// One short request: rendered whole, saved, then played from the saved file.
+    private func speakAtOnce(_ request: SpeechRequest, id: UUID, label: String, key: Int) async throws {
+        let speech = try await ema.render(request, diagnosticID: id)
+        guard requestID == id else { throw CancellationError() }
+        let recording = try await library.add(wav: speech.wav, text: request.text, duration: Double(speech.sampleCount) / Double(speech.sampleRate), engine: label)
+        guard requestID == id else { return }
+        lastReadings[key] = recording.id
+        _ = diagnostics.update(.player, .running, id: id)
+        try player.partIsReady(0, of: .reading(id), at: library.url(for: recording), seconds: recording.duration)
+        _ = diagnostics.update(.player, .success, id: id, detail: "Kayıt oynatıcıya verildi")
+        _ = diagnostics.update(.playback, .running, id: id)
+        player.adopt(content(for: recording), from: .reading(id))
+    }
+
+    /// Longer texts are split into engine-sized parts, rendered one by one in the background (resumable files on disk, never the whole
+    /// text as one request) and joined into a single recording. The first part is short on purpose: it decides when the sound starts.
+    private func makeJob(for text: String) -> AudiobookJob {
+        // Core ML: first part ≤120 characters, then ≈360 (shared `EnpeChunkPlan`).
+        let native = nativePathActive
+        var manifest = AudiobookManifest(title: RecordingStore.title(for: text), chapters: [("Metin", text)],
+                                         maximumSegmentLength: native ? EnpeChunkPlan.steadyLength : Self.steadySegmentLength,
                                          leadingSegmentLength: native ? EnpeChunkPlan.leadingLength : Self.leadingSegmentLength)
-        manifest.voice = selected == .alternative ? alternativeVoiceID : nil
-        let total = manifest.segments.count
+        manifest.voice = currentAlternativeVoice
+        books.hide(manifest.id, true)
+        return AudiobookJob(manifest: manifest, engine: ema)
+    }
+
+    private func speak(_ job: AudiobookJob, text: String, id: UUID, key: Int) async throws {
+        let total = job.manifest.segments.count, source = Player.Source.reading(job.manifest.id)
         progressText = "Parça 1 / \(total)"
-        if let action = injectedAction {
-            for (index, part) in manifest.segments.enumerated() {
-                try Task.checkCancellation()
-                progressText = "Parça \(index + 1) / \(total)"
-                try await action(try SpeechRequest(text: part.text), id)
-            }
-            return
-        }
-        guard selected != .system else {
-            diagnostics.note("Apple sistem sesi açıkça seçildi; uzun metin \(total) parça olarak sırayla okunuyor.", id: id)
-            if system == nil { system = SystemSpeechEngine() }
-            for (index, part) in manifest.segments.enumerated() {
-                try Task.checkCancellation()
-                progressText = "Parça \(index + 1) / \(total)"
-                try await system?.speak(try SpeechRequest(text: part.text))
-            }
-            return
-        }
-        diagnostics.note("Uzun metin \(total) parçaya bölündü; arka planda sırayla seslendiriliyor.", id: id)
+        diagnostics.note("Metin \(total) parçaya bölündü; arka planda sırayla seslendiriliyor.", id: id)
         _ = diagnostics.update(.engine, .running, id: id, detail: "\(total) parça")
-        let job = AudiobookJob(manifest: manifest, engine: ema)
-        streaming.begin()
-        // Keep the renderer from running far ahead of the listener (battery, heat); paused playback holds it back too.
-        if native {
-            let gate: @MainActor () async throws -> Void = { [weak self] in try await self?.waitForPlaybackRoom() }
-            ema.renderGate = gate
-        } else {
-            ema.renderGate = nil
-        }
-        defer { ema.renderGate = nil }
+        // Keep the renderer from running far ahead of the listener (battery, heat) where it costs the device most.
+        job.gate = { [weak self] in try await self?.waitForPlaybackRoom() }
+        var heard = false
         job.onPartReady = { [weak self, weak job] index in
             guard let self, let job, self.requestID == id else { return }
-            let segment = job.manifest.segments[index]
             do {
-                try self.streaming.enqueue(partAt: job.partURL(index), endsParagraph: segment.endsParagraph, isLast: index == total - 1)
-                if index == 0, let latency = self.streaming.firstAudioLatency { self.diagnostics.note(String(format: "İlk ses %.1f sn sonra çalmaya başladı.", latency), id: id) }
-            } catch { self.streaming.stop(); self.diagnostics.note("Anlık oynatma kapatıldı: \(self.diagnostics.clean(error.localizedDescription))", id: id) }
+                try self.player.partIsReady(index, of: source, at: job.partURL(index), seconds: job.manifest.segments[index].seconds ?? 0)
+                if !heard, let latency = self.streaming.firstAudioLatency { heard = true; self.diagnostics.note(String(format: "İlk ses %.1f sn sonra çalmaya başladı.", latency), id: id) }
+            } catch { self.diagnostics.note("Anlık oynatma kapatıldı: \(self.diagnostics.clean(error.localizedDescription))", id: id) }
         }
         longJob = job
-        defer { if longJob === job { longJob = nil }; job.discard() }
+        defer {
+            if longJob === job { longJob = nil }
+            if brokenJob !== job { job.discard(); books.hide(job.manifest.id, false) }
+        }
         let watcher = Task { @MainActor [weak self, weak job] in
             guard let job else { return }
             for await current in job.$manifest.values {
@@ -292,32 +410,273 @@ final class SpeechViewModel: ObservableObject {
             }
         }
         defer { watcher.cancel() }
-        job.start()
+        job.start(from: player.place.part)
         waiting: for await state in job.$state.values {
             switch state {
             case .completed: break waiting
-            case .failed(let message): throw LongTextFailure(message: message)
-            case .paused: throw CancellationError()
-            case .idle, .running: continue
+            case .failed(let message):
+                if job.manifest.completedCount > 0 { brokenJob = job }
+                throw LongTextFailure(message: message)
+            case .paused where !heldBack: throw CancellationError()
+            case .idle, .running, .paused: continue
             }
         }
         try Task.checkCancellation()
         guard requestID == id, job.state == .completed else { throw CancellationError() }
-        progressText = "Parçalar birleştiriliyor…"
-        let recording = try await job.addToLibrary(library)
+        progressText = "Kaydediliyor…"
+        let recording = try await job.addToLibrary(library, text: text)
         guard requestID == id else { return }
+        lastReadings[key] = recording.id
         let streamed = streaming.firstAudioLatency != nil
-        streaming.finishQueueing()
+        player.adopt(content(for: recording), from: source)
         _ = diagnostics.update(.engine, .success, id: id)
         _ = diagnostics.update(.completed, .running, id: id)
         _ = diagnostics.update(.completed, .success, id: id, detail: "\(total) parça tek kayıtta birleştirildi")
-        // When the parts were already played while rendering, the finished file is only saved (History), not played a second time.
-        if !streamed { finishedRecording = recording }
-        else { savedRecordingAfterStream = recording }
+        // When the parts were already played while rendering, the finished file is only saved (library), not played a second time.
+        if streamed { savedRecordingAfterStream = recording } else { finishedRecording = recording }
     }
-    /// Latest long text that was heard while rendering and then saved to History.
+
+    /// Parts without the EMA engine: Apple's voice, and the injected action of tests.
+    private func speakParts(_ text: String, id: UUID, selected: EngineChoice) async throws {
+        let parts = TextSegmenter.segments(from: text, maximum: TextSegmenter.defaultMaximum, leading: Self.leadingSegmentLength)
+        if injectedAction == nil {
+            diagnostics.note("Apple sistem sesi açıkça seçildi; uzun metin \(parts.count) parça olarak sırayla okunuyor.", id: id)
+            if system == nil { system = SystemSpeechEngine() }
+        }
+        for (index, part) in parts.enumerated() {
+            try Task.checkCancellation()
+            progressText = "Parça \(index + 1) / \(parts.count)"
+            let request = try SpeechRequest(text: part.text)
+            if let action = injectedAction { try await action(request, id) } else { try await system?.speak(request) }
+        }
+    }
+
+    /// Latest long text that was heard while rendering and then saved to the library.
     @Published private(set) var savedRecordingAfterStream: SpeechRecording?
     private static let leadingSegmentLength = 160
+    /// Short enough that the second part is ready before the first one has been heard, also on slower devices.
+    private static let steadySegmentLength = 400
+
+    /// Recordings made in this run of the app, by text, voice and the dictionary rules that apply to the text.
+    private var lastReadings: [Int: UUID] = [:]
+    private func readingKey(for text: String) -> Int {
+        var hasher = Hasher()
+        hasher.combine(text); hasher.combine(currentAlternativeVoice)
+        for rule in pronunciations.rulesForSpeech(text) { hasher.combine(rule.word); hasher.combine(rule.pronunciation) }
+        return hasher.finalize()
+    }
+    private func lastReading(of text: String, key: Int) -> SpeechRecording? {
+        guard let id = lastReadings[key] else { return nil }
+        return library.recordings.first { $0.id == id && $0.text == text }
+    }
+
+    // MARK: Listening
+
+    func content(for recording: SpeechRecording) -> Player.Content {
+        let library = library
+        return Player.Content(track: .init(source: .recording(recording.id), title: recording.title, voice: recording.voiceName, titleIsPrivate: !recording.hasOwnTitle),
+                              parts: [.init(seconds: recording.duration, characters: recording.text.count)], files: [library.url(for: recording)],
+                              text: { _ in library.listeningText(for: recording) })
+    }
+    private func readingContent(id: UUID, manifest: AudiobookManifest? = nil, text: String) -> Player.Content {
+        let segments = manifest?.segments ?? []
+        return Player.Content(track: .init(source: .reading(id), title: RecordingStore.title(for: text), voice: voice.name),
+                              parts: segments.isEmpty ? [.init(characters: text.count)] : parts(of: segments), files: Array(repeating: nil, count: max(1, segments.count)),
+                              text: { _ in ListeningText(text: text, passages: PassageMap.passages(parts: segments.isEmpty ? [text] : segments.map(\.text), in: text) ?? []) },
+                              keepsCopies: manifest != nil)
+    }
+    func content(for job: AudiobookJob) -> Player.Content {
+        let manifest = job.manifest
+        return Player.Content(track: .init(source: .book(manifest.id), title: manifest.title, voice: manifest.voice.map(VoicePack.displayName(forVoice:)) ?? "EMA", titleIsPrivate: false),
+                              parts: parts(of: manifest.segments), files: manifest.segments.indices.map { manifest.segments[$0].seconds == nil ? nil : job.partURL($0) },
+                              chapters: manifest.chapters.indices.map { .init(title: manifest.chapters[$0].title, parts: manifest.segmentRange(ofChapter: $0)) },
+                              text: { ListeningText.chapter(segments: manifest.segments[manifest.segmentRange(ofChapter: $0)]) })
+    }
+    private func parts(of segments: [AudiobookManifest.Segment]) -> [ListeningTimeline.Part] {
+        segments.enumerated().map { .init(seconds: $1.seconds, characters: $1.text.count, pause: $0 == segments.count - 1 ? 0 : streaming.pause(after: $1.endsParagraph)) }
+    }
+    private func place(of offset: Int?, in text: String, manifest: AudiobookManifest) -> Player.Place {
+        guard let offset, let passage = PassageMap.passages(parts: manifest.segments.map(\.text), in: text)?.last(where: { $0.lower <= offset }) else { return .start }
+        return .init(part: passage.part)
+    }
+
+    /// Plays a recording, or pauses it when it is the one being heard.
+    func listen(to recording: SpeechRecording) {
+        if player.track?.source == .recording(recording.id) { player.toggle(); return }
+        player.open(content(for: recording), at: player.progress.place(recording.id) ?? .start)
+        spokenText = recording.textIsExcerpt ? nil : recording.text
+    }
+    /// Plays a book from where the listener stopped, or from the start of `chapter`. Missing parts are rendered on the way.
+    func listen(toBook id: UUID, chapter: Int? = nil) {
+        if player.track?.source == .book(id) {
+            if let chapter { player.go(toChapter: chapter); player.play() } else { player.toggle() }
+            return
+        }
+        guard let job = books.job(id) else { return }
+        let start = chapter.flatMap { job.manifest.chapters.indices.contains($0) ? Player.Place(part: job.manifest.chapters[$0].firstSegment) : nil }
+        player.open(content(for: job), at: start ?? player.progress.place(id) ?? .start)
+        spokenText = nil
+    }
+    /// Reads the open text again with the voice chosen now, from the sentence that is being heard.
+    func readAgainWithSelectedVoice() {
+        guard let track = player.track else { return }
+        switch track.source {
+        case .book(let id):
+            guard let job = books.job(id), currentAlternativeVoice != job.manifest.voice, choice != .system else { return }
+            let place = player.place, playing = player.phase.isBusy
+            stopBook()
+            job.changeVoice(to: currentAlternativeVoice, from: place.part + 1)
+            player.open(content(for: job), at: place, playing: playing)
+        case .reading, .recording:
+            let start = player.passage.flatMap { player.text.passages.indices.contains($0) ? player.text.passages[$0].lower : nil }
+            read(player.text.text, from: start ?? 0)
+        }
+    }
+
+    private func heardToTheEnd(_ source: Player.Source) {
+        if let id = requestID, diagnostics.trace?.records[.playback]?.status == .running {
+            _ = diagnostics.update(.playback, .success, id: id, detail: "Sonuna kadar çalındı")
+            _ = diagnostics.update(.completed, .running, id: id); _ = diagnostics.update(.completed, .success, id: id)
+        }
+        updateIdleTimer()
+    }
+
+    /// Deleting never leaves the player with a file that is gone.
+    func delete(_ recording: SpeechRecording) throws {
+        player.close(.recording(recording.id))
+        try library.remove(recording)
+        player.progress.remove([recording.id])
+    }
+    func deleteAllRecordings() throws {
+        let ids = library.recordings.map(\.id)
+        if case .recording = player.track?.source { player.close() }
+        try library.removeAll()
+        player.progress.remove(ids)
+    }
+    func deleteBook(_ id: UUID) {
+        if renderingBook == id { stopBook() }
+        player.close(.book(id))
+        books.remove(id)
+        player.progress.remove([id])
+    }
+    func rename(_ recording: SpeechRecording, title: String) throws {
+        try library.rename(recording, title: title)
+        if let renamed = library.recordings.first(where: { $0.id == recording.id }) { player.rename(.recording(recording.id), title: renamed.title, isPrivate: !renamed.hasOwnTitle) }
+    }
+
+    func renameBook(_ id: UUID, title: String) {
+        guard let job = books.job(id) else { return }
+        job.rename(title)
+        player.rename(.book(id), title: job.manifest.title, isPrivate: false)
+    }
+
+    // MARK: Books
+
+    /// The player wants audio that does not exist yet.
+    private func renderForListener(from part: Int) {
+        switch player.track?.source {
+        case .book(let id):
+            guard let job = books.job(id) else { return }
+            render(job, from: part, everything: renderingBook == id && job.isPreparingEverything)
+        case .reading: heldBack = false; longJob?.start(from: part)
+        default: break
+        }
+    }
+    /// Renders the whole book, so that it can be shared or heard later. Listening to it at the same time is fine.
+    func prepare(book id: UUID) {
+        guard let job = books.job(id) else { return }
+        render(job, from: player.track?.source == .book(id) ? player.place.part : 0, everything: true)
+    }
+    /// The user stops the preparation of a book; finished parts stay.
+    func pausePreparing() { waitingBook = nil; stopBook() }
+    private func stopBook() {
+        guard let id = renderingBook else { return }
+        books.job(id)?.pause()
+        renderingBook = nil; bookWatch = nil
+        updateIdleTimer()
+    }
+    /// A book that is being prepared as a whole makes room for a text and goes on afterwards.
+    private var waitingBook: UUID?
+    private var bookToContinue: UUID? { renderingBook.flatMap { books.job($0)?.isPreparingEverything == true ? $0 : nil } }
+
+    private func render(_ job: AudiobookJob, from part: Int, everything: Bool) {
+        let id = job.manifest.id
+        if renderingBook != id {
+            if isGenerating { stopReading() }
+            stopBook()
+            cancelBackgroundWork()
+        }
+        // Someone who only listens gets a few minutes ahead of the sound; a book that is prepared as a whole is not held back.
+        job.gate = everything ? nil : { [weak self] in try await self?.waitForPlaybackRoom(ahead: 240, resumeBelow: 120) }
+        job.onPartReady = { [weak self, weak job] index in
+            guard let self, let job else { return }
+            do { try self.player.partIsReady(index, of: .book(id), at: job.partURL(index), seconds: job.manifest.segments[index].seconds ?? 0) }
+            catch { self.reportPlaybackFailure(error.localizedDescription) }
+        }
+        job.start(from: part, everything: everything)
+        guard job.state == .running else { return }
+        renderingBook = id
+        bookWatch = job.$state.receive(on: RunLoop.main).sink { [weak self] state in
+            MainActor.assumeIsolated {
+                guard let self, self.renderingBook == id, state != .running, state != .idle else { return }
+                self.renderingBook = nil; self.bookWatch = nil
+                self.updateIdleTimer()
+            }
+        }
+        updateIdleTimer()
+    }
+
+    /// Without sound the phone would lock and stop the work, so the screen stays on. While something is heard it may lock: the audio
+    /// keeps the app awake and the native engine goes on.
+    private func updateIdleTimer() {
+        let wanted = (isGenerating || renderingBook != nil) && player.phase != .playing
+        if UIApplication.shared.isIdleTimerDisabled != wanted { UIApplication.shared.isIdleTimerDisabled = wanted }
+    }
+
+    // MARK: The app comes and goes
+
+    /// Opens what was heard last, paused at its place.
+    func restoreLast() async {
+        await books.load()
+        guard player.track == nil, let source = player.lastSource else { return }
+        switch source {
+        case .recording(let id):
+            guard let recording = library.recordings.first(where: { $0.id == id }) else { return }
+            player.open(content(for: recording), at: player.progress.place(id) ?? .start, playing: false)
+            if !recording.textIsExcerpt { spokenText = recording.text }
+        case .book(let id), .reading(let id):
+            guard let job = books.job(id) else { return }
+            player.open(content(for: job), at: player.progress.place(id) ?? .start, playing: false)
+        }
+    }
+
+    /// The renderer was stopped by the background, not by the user.
+    private var heldBack = false
+    /// Audio keeps the app running in the background, and the native engine can go on. Without it iOS suspends the app in the middle of
+    /// a part: stop cleanly instead, finished parts stay.
+    private func holdRenderers() {
+        if let longJob, isGenerating { heldBack = true; longJob.pause() } else if isGenerating, choice == .system { stop() }
+        waitingBook = bookToContinue ?? waitingBook
+        stopBook()
+    }
+    func enteredBackground() {
+        player.savePlace(); draft.save()
+        cancelBackgroundWork()
+        if player.phase != .playing, player.phase != .waiting { holdRenderers() }
+        ema.isInBackground = true
+    }
+    func becameActive() {
+        guard ema.isInBackground else { return }
+        ema.isInBackground = false
+        if heldBack { heldBack = false; longJob?.start(from: player.place.part) }
+        else if !isGenerating { rendererIsFree() }
+    }
+    private func playerChanged(to phase: Player.Phase) {
+        updateIdleTimer()
+        ema.waveMoves = phase == .playing || phase == .preparing || phase == .waiting
+        // Paused from the lock screen: iOS may suspend the app now.
+        if ema.isInBackground, !phase.isBusy { holdRenderers() }
+    }
 
         // MARK: Speed comparison (Core ML compute units)
 
@@ -481,7 +840,13 @@ final class SpeechViewModel: ObservableObject {
     /// Holds the renderer while a lot of audio is already queued (see `EnpeLookaheadGate`). Gives up waiting when playback makes no
     /// progress for 20 s (for example no audio output), so a stalled player can never stall the rendering.
     private func waitForPlaybackRoom() async throws {
-        let gate = EnpeLookaheadGate()
+        // In the foreground a text is simply finished: then it can be shared, and heard with the screen off. Core ML and the background
+        // stay close to the listener.
+        guard nativePathActive || ema.isInBackground else { return }
+        try await waitForPlaybackRoom(ahead: 90, resumeBelow: 45)
+    }
+    private func waitForPlaybackRoom(ahead: Double, resumeBelow: Double) async throws {
+        let gate = EnpeLookaheadGate(maxBufferedSeconds: ahead, resumeBelowSeconds: resumeBelow)
         var waiting = false
         var lastProgress = streaming.playedSeconds, lastChange = Date()
         while streaming.isActive {
@@ -524,16 +889,28 @@ final class SpeechViewModel: ObservableObject {
         applyAcceleration()
     }
 
-    func reportPlaybackFailure(_ error: Error) { errorMessage = "Kayıt hazır ama oynatılamadı: \(error.localizedDescription)" }
+    func reportPlaybackFailure(_ message: String) {
+        errorMessage = "Kayıt hazır ama oynatılamadı: \(diagnostics.clean(message))"
+        problem = SpeechProblem(message: "Ses hazır ama çalınamadı. Yeniden dene.", action: .retry)
+    }
 
     private struct LongTextFailure: LocalizedError {
         let message: String
         var errorDescription: String? { message }
     }
 
+    /// Ends the reading and its sound. A recording or a book stays in the player, paused.
     func stop() {
         if benchmarking { benchmarkTask?.cancel() }
         cancelBackgroundWork()
+        let wasReading = isGenerating
+        stopReading()
+        brokenJob = nil
+        if case .reading = player.track?.source { player.close(); spokenText = nil } else if wasReading { player.pause() }
+        rendererIsFree()
+    }
+    private func stopReading() {
+        heldBack = false
         longJob?.pause()
         progressText = nil
         if let id = requestID, isGenerating {
@@ -541,9 +918,35 @@ final class SpeechViewModel: ObservableObject {
             diagnostics.cancel(id: id)
         }
         task?.cancel(); task = nil
-        streaming.stop()
-        ema.stop(); system?.stop()
+        if renderingBook == nil { ema.stop() }
+        system?.stop()
         isGenerating = false
         requestID = nil
+    }
+}
+
+/// The text in the box survives a phone call, a restart and iOS ending the app. It never leaves the device and is in no log.
+@MainActor
+final class DraftStore {
+    private let defaults: UserDefaults
+    private var pending: String?
+    private var writer: Task<Void, Never>?
+    private static let key = "speech.draft.v1"
+    /// Longer texts belong in a file; keeping them here would slow down every start.
+    private static let limit = 300_000
+    init(defaults: UserDefaults) { self.defaults = defaults }
+    var saved: String? { defaults.string(forKey: Self.key) }
+    func changed(_ text: String) {
+        pending = text
+        writer?.cancel()
+        writer = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { self?.save() }
+        }
+    }
+    func save() {
+        guard let text = pending else { return }
+        pending = nil
+        if text.isEmpty || text.count > Self.limit { defaults.removeObject(forKey: Self.key) } else { defaults.set(text, forKey: Self.key) }
     }
 }

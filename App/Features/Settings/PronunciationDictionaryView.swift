@@ -17,18 +17,13 @@ struct PronunciationDictionaryView: View {
     }
     var body: some View {
         List {
-            PronunciationSyncSection(sync: store.sync)
-            Section {
-                Toggle("Hazır telaffuz listesini kullan", isOn: $store.useBuiltIns)
-                    .accessibilityIdentifier("useBuiltInPronunciations")
-            } footer: { Text("Kişisel kurallarınız hazır listedeki aynı kelimeden önceliklidir. Değişiklikler bir sonraki EMA okumasında uygulanır; metniniz ve eski kayıtlar değişmez.") }
             Section {
                 Picker("Sözlük", selection: $selection) {
-                    Text("Kişisel (\(store.personal.count))").tag(0)
+                    Text("Senin (\(store.personal.count))").tag(0)
                     Text("Hazır (\(store.availableRules.count))").tag(1)
                 }.pickerStyle(.segmented)
-            }
-            if let loadError = store.loadError { Section { Text(loadError).foregroundStyle(.red) } }
+            }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+            if let loadError = store.loadError { Section { Label(loadError, systemImage: "exclamationmark.triangle").foregroundStyle(Palette.warning) } }
             if selection == 0 {
                 personalSection
             } else {
@@ -39,7 +34,7 @@ struct PronunciationDictionaryView: View {
                             ForEach(entries) { rule in
                                 let custom = store.personalOverride(for: rule)
                                 Button { editor = DictionaryEditorItem(rule: custom?.rule ?? rule, personalID: custom?.id, enabled: custom?.enabled ?? true) } label: {
-                                    row(custom?.rule ?? rule, enabled: custom?.enabled ?? true, badge: custom == nil ? nil : "Kişisel kural")
+                                    row(custom?.rule ?? rule, enabled: custom?.enabled ?? true, badge: custom == nil ? nil : "Senin okunuşun")
                                 }.buttonStyle(.plain)
                             }
                         }
@@ -47,18 +42,18 @@ struct PronunciationDictionaryView: View {
                 }
             }
             Section {
-                Text("Hazır okunuşlar Türkçe yazımla yaklaşık önerilerdir. EMA’da duyduğunuz sonuca göre değiştirebilirsiniz. Yanlış bir öneriyi kişisel kural olarak açıp devre dışı bırakabilirsiniz.")
-                    .font(.footnote).foregroundStyle(.secondary)
-            }
-        }.navigationTitle("Telaffuz sözlüğü").navigationBarTitleDisplayMode(.inline)
-            .searchable(text: $search, prompt: "Kelime veya okunuş ara")
+                Toggle("Hazır listeyi kullan", isOn: $store.useBuiltIns).tint(Palette.success)
+                    .accessibilityIdentifier("useBuiltInPronunciations")
+            } footer: { Text("Senin eklediğin okunuş her zaman önce gelir. Değişiklik bir sonraki okumada geçerli olur; metnin ve eski kayıtların değişmez.") }
+            PronunciationSyncSection(sync: store.sync)
+        }.dockInset().navigationTitle("Telaffuz sözlüğü").navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Kelime veya okunuş ara")
             .toolbar { ToolbarItem(placement: .topBarTrailing) {
-                Button { editor = DictionaryEditorItem(rule: PronunciationRule(word: "", pronunciation: ""), personalID: nil, enabled: true) } label: { Image(systemName: "plus") }
-                    .accessibilityLabel("Telaffuz ekle").accessibilityIdentifier("addPronunciation")
+                Button("Kelime ekle", systemImage: "plus") { add() }.accessibilityIdentifier("addPronunciation")
             } }
             .sheet(item: $editor) { PronunciationEditor(store: store, item: $0) }
-            .confirmationDialog("Kişisel kural silinsin mi?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-                Button("Kuralı sil", role: .destructive) {
+            .confirmationDialog("“\(deleting?.rule.word ?? "")” silinsin mi?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+                Button("Sil", role: .destructive) {
                     guard let deleting else { return }
                     do { try store.remove(deleting); self.deleting = nil } catch { self.error = error.localizedDescription }
                 }
@@ -67,13 +62,15 @@ struct PronunciationDictionaryView: View {
                 Button("Tamam", role: .cancel) { error = nil }
             } message: { Text(error ?? "") }
     }
+    private func add() { editor = DictionaryEditorItem(rule: PronunciationRule(word: "", pronunciation: ""), personalID: nil, enabled: true) }
     private var personalSection: some View {
         Section {
             let entries = store.personal.filter { matches($0.rule) }.sorted { $0.rule.word.localizedStandardCompare($1.rule.word) == .orderedAscending }
             if entries.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(store.personal.isEmpty ? "Kendi okunuşunu ekle" : "Eşleşen kural yok").font(.headline)
-                    Text("Örnek: iPhone → Ayfon. Bir kelime veya kısa ifade ekleyebilirsin.").font(.subheadline).foregroundStyle(.secondary)
+                    Text(store.personal.isEmpty ? "Yanlış okunan bir kelime mi var?" : "Sonuç yok").font(.headline)
+                    Text("Nasıl okunacağını sen yaz. Örnek: iPhone, Ayfon.").font(.subheadline).foregroundStyle(Palette.secondary)
+                    if store.personal.isEmpty { Button("Kelime ekle") { add() }.buttonStyle(TileButtonStyle()).padding(.top, 4) }
                 }.padding(.vertical, 8)
             }
             ForEach(entries) { entry in
@@ -81,19 +78,22 @@ struct PronunciationDictionaryView: View {
                     row(entry.rule, enabled: entry.enabled, badge: nil)
                 }.buttonStyle(.plain)
                     .swipeActions { Button("Sil", role: .destructive) { deleting = entry } }
+                    .accessibilityHint("Okunuşu düzenler")
             }
         }
     }
     private func row(_ rule: PronunciationRule, enabled: Bool, badge: String?) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             AdaptiveStack(horizontalAlignment: .leading, verticalAlignment: .firstTextBaseline, spacing: 8, verticalSpacing: 3) {
-                Text(rule.word).font(.subheadline.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
+                Text(rule.word).font(.body.weight(.semibold)).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if !enabled { Text("Kapalı").font(.caption).foregroundStyle(.secondary) }
-                else if let badge { Text(badge).font(.caption).foregroundStyle(.secondary) }
+                if !enabled { Text("Kapalı").font(.footnote).foregroundStyle(Palette.secondary) }
+                else if let badge { Text(badge).font(.footnote).foregroundStyle(Palette.secondary) }
             }
-            Text("→ \(rule.pronunciation)").font(.subheadline).foregroundStyle(.secondary)
-        }.padding(.vertical, 4)
+            Text(rule.pronunciation).font(.subheadline).foregroundStyle(Palette.secondary)
+        }.padding(.vertical, 4).contentShape(Rectangle())
+            .accessibilityElement(children: .ignore).accessibilityLabel(rule.word)
+            .accessibilityValue("okunuşu \(rule.pronunciation)\(enabled ? "" : ", kapalı")")
     }
 }
 
@@ -122,7 +122,7 @@ private struct PronunciationEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Metinde geçen") {
+                Section("Metinde böyle yazıyor") {
                     TextField("Örnek: iPhone", text: $word).textInputAutocapitalization(.never).autocorrectionDisabled()
                         .accessibilityIdentifier("pronunciationWord")
                 }
@@ -131,10 +131,10 @@ private struct PronunciationEditor: View {
                         .accessibilityIdentifier("pronunciationReading")
                 }
                 Section {
-                    Toggle("Bu kuralı kullan", isOn: $enabled)
-                } footer: { Text("Yalnızca tam kelime ve ifadeler eşleşir. Hazır bir kelimenin kuralını kapatırsanız o kelimeye telaffuz düzeltmesi uygulanmaz. Kişisel sözlük yalnızca bu cihazda saklanır.") }
-                if let error { Section { Text(error).font(.footnote).foregroundStyle(.red) } }
-            }.navigationTitle("Telaffuz kuralı").navigationBarTitleDisplayMode(.inline)
+                    Toggle("Bu okunuşu kullan", isOn: $enabled).tint(Palette.success)
+                } footer: { Text("Yalnızca tam kelimeler ve ifadeler eşleşir. Kapatırsan kelime yazıldığı gibi okunur. Sözlüğün yalnızca bu cihazda durur.") }
+                if let error { Section { Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(Palette.warning) } }
+            }.navigationTitle("Okunuş").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Vazgeç") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {
@@ -152,19 +152,16 @@ private struct PronunciationEditor: View {
 private struct PronunciationSyncSection: View {
     @ObservedObject var sync: PronunciationSyncService
     var body: some View {
-        Section("Merkezi Türkçe sözlük") {
-            LabeledContent("Sürüm", value: sync.dictionary.map { String($0.version) } ?? "Paketlenmiş sözlük")
-            if let dictionary = sync.dictionary {
-                LabeledContent("Merkezi kural", value: String(dictionary.ruleCount))
-                LabeledContent("Sözlük yayını", value: dictionary.updatedAt)
-            }
-            if let date = sync.lastSuccess { LabeledContent("Son başarılı kontrol") { Text(date, style: .date) } }
-            Text(sync.message).font(.footnote).foregroundStyle(.secondary)
+        Section("Hazır liste") {
+            LabeledContent("Sürüm", value: sync.dictionary.map { String($0.version) } ?? "Uygulamayla gelen")
+            if let dictionary = sync.dictionary { LabeledContent("Kelime sayısı", value: String(dictionary.ruleCount)) }
+            if let date = sync.lastSuccess { LabeledContent("Son kontrol") { Text(date, style: .date) } }
+            Text(sync.message).font(.footnote).foregroundStyle(Palette.secondary)
             Button { Task { await sync.check(force: true) } } label: {
                 AdaptiveStack(horizontalAlignment: .leading, spacing: 8, verticalSpacing: 6) { Text("Güncellemeleri kontrol et").fixedSize(horizontal: false, vertical: true); if sync.checking { ProgressView() } }
             }.disabled(sync.checking)
-            Text("Ses üretimi cihazınızda yapılır. Metinleriniz, sesleriniz ve kişisel sözlüğünüz gönderilmez. İnternet olmadan kayıtlı kurallar kullanılır.")
-                .font(.footnote).foregroundStyle(.secondary)
+            Text("Yalnızca liste indirilir. Metinlerin ve kendi sözlüğün gönderilmez.")
+                .font(.footnote).foregroundStyle(Palette.secondary)
         }
     }
 }

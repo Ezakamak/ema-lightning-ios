@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+import SwiftUI
+import UIKit
+
+/// Colour roles. Every role has a light, a dark and two Increase Contrast values in the asset catalog; views never name a colour value.
+///
+/// Rules that keep red unambiguous: the brand colour is a fill (the one main action) or a mark (progress, selection, the sentence being
+/// read), never the text of a list action. System red appears only through `role: .destructive`.
+enum Palette {
+    /// Background of the one main action; its label is white.
+    static let brandFill = Color("Palette/BrandFill")
+    /// Marks on the page: progress, check marks, the margin line.
+    static let brandInk = Color("Palette/BrandInk")
+    /// Secondary text with 4.5:1 on every background; the system's own secondary colour has less.
+    static let secondary = Color("Palette/TextSecondary")
+    /// Quiet surface behind a control.
+    static let tile = Color("Palette/Tile")
+    static let success = Color("Palette/Success")
+    static let warning = Color("Palette/Warning")
+
+    enum UI {
+        static let brandInk = UIColor(named: "Palette/BrandInk") ?? .systemRed
+        static let textSecondary = UIColor(named: "Palette/TextSecondary") ?? .secondaryLabel
+    }
+}
+
+/// Distances and sizes in points. Text and symbols use text styles, so there are no font sizes here.
+enum Metrics {
+    static let margin: CGFloat = 20
+    static let tight: CGFloat = 4, small: CGFloat = 8, medium: CGFloat = 12, large: CGFloat = 16, section: CGFloat = 28
+    /// Smallest touch target.
+    static let touch: CGFloat = 44
+    /// Text columns stop growing here on wide screens.
+    static let readable: CGFloat = 680
+}

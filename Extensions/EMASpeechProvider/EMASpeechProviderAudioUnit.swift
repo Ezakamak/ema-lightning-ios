@@ -67,7 +67,7 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
         get {
             let voice = AVSpeechSynthesisProviderVoice(name: "EMA Lightning – Türkçe", identifier: Self.voiceIdentifier,
                                                        primaryLanguages: ["tr-TR"], supportedLanguages: ["tr-TR"])
-            voice.version = Bundle(for: EMASpeechProviderAudioUnit.self).object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.3.0"
+            voice.version = Bundle(for: EMASpeechProviderAudioUnit.self).object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.5.0"
             voice.voiceSize = 36_000_000
             return [voice] + optionalVoices(version: voice.version)
         }

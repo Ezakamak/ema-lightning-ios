@@ -41,7 +41,7 @@ defaults:
   run:
     shell: bash
 env:
-  EMA_VERSION: 1.3.0
+  EMA_VERSION: 1.5.0
 jobs:
   repository:
     name: Repository validation
@@ -372,7 +372,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: unsigned-ipa-1.3.0
+          name: unsigned-ipa-${{ env.EMA_VERSION }}
           path: |
             build/*.ipa
             build/SHA256SUMS

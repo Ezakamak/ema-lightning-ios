@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: Apache-2.0
+import SpeechCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// A document on its way into the library: being read, ready to look at, or refused with a reason.
+@MainActor
+final class ImportSession: ObservableObject, Identifiable {
+    let id = UUID()
+    let name: String
+    @Published var document: ImportedDocument?
+    @Published private(set) var problem: String?
+    private var task: Task<Void, Never>?
+    static let types: [UTType] = [.plainText, .pdf, UTType(filenameExtension: "epub")].compactMap { $0 }
+
+    init(url: URL) {
+        name = url.lastPathComponent
+        task = Task { [weak self] in
+            do {
+                let document = try await DocumentImporter.load(url: url)
+                guard !Task.isCancelled else { return }
+                self?.document = document
+            } catch is CancellationError { }
+            catch { self?.problem = error.localizedDescription; Announcer.shared.say(error.localizedDescription, .failure) }
+        }
+    }
+    init(document: ImportedDocument) { name = document.title; self.document = document }
+    func cancel() { task?.cancel() }
+}
+
+/// What was found in a file. Most people only touch "Dinle"; who wants to can rename, correct or leave out chapters first.
+@MainActor
+struct ImportSheet: View {
+    @ObservedObject var session: ImportSession
+    let voice: String
+    /// Takes over a file that is a text rather than a book; false when it is a book.
+    let useAsText: (ImportedDocument) -> Bool
+    let listen: (ImportedDocument) -> Void
+    let close: () -> Void
+    @AccessibilityFocusState private var titleFocused: Bool
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                if session.document != nil { review }
+                else if let problem = session.problem {
+                    ContentUnavailableView { Label("Dosya açılamadı", systemImage: "doc.questionmark") } description: { Text(problem).accessibilityIdentifier("importProblem") } actions: {
+                        Button("Kapat", action: close).buttonStyle(TileButtonStyle())
+                    }
+                } else {
+                    VStack(spacing: 16) { ProgressView().controlSize(.large); Text("“\(session.name)” okunuyor").font(.headline).multilineTextAlignment(.center) }
+                        .padding(Metrics.section).frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityElement(children: .combine)
+                }
+            }
+            .navigationTitle(session.document == nil ? "" : "Kitap").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarLeading) { CloseButton { session.cancel(); close() } } }
+            .onChange(of: session.document == nil) { _, loading in
+                guard !loading, let document = session.document, !useAsText(document) else { return }
+                Task { try? await Task.sleep(for: .milliseconds(500)); titleFocused = true }
+            }
+        }
+    }
+
+    private var title: Binding<String> { Binding(get: { session.document?.title ?? "" }, set: { session.document?.title = $0 }) }
+
+    private var review: some View {
+        List {
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    TextField("Kitap adı", text: title, axis: .vertical).font(.system(.title2, design: .serif).weight(.semibold)).accessibilityFocused($titleFocused).accessibilityIdentifier("bookTitle")
+                    ImportFacts(chapters: session.document?.chapters.count ?? 0, characters: session.document?.characterCount ?? 0, voice: voice)
+                }
+                .padding(.vertical, 6)
+            }
+            if let warnings = session.document?.warnings, !warnings.isEmpty {
+                Section("Bilmen gerekenler") { ForEach(warnings, id: \.self) { Text($0).font(.footnote).foregroundStyle(Palette.secondary) } }
+            }
+            Section("Bölümler") {
+                ForEach(session.document?.chapters ?? []) { chapter in
+                    NavigationLink(value: chapter.id) { ChapterRow(title: chapter.title, characters: chapter.text.count) }
+                        .swipeActions { Button("Çıkar", role: .destructive) { remove(chapter) } }
+                        .accessibilityHint("Bölümü okur ve düzeltirsin")
+                }
+            }
+            Section { Text("Yalnızca seslendirme hakkına sahip olduğun metinleri kullan.").font(.footnote).foregroundStyle(Palette.secondary) }
+        }
+        .listStyle(.insetGrouped).scrollDismissesKeyboard(.interactively)
+        .navigationDestination(for: Int.self) { id in ChapterEditor(session: session, id: id) }
+        .safeAreaInset(edge: .bottom) {
+            Button { if let document = session.document { listen(document) } } label: { Label("Dinle", systemImage: "play.fill") }
+                .buttonStyle(PrimaryButtonStyle()).disabled(session.document?.chapters.isEmpty != false)
+                .accessibilityIdentifier("createAudiobook").accessibilityHint("Kitabı kitaplığa ekler ve okumaya başlar").accessibilityAddTraits(.startsMediaSession)
+                .padding(.horizontal, Metrics.margin).padding(.bottom, 8).frame(maxWidth: Metrics.readable)
+        }
+    }
+    private func remove(_ chapter: ImportedChapter) {
+        session.document?.chapters.removeAll { $0.id == chapter.id }
+        Announcer.shared.say("\(chapter.title) çıkarıldı")
+    }
+}
+
+/// Length and room on the device, in a view of its own: the free space changes on its own account.
+private struct ImportFacts: View {
+    let chapters: Int, characters: Int, voice: String
+    @State private var isShort = false
+    /// 48 kHz, 16 bit, mono.
+    private var bytes: Int64 { Int64(ReadingEstimate.seconds(characters: characters) * 96_000) }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("\(chapters) bölüm, \(ListeningTime.approximate(ReadingEstimate.seconds(characters: characters)))").font(.subheadline)
+            Text("\(voice) okur. Sonuna kadar dinlersen yaklaşık \(bytes.formatted(.byteCount(style: .file))) yer kaplar.").font(.footnote).foregroundStyle(Palette.secondary)
+            if isShort { Label("Bu kitap için boş yer yetmeyebilir. Dinlemek için gereken kadar hazırlanır, hazır bölümler korunur.", systemImage: "externaldrive.badge.exclamationmark").font(.footnote).foregroundStyle(Palette.warning) }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+        .task(id: characters) {
+            let free = try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage
+            isShort = free.map { $0 < bytes + AudiobookJob.minimumFreeBytes } ?? false
+        }
+    }
+}
+
+private struct ChapterRow: View {
+    let title: String, characters: Int
+    var body: some View {
+        AdaptiveStack(horizontalAlignment: .leading, verticalAlignment: .firstTextBaseline, spacing: 8, verticalSpacing: 2) {
+            Text(title).font(.body).frame(maxWidth: .infinity, alignment: .leading)
+            Text(ListeningTime.short(ReadingEstimate.seconds(characters: characters))).font(.footnote).foregroundStyle(Palette.secondary)
+        }
+        .accessibilityElement(children: .ignore).accessibilityLabel(title).accessibilityValue(ListeningTime.approximate(ReadingEstimate.seconds(characters: characters)))
+    }
+}
+
+private struct ChapterEditor: View {
+    @ObservedObject var session: ImportSession
+    let id: Int
+    @FocusState private var isWriting: Bool
+    private var index: Int? { session.document?.chapters.firstIndex { $0.id == id } }
+    private func binding(_ path: WritableKeyPath<ImportedChapter, String>) -> Binding<String> {
+        Binding(get: { index.flatMap { session.document?.chapters[$0][keyPath: path] } ?? "" }, set: { value in if let index { session.document?.chapters[index][keyPath: path] = value } })
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            TextField("Bölüm adı", text: binding(\.title), axis: .vertical).font(.system(.title3, design: .serif).weight(.semibold)).focused($isWriting)
+            TextEditor(text: binding(\.text)).font(.system(.body, design: .serif)).focused($isWriting).accessibilityLabel("Bölüm metni")
+        }
+        .padding(.horizontal, Metrics.margin).frame(maxWidth: Metrics.readable).frame(maxWidth: .infinity)
+        .navigationTitle("Bölüm").navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { if isWriting { Button("Bitti") { isWriting = false } } } }
+    }
+}
+
+/// The chapters of the open book: where the listener is, what is ready, and the way to another one.
+@MainActor
+struct ChaptersSheet: View {
+    @ObservedObject var player: Player
+    let close: () -> Void
+    var body: some View {
+        NavigationStack {
+            ScrollViewReader { proxy in
+                List(Array(player.chapters.enumerated()), id: \.offset) { index, chapter in
+                    Button { player.go(toChapter: index); player.play(); close() } label: {
+                        HStack(spacing: 12) {
+                            Text(chapter.title).font(.body.weight(index == player.chapter ? .semibold : .regular)).foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading)
+                            if index == player.chapter { Image(systemName: player.phase == .playing ? "waveform" : "pause.fill").foregroundStyle(Palette.brandInk).accessibilityHidden(true) }
+                            else { Text(length(chapter)).font(.footnote).foregroundStyle(Palette.secondary) }
+                        }
+                        .padding(.vertical, 6)
+                    }
+                    .buttonStyle(PlainPressStyle()).marginMark(index == player.chapter)
+                    .accessibilityElement(children: .ignore).accessibilityLabel(chapter.title)
+                    .accessibilityValue(index == player.chapter ? "Şu an burada" : length(chapter))
+                    .accessibilityAddTraits(index == player.chapter ? [.isButton, .isSelected, .startsMediaSession] : [.isButton, .startsMediaSession])
+                    .listRowInsets(EdgeInsets(top: 6, leading: Metrics.margin, bottom: 6, trailing: Metrics.margin))
+                    .id(index)
+                }
+                .listStyle(.plain)
+                .onAppear { proxy.scrollTo(player.chapter, anchor: .center) }
+            }
+            .navigationTitle(player.track?.title ?? "Bölümler").navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarLeading) { CloseButton(action: close) } }
+        }
+        .presentationDetents([.medium, .large])
+    }
+    private func length(_ chapter: ListeningText.Chapter) -> String {
+        guard let parts = player.content?.parts, parts.indices.contains(chapter.parts.lowerBound), chapter.parts.upperBound <= parts.count else { return "" }
+        let timeline = ListeningTimeline(parts: Array(parts[chapter.parts]))
+        return timeline.isExact ? ListeningTime.clock(timeline.total) : ListeningTime.approximate(timeline.total)
+    }
+}

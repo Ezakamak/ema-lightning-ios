@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import Foundation
 import Combine
+import SpeechCore
 
 struct SpeechRecording: Codable, Identifiable, Hashable, Sendable {
     let id: UUID
@@ -10,10 +11,18 @@ struct SpeechRecording: Codable, Identifiable, Hashable, Sendable {
     let duration: Double
     let engine: String
     var filename: String { id.uuidString + ".wav" }
-    var durationLabel: String {
-        let seconds = Int(duration.rounded())
-        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    var durationLabel: String { ListeningTime.clock(duration) }
+    /// The archive kept only the beginning of the text (books added as one file).
+    var textIsExcerpt: Bool { engine.hasSuffix(Self.bookMark) }
+    /// Name of the voice for people: "EMA", "Enpe AI · Kadın 1", "Yazgı · Erkek 2".
+    var voiceName: String {
+        let label = textIsExcerpt ? String(engine.dropLast(Self.bookMark.count)) : engine
+        if let voice = label.components(separatedBy: " · ").dropFirst().last, VoicePack.pack(forVoice: voice) != nil { return VoicePack.displayName(forVoice: voice) }
+        return label.hasPrefix("EMA") ? "EMA" : label
     }
+    /// Made from the first words of the text, so it shows what the user typed; a name they chose does not.
+    var hasOwnTitle: Bool { title != RecordingStore.title(for: text) }
+    private static let bookMark = " · sesli kitap"
 }
 
 @MainActor
@@ -36,11 +45,27 @@ final class RecordingStore: ObservableObject {
         } catch { errorMessage = "Kayıt arşivi açılamadı: \(error.localizedDescription)" }
     }
     func url(for recording: SpeechRecording) -> URL { directory.appendingPathComponent(recording.filename) }
+    private func timelineURL(_ id: UUID) -> URL { directory.appendingPathComponent(id.uuidString + ".timeline.json") }
+    nonisolated static func title(for text: String) -> String { String(text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(52)) }
+
+    /// The text with the second at which each sentence is heard. Long recordings from before 1.5 have no times: their text is shown
+    /// without following, because an estimate would drift away from the sound.
+    func listeningText(for recording: SpeechRecording) -> ListeningText {
+        if let data = try? Data(contentsOf: timelineURL(recording.id)), let times = try? JSONDecoder().decode([TimedPassage].self, from: data), !times.isEmpty {
+            return .recording(text: recording.text, timeline: times, seconds: recording.duration)
+        }
+        guard !recording.textIsExcerpt, recording.text.count <= SpeechRequest.maximumLength else { return ListeningText(text: recording.text, passages: []) }
+        return ListeningText(text: recording.text, passages: PassageMap.passages(parts: [recording.text], in: recording.text) ?? [])
+    }
+    /// Bytes on disk, for the storage overview.
+    func bytes() -> Int64 {
+        let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+        return files.reduce(0) { $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+    }
 
     @discardableResult
     func add(wav: Data, text: String, duration: Double, engine: String) async throws -> SpeechRecording {
-        let title = String(text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").prefix(52))
-        let recording = SpeechRecording(id: UUID(), title: title, text: text, createdAt: Date(), duration: duration, engine: engine)
+        let recording = SpeechRecording(id: UUID(), title: Self.title(for: text), text: text, createdAt: Date(), duration: duration, engine: engine)
         let destination = url(for: recording)
         try await Task.detached(priority: .utility) {
             try Task.checkCancellation()
@@ -58,14 +83,16 @@ final class RecordingStore: ObservableObject {
     }
     /// Adds an already written WAV file by moving it into the archive (no whole-file copy in memory).
     @discardableResult
-    func addFile(wavAt source: URL, title: String, text: String, duration: Double, engine: String) async throws -> SpeechRecording {
+    func addFile(wavAt source: URL, title: String, text: String, duration: Double, engine: String, timeline: [TimedPassage] = []) async throws -> SpeechRecording {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         let recording = SpeechRecording(id: UUID(), title: String((trimmed.isEmpty ? "Sesli kitap" : trimmed).prefix(100)), text: text,
                                         createdAt: Date(), duration: duration, engine: engine)
-        let destination = url(for: recording)
+        let destination = url(for: recording), times = timelineURL(recording.id)
         try await Task.detached(priority: .utility) {
             try Task.checkCancellation()
             try FileManager.default.moveItem(at: source, to: destination)
+            // Without it the recording still plays; only the text would not follow.
+            if !timeline.isEmpty { try? JSONEncoder().encode(timeline).write(to: times, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
         }.value
         do {
             let updated = [recording] + recordings
@@ -73,7 +100,7 @@ final class RecordingStore: ObservableObject {
             recordings = updated
             return recording
         } catch {
-            try? FileManager.default.removeItem(at: destination)
+            try? FileManager.default.removeItem(at: destination); try? FileManager.default.removeItem(at: times)
             throw error
         }
     }
@@ -87,12 +114,13 @@ final class RecordingStore: ObservableObject {
     func remove(_ recording: SpeechRecording) throws {
         let updated = recordings.filter { $0.id != recording.id }
         try persist(updated); recordings = updated
+        try? FileManager.default.removeItem(at: timelineURL(recording.id))
         if FileManager.default.fileExists(atPath: url(for: recording).path) { try FileManager.default.removeItem(at: url(for: recording)) }
     }
     func removeAll() throws {
         let old = recordings
         try persist([]); recordings = []
-        for recording in old { try? FileManager.default.removeItem(at: url(for: recording)) }
+        for recording in old { try? FileManager.default.removeItem(at: url(for: recording)); try? FileManager.default.removeItem(at: timelineURL(recording.id)) }
     }
     private func persist(_ value: [SpeechRecording]) throws {
         try JSONEncoder().encode(value).write(to: indexURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

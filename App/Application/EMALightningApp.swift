@@ -23,7 +23,6 @@ private struct LegacyFormButtonProbe: View {
 private struct DynamicTypeAuditProbe: View {
     let variant: String
     let model: SpeechViewModel
-    @StateObject private var playback = RecordingPlayback()
     private var sample: ImportedDocument {
         ImportedDocument(title: "Yapıştırılan metin", chapters: [ImportedChapter(id: 0, title: "Metin", text: "Merhaba dünya. Bu, erişilebilirlik denetimi için kısa bir deneme metnidir.")])
     }
@@ -44,7 +43,7 @@ private struct DynamicTypeAuditProbe: View {
             List { Section { texts } footer: { Text("Alt bilgi metni") } }.scrollContentBackground(.hidden)
         case "list-bg":       // the app's full list styling
             List { Section { texts } footer: { Text("Alt bilgi metni") } }
-                .listStyle(.insetGrouped).scrollContentBackground(.hidden).background(StudioStyle.background)
+                .listStyle(.insetGrouped).scrollContentBackground(.hidden).background(Color(uiColor: .systemGroupedBackground))
         case "list-inset":    // plain list + a bottom bar like the audiobook review screen
             List { Section { texts } footer: { Text("Alt bilgi metni") } }
                 .safeAreaInset(edge: .bottom, spacing: 0) { Button("Sesli kitabı oluştur") { }.buttonStyle(.borderedProminent).padding() }
@@ -72,11 +71,11 @@ private struct DynamicTypeAuditProbe: View {
                 List { Section { texts } }
                 HStack(spacing: 0) { TabLikeButton(title: "Oluştur"); TabLikeButton(title: "Geçmiş"); TabLikeButton(title: "Ayarlar") }
             }
-        case "review-real":           // the app's real review screen as the root view (no StudioRootView, no presenting screen)
-            AudiobookView(model: model, playback: playback, initialDocument: sample).environmentObject(LibraryHolder(model.library))
+        case "review-real":           // the app's real import screen as the root view (no presenting screen)
+            ImportSheet(session: ImportSession(document: sample), voice: "EMA", useAsText: { _ in false }, listen: { _ in }) { }
         case "review-real-sheet":     // the same screen presented as a sheet over an empty view
             Color.clear.sheet(isPresented: $sheet) {
-                AudiobookView(model: model, playback: playback, initialDocument: sample).environmentObject(LibraryHolder(model.library))
+                ImportSheet(session: ImportSession(document: sample), voice: "EMA", useAsText: { _ in false }, listen: { _ in }) { }
             }
         case "list-long":             // a plain list long enough that growing text pushes the lower rows off screen (lazy cells)
             List { Section { texts }; Section { ForEach(0..<14, id: \.self) { Text("Satır \($0)") } } footer: { Text("Alt bilgi metni") } }
@@ -90,7 +89,7 @@ private struct DynamicTypeAuditProbe: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text("EMA Lightning").font(.headline)
                             Text("Türkçe ses stüdyon.").font(.subheadline).foregroundStyle(.secondary)
-                            Text("1.3.0 (100)").font(.caption).foregroundStyle(.tertiary)
+                            Text("1.5.0 (100)").font(.caption).foregroundStyle(.tertiary)
                         }
                     }.accessibilityElement(children: .combine)
                 }
@@ -147,18 +146,31 @@ private struct DynamicTypeAuditProbe: View {
 @main
 @MainActor
 struct EMALightningApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model: SpeechViewModel
     @Environment(\.scenePhase) private var scenePhase
     init() {
         #if DEBUG
-        let fault: EMATestFault = ProcessInfo.processInfo.arguments.contains("--ema-ui-worker-error") ? .thrownWorker : .none
-        _model = StateObject(wrappedValue: SpeechViewModel(fault: fault))
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains("--uitest-clean") { Self.startFresh() }
+        // Lockdown Mode for the engine's own web view: WebKit then removes WebAssembly exactly as it does on a locked-down phone.
+        let lockdown = arguments.contains("--ema-ui-lockdown")
+        let model = SpeechViewModel(fault: arguments.contains("--ema-ui-worker-error") ? .thrownWorker : lockdown ? .lockdownMode : .none, nativeFallback: lockdown ? true : nil)
         #else
-        _model = StateObject(wrappedValue: SpeechViewModel())
+        let model = SpeechViewModel()
         #endif
+        _model = StateObject(wrappedValue: model)
         // Local listener only (no product request): finishes tips completed outside the support sheet, e.g. Ask to Buy.
         TipJarStore.shared.startTransactionListener()
     }
+    #if DEBUG
+    /// UI tests start like a new user: no texts, recordings, books or settings. Downloaded voices stay, they take minutes to load.
+    private static func startFresh() {
+        if let name = Bundle.main.bundleIdentifier { UserDefaults.standard.removePersistentDomain(forName: name) }
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        for folder in ["EMA/Recordings", "EMA/Audiobooks"] { try? FileManager.default.removeItem(at: support.appendingPathComponent(folder)) }
+    }
+    #endif
     var body: some Scene {
         WindowGroup {
             #if DEBUG
@@ -173,12 +185,11 @@ struct EMALightningApp: App {
         }
     }
     private var screen: some View {
-        StudioRootView(model: model).task {
+        RootView(model: model).task {
             SystemVoiceProbe.announceVoices()
             await model.pronunciations.sync.check()
         }.onChange(of: scenePhase) { _, phase in
             if phase == .active { SystemVoiceProbe.announceVoices(); Task { await model.pronunciations.sync.check() } }
-            if phase == .background { model.stop() }
         }
     }
 }

@@ -125,12 +125,14 @@ public enum ListeningTime {
         if minutes > 0 { return rest > 0 ? "\(minutes) dakika \(rest) saniye" : "\(minutes) dakika" }
         return "\(rest) saniye"
     }
-    /// "yaklaşık 40 sn", "yaklaşık 3 dk", "yaklaşık 2 sa 10 dk": deliberately coarse.
-    public static func approximate(_ seconds: Double) -> String {
+    /// "40 sn", "3 dk", "2 sa 10 dk": deliberately coarse, for lengths that are not known to the second.
+    public static func short(_ seconds: Double) -> String {
         let value = max(0, seconds.isFinite ? seconds : 0)
-        if value < 55 { return "yaklaşık \(max(5, Int((value / 5).rounded()) * 5)) sn" }
+        if value < 55 { return "\(max(5, Int((value / 5).rounded()) * 5)) sn" }
         let minutes = max(1, Int((value / 60).rounded()))
-        if minutes < 60 { return "yaklaşık \(minutes) dk" }
-        return minutes % 60 == 0 ? "yaklaşık \(minutes / 60) sa" : "yaklaşık \(minutes / 60) sa \(minutes % 60) dk"
+        if minutes < 60 { return "\(minutes) dk" }
+        return minutes % 60 == 0 ? "\(minutes / 60) sa" : "\(minutes / 60) sa \(minutes % 60) dk"
     }
+    /// "yaklaşık 40 sn"
+    public static func approximate(_ seconds: Double) -> String { "yaklaşık " + short(seconds) }
 }
