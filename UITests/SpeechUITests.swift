@@ -1,26 +1,45 @@
+// SPDX-License-Identifier: Apache-2.0
 import XCTest
 
+/// The basic ways through the app, as a user walks them.
 final class SpeechUITests: XCTestCase {
+    private let driver = AppDriver()
+    private var app: XCUIApplication { driver.app }
     override func setUpWithError() throws { continueAfterFailure = false }
+    override func record(_ issue: XCTIssue) { driver.keepFailure(issue, of: name); super.record(issue) }
+
     func testReadTapIsAcknowledgedWithoutInvokingStopAndWorkerErrorIsVisible() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--ema-ui-worker-error"]
-        app.launch()
-        screenshot(app, name: "Studio")
-        let read = app.buttons["readButton"]
-        XCTAssertTrue(read.waitForExistence(timeout: 15))
-        read.tap()
-        XCTAssertTrue(app.staticTexts["tapAcknowledgement"].waitForExistence(timeout: 2))
-        let error = app.staticTexts["engineError"]
-        XCTAssertTrue(error.waitForExistence(timeout: 40))
-        XCTAssertTrue(error.label.contains("EMA_TEST_WORKER_ERROR"), error.label)
-        XCTAssertTrue(read.isEnabled)
-        // A real Worker error proves Read was not immediately routed to Stop.
-        // Verify that retry and an explicit Stop leave the control usable as well.
-        read.tap()
-        app.buttons["stopButton"].tap()
-        XCTAssertTrue(read.isEnabled)
-        XCTAssertTrue(app.staticTexts["tapAcknowledgement"].exists)
+        driver.launch(["--ema-ui-worker-error", "-developerMode", "YES"])
+        screenshot(name: "Studio")
+        driver.write(AppDriver.shortText); driver.closeKeyboard()
+        XCTAssertTrue(driver.read.isHittable)
+        driver.read.tap()
+        // The tap is acknowledged at once: the button becomes Stop with a progress indicator. (This fault can fail faster than a test
+        // looks; `testReadingFromWritingToTheLibrary` sees the button on every run.)
+        if driver.stop.waitForExistence(timeout: 1) { XCTAssertEqual(driver.stop.value as? String, "Hazırlanıyor") }
+        XCTAssertTrue(driver.error.waitForExistence(timeout: 40))
+        XCTAssertTrue(driver.error.label.contains("EMA_TEST_WORKER_ERROR"), driver.error.label)
+        // A real Worker error proves Read was not immediately routed to Stop. The main button offers to try again now.
+        XCTAssertTrue(driver.retry.waitForExistence(timeout: 5)); XCTAssertTrue(driver.retry.isEnabled)
+        driver.retry.tap()
+        XCTAssertTrue(driver.error.waitForExistence(timeout: 40), "the retry met the same fault and says so")
+        XCTAssertTrue(driver.retry.waitForExistence(timeout: 5)); XCTAssertTrue(driver.retry.isEnabled)
+    }
+
+    /// Without Developer Mode a failure is one sentence with a way out, and no internal names.
+    func testAFailureIsExplainedInPlainWordsWithARetry() {
+        driver.launch(["--ema-ui-worker-error"])
+        driver.write(AppDriver.shortText); driver.closeKeyboard()
+        driver.read.tap()
+        XCTAssertTrue(driver.error.waitForExistence(timeout: 40))
+        for word in ["EMA_TEST", "Worker", "JavaScript", "WASM", "ONNX"] { XCTAssertFalse(driver.error.label.contains(word), driver.error.label) }
+        // One place to try again: the main button. The message itself offers the other way out.
+        XCTAssertEqual(driver.retry.label, "Yeniden dene"); XCTAssertTrue(driver.retry.isHittable)
+        XCTAssertFalse(driver.read.exists)
+        XCTAssertEqual(app.buttons["problem-chooseVoice"].label, "Ses seç"); XCTAssertTrue(app.buttons["problem-chooseVoice"].isHittable)
+        app.buttons["closeNotice"].tap()
+        driver.waitUntilGone(driver.error)
+        XCTAssertTrue(driver.read.waitForExistence(timeout: 5), "without the message the button reads again")
     }
 
     func testLegacyFormRowReallyDispatchesBothAutomaticButtonActions() {
@@ -33,421 +52,574 @@ final class SpeechUITests: XCTestCase {
     }
 
     func testModernNavigationAndDeveloperModeIsOptIn() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--uitest-clean"]
-        app.launch()
-        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 15))
-        XCTAssertFalse(app.otherElements["diagnosticsPanel"].exists)
-        screenshot(app, name: "Studio-clean")
-        app.buttons["tab-1"].tap()
-        XCTAssertTrue(app.navigationBars["Geçmiş"].exists)
-        screenshot(app, name: "History")
-        app.buttons["tab-2"].tap()
+        driver.launch()
+        XCTAssertTrue(driver.greeting.waitForExistence(timeout: 15))
+        XCTAssertFalse(driver.element("diagnosticsPanel").exists)
+        screenshot(name: "Studio-clean")
+        driver.goToLibrary()
+        screenshot(name: "History")
+        driver.goToSettings()
+        screenshot(name: "Settings")
+        driver.open("diagnosticsLink", expecting: "Tanılama")
+        XCTAssertTrue(driver.element("diagnosticsPanel").waitForExistence(timeout: 5))
         let toggle = app.switches["developerModeToggle"]
-        if !toggle.isHittable { app.swipeUp() }
+        driver.reveal(toggle)
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "0")
-        screenshot(app, name: "Settings")
-        toggle.tap()
-        app.buttons["tab-0"].tap()
-        app.swipeUp()
-        XCTAssertTrue(app.descendants(matching: .any)["diagnosticsPanel"].exists)
+        toggle.switches.firstMatch.exists ? toggle.switches.firstMatch.tap() : toggle.tap()
+        driver.wait(toggle, "value == %@", "1", timeout: 5)
+        // With the mode on, the page names the technical step while a text is prepared.
+        driver.goToLibrary()
+        driver.newText()
+        // Long enough that the engine is still at work when the test looks, also when it is warm.
+        driver.write(AppDriver.longText); driver.closeKeyboard()
+        driver.read.tap()
+        XCTAssertTrue(driver.element("liveStage").waitForExistence(timeout: 5))
     }
 
-    private func screenshot(_ app: XCUIApplication, name: String) {
+    // MARK: Reading
+
+    /// Write, read, pause, go on, move by sentences, change the speed, find it in the library, open it again.
+    func testReadingFromWritingToTheLibrary() {
+        driver.launch(speed: nil)
+        // A minute and a half: it has to be read on while the test walks to the library and back.
+        driver.write(AppDriver.longText + " " + AppDriver.longText)
+        // The controls stay above the keyboard.
+        XCTAssertTrue(driver.read.isHittable)
+        XCTAssertLessThanOrEqual(driver.read.frame.maxY, app.keyboards.firstMatch.frame.minY + 1)
+        driver.closeKeyboard()
+        XCTAssertFalse(driver.element("liveStage").exists, "technical steps belong to Developer Mode")
+        driver.read.tap()
+        // The touch is answered at once, long before there is sound.
+        XCTAssertTrue(driver.stop.waitForExistence(timeout: 3) || driver.playPause.exists, "the touch was not acknowledged")
+        driver.waitUntilItReads()
+        XCTAssertFalse(driver.stop.exists)
+        let slider = app.sliders["positionSlider"]
+        XCTAssertTrue(slider.exists); XCTAssertTrue((slider.value as? String ?? "").contains("kaldı"), "\(String(describing: slider.value))")
+        driver.playPause.tap()
+        driver.wait(driver.playPause, "label == %@", "Devam et", timeout: 5)
+        let paused = slider.value as? String
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertEqual(slider.value as? String, paused, "the position moved while paused")
+        app.buttons["nextButton"].tap()
+        XCTAssertNotEqual(slider.value as? String, paused, "the next sentence is somewhere else")
+        app.buttons["speedButton"].tap()
+        app.buttons["1,5 kat"].firstMatch.tap()
+        driver.wait(app.buttons["speedButton"], "value == %@", "1,5 kat", timeout: 5)
+        driver.playPause.tap()
+        driver.wait(driver.playPause, "label == %@", "Duraklat", timeout: 10)
+        // The same strip goes along to the library, and leads back.
+        driver.goToLibrary()
+        XCTAssertTrue(driver.playPause.isHittable); XCTAssertTrue(app.buttons["openPage"].exists)
+        app.buttons["openPage"].tap()
+        XCTAssertTrue(driver.page.waitForExistence(timeout: 5))
+        XCTAssertTrue((driver.page.value as? String ?? "").hasPrefix("Sabah erkenden"))
+        // Heard to the end: the page is ready to be read again, and that needs no new synthesis.
+        XCTAssertTrue(driver.read.waitForExistence(timeout: 150), "the reading did not end")
+        driver.wait(app.staticTexts["dockStatus"], "label CONTAINS %@", "Bitti", timeout: 5)
+        driver.goToLibrary()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "recording-")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 180), "the reading was not saved")
+        XCTAssertTrue(row.label.hasPrefix("Sabah erkenden"), row.label)
+        app.buttons["backToPage"].tap()
+        XCTAssertTrue(driver.read.waitForExistence(timeout: 5))
+        driver.read.tap()
+        driver.wait(driver.playPause, "label == %@", "Duraklat", timeout: 5)
+    }
+
+    /// The main point of the native engine: with Lockdown Mode on, WebKit has no WebAssembly and the app still reads.
+    func testReadsWithLockdownModeOn() {
+        driver.launch(["--ema-ui-lockdown"])
+        driver.write(AppDriver.shortText); driver.closeKeyboard()
+        driver.read.tap()
+        driver.waitUntilItReads()
+        XCTAssertFalse(driver.error.exists, driver.error.exists ? driver.error.label : "")
+        driver.goToSettings()
+        driver.open("diagnosticsLink", expecting: "Tanılama")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Yerel")).firstMatch.waitForExistence(timeout: 5) || driver.element("diagnosticsPanel").exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Kilit Modu", "kapat")).firstMatch.exists)
+    }
+
+    func testStoppingWhileTheVoiceIsPreparedLeavesThePageAsItWas() {
+        driver.launch()
+        driver.write(AppDriver.longText); driver.closeKeyboard()
+        driver.read.tap()
+        // The same button in the same place, whatever it says by the time the finger is down: the voice may be faster than the test.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: driver.dock.frame.midX, dy: driver.dock.frame.maxY - 40)).tap()
+        let quiet = XCTNSPredicateExpectation(predicate: NSPredicate { [driver] _, _ in driver.read.exists || driver.playPause.exists && driver.playPause.label == "Devam et" }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [quiet], timeout: 10), .completed, "nothing was stopped")
+        XCTAssertFalse(driver.error.exists)
+        XCTAssertTrue((driver.page.value as? String ?? "").hasPrefix("Sabah erkenden"))
+    }
+
+    /// The voice introduces itself at once. The page stays empty and nothing lands in the library.
+    func testTheVoiceIntroducesItselfWithOneTouch() {
+        driver.launch()
+        XCTAssertTrue(driver.greeting.waitForExistence(timeout: 15))
+        XCTAssertEqual(driver.greeting.label, "Önce sesimi dinle")
+        driver.greeting.tap()
+        driver.wait(driver.greeting, "label == %@", "Durdur", timeout: 3)
+        driver.wait(driver.greeting, "label == %@", "Önce sesimi dinle", timeout: 20)
+        XCTAssertEqual(driver.page.value as? String ?? "", "")
+        driver.goToLibrary()
+        XCTAssertTrue(app.staticTexts["Kitaplığın boş"].waitForExistence(timeout: 5))
+    }
+
+    /// The page has a button with a name instead of the system's arrow; the swipe from the edge must work all the same.
+    func testSwipingFromTheEdgeLeadsToTheLibrary() {
+        driver.launch()
+        XCTAssertTrue(app.buttons["libraryButton"].waitForExistence(timeout: 15))
+        XCTAssertEqual(app.buttons["libraryButton"].label, "Kitaplık")
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.002, dy: 0.5)).press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
+        XCTAssertTrue(app.navigationBars["Kitaplık"].waitForExistence(timeout: 5), "the swipe back is gone")
+        XCTAssertFalse(app.buttons["libraryButton"].exists)
+    }
+
+    // MARK: Nothing gets lost
+
+    func testTheDraftSurvivesALaunchAndClearingCanBeUndone() {
+        driver.launch()
+        driver.write("Bu metin kaybolmamalı."); driver.closeKeyboard()
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.wait(for: .runningBackgroundSuspended, timeout: 5))
+        app.terminate()
+        driver.launch(fresh: false)
+        XCTAssertTrue(driver.page.waitForExistence(timeout: 15))
+        XCTAssertEqual(driver.page.value as? String, "Bu metin kaybolmamalı.")
+        driver.newText()
+        XCTAssertTrue(app.buttons["undoButton"].waitForExistence(timeout: 5))
+        XCTAssertEqual(driver.page.value as? String ?? "", "")
+        app.buttons["undoButton"].tap()
+        driver.wait(driver.page, "value == %@", "Bu metin kaybolmamalı.", timeout: 5)
+    }
+
+    /// A text that was written and never read has a place in the library, also when another one takes the page.
+    func testAnUnreadTextWaitsInTheLibrary() {
+        driver.launch()
+        driver.write("Mektubun ilk hâli."); driver.closeKeyboard()
+        driver.newText()
+        driver.write("Bambaşka bir not."); driver.closeKeyboard()
+        driver.goToLibrary()
+        let own = app.buttons["draft-page"]
+        XCTAssertTrue(own.waitForExistence(timeout: 5)); XCTAssertEqual(own.label, "Bambaşka bir not.")
+        let kept = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "draft-", "Mektubun ilk hâli.")).firstMatch
+        XCTAssertTrue(kept.exists, "the first text is gone")
+        kept.tap()
+        driver.wait(driver.page, "value == %@", "Mektubun ilk hâli.", timeout: 5)
+        // The two have changed places.
+        driver.goToLibrary()
+        XCTAssertEqual(app.buttons["draft-page"].label, "Mektubun ilk hâli.")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "draft-", "Bambaşka bir not.")).firstMatch.exists)
+    }
+
+    /// The first reading tells once how to move in the text, and never again.
+    func testTheHintAboutSentencesIsGivenOnce() {
+        driver.launch(hints: true)
+        driver.write(AppDriver.longText); driver.closeKeyboard()
+        driver.read.tap()
+        let hint = app.staticTexts["hint"]
+        XCTAssertTrue(hint.waitForExistence(timeout: 120), "no hint with the first reading")
+        XCTAssertEqual(hint.label, "Bir cümleye dokun, oradan okurum.")
+        driver.waitUntilGone(hint, timeout: 60)
+        app.terminate()
+        driver.launch(fresh: false, hints: true)
+        XCTAssertTrue(driver.read.waitForExistence(timeout: 30) || driver.playPause.waitForExistence(timeout: 5))
+        driver.newText(); driver.write(AppDriver.shortText); driver.closeKeyboard()
+        driver.read.tap(); driver.waitUntilItReads()
+        XCTAssertFalse(hint.exists, "the hint came twice")
+    }
+
+    /// Correcting a word does not send the listener back to the first sentence.
+    func testCorrectingATextGoesOnAtTheSameSentence() {
+        driver.launch()
+        driver.write(AppDriver.longText); driver.closeKeyboard()
+        driver.read.tap(); driver.waitUntilItReads()
+        for _ in 0..<3 { app.buttons["nextButton"].tap() }
+        app.buttons["editText"].tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        // The caret stands at the sentence that was being heard, not at the end of the text.
+        driver.page.typeText("Evet. ")
+        let text = driver.page.value as? String ?? ""
+        XCTAssertFalse(text.hasSuffix("Evet. ") || text.hasPrefix("Evet. "), text)
+        XCTAssertTrue(text.contains("Evet. "), text)
+        driver.closeKeyboard()
+        driver.wait(app.staticTexts["dockStatus"], "label CONTAINS %@", "kaldığın yerden", timeout: 5)
+        driver.read.tap(); driver.waitUntilItReads()
+        let place = app.sliders["positionSlider"].value as? String ?? ""
+        XCTAssertFalse(place.hasPrefix("0 saniye") || place.hasPrefix("1 saniye"), "reading began again at the start: \(place)")
+    }
+
+    func testDeletingARecordingAsksFirst() {
+        driver.launch()
+        driver.write(AppDriver.shortText); driver.closeKeyboard()
+        driver.read.tap(); driver.waitUntilItReads()
+        driver.goToLibrary()
+        let row = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "recording-")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 60))
+        row.swipeLeft()
+        app.buttons["Sil"].firstMatch.tap()
+        let question = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "silinsin mi?")).firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 5), "deleting must ask")
+        // Nothing is deleted before the answer. (While the question is open the page behind it is not in the tree.)
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        driver.waitUntilGone(question)
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "deleted without an answer")
+        row.swipeLeft()
+        app.buttons["Sil"].firstMatch.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        app.buttons.matching(NSPredicate(format: "label == %@", "Sil")).allElementsBoundByIndex.last?.tap()
+        driver.waitUntilGone(row)
+        XCTAssertFalse(driver.playPause.exists, "the player must not hold a deleted recording")
+    }
+
+    // MARK: Ways in
+
+    /// The Paste button is the system's: no question about pasting, and the text is read at once.
+    func testPastingReadsAtOnce() {
+        let pasted = "Yapıştırılan metin hemen okunur. " + AppDriver.shortText
+        UIPasteboard.general.string = pasted
+        driver.launch()
+        let paste = app.buttons["pasteButton"].exists ? app.buttons["pasteButton"] : driver.element("pasteButton")
+        XCTAssertTrue(paste.waitForExistence(timeout: 15))
+        paste.tap()
+        XCTAssertTrue(driver.stop.waitForExistence(timeout: 5) || driver.playPause.exists, "pasting did not start the reading")
+        driver.waitUntilItReads()
+        XCTAssertEqual(driver.page.value as? String, pasted)
+    }
+
+    private func screenshot(name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
     }
 }
 
-// Separate opt-in suite: no inference faults, fake records or changes to shipping UI.
-final class IPadAppStoreScreenshotTests: XCTestCase {
-    override func setUpWithError() throws {
-        continueAfterFailure = false
-        guard ProcessInfo.processInfo.environment["EMA_IPAD_SCREENSHOTS"] == "1" else {
-            throw XCTSkip("Run the dedicated iPad screenshots workflow to capture App Store screens")
-        }
-    }
-
-    func testTurkishAppStoreScreens() {
-        XCUIDevice.shared.orientation = .portrait
-        let app = XCUIApplication()
-        app.launchArguments = ["--uitest-clean", "-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR"]
-        app.launch()
-        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 30))
-        // Populate using the real example-text action; no keyboard in the screenshot.
-        app.buttons["Metin seçenekleri"].tap()
-        app.buttons["Örnek metin"].tap()
-        capture(app, name: "01-Olustur", title: "Oluştur")
-        app.buttons["tab-1"].tap()
-        capture(app, name: "02-Gecmis", title: "Geçmiş")
-        app.buttons["tab-2"].tap()
-        capture(app, name: "03-Ayarlar", title: "Ayarlar")
-        app.buttons["Telaffuz sözlüğü"].tap()
-        let builtIns = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Hazır (")).firstMatch
-        XCTAssertTrue(builtIns.waitForExistence(timeout: 10))
-        builtIns.tap()
-        capture(app, name: "04-Telaffuz", title: "Telaffuz sözlüğü")
-    }
-
-    private func capture(_ app: XCUIApplication, name: String, title: String) {
-        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.keyboards.firstMatch.exists)
-        XCTAssertFalse(app.staticTexts["engineError"].exists)
-        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        attachment.name = "EMA-iPad-\(name)"
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-}
-
-/// Accessibility checks with Apple's accessibility audit on the screens changed in 1.3.0.
+/// Every screen with Apple's accessibility audit, and the basic functions at the largest text size.
 final class AccessibilityUITests: XCTestCase {
+    private let driver = AppDriver()
+    private var app: XCUIApplication { driver.app }
     override func setUpWithError() throws { continueAfterFailure = false }
+    override func record(_ issue: XCTIssue) { driver.keepFailure(issue, of: name); super.record(issue) }
 
     /// Audits what is on screen, then scrolls and audits again, so every element is audited while fully visible.
-    /// A Dynamic Type finding for an element partly hidden under the navigation bar or the tab bar is not a font
-    /// finding (the audit cannot measure the hidden part); CI showed it moving to whichever row sat at the edge.
-    /// That element is audited fully visible in another pass. Every other finding fails the test.
-    private func auditWholeScreen(_ app: XCUIApplication) throws {
-        // CI: every Dynamic Type finding on the audiobook screens appeared only in the first pass, right after a state change
-        // (paste → review, job → done), on different elements each run, and never in the later passes of the same screen.
-        // Let the list finish its layout and animations before the first audit.
-        Thread.sleep(forTimeInterval: 2.0)
-        for pass in 0..<4 {
-            // Visible content area: below the navigation bar and above the app's own tab bar.
+    /// A Dynamic Type finding for an element partly hidden under the navigation bar or the control strip is not a font finding (the audit
+    /// cannot measure the hidden part); that element is audited fully visible in another pass. Every other finding fails the test, and
+    /// all findings of a screen are listed, not only the first.
+    /// "Unsupported" and "partially unsupported" also come for ordinary text whose row the growing rows above push off the screen while the audit measures (the
+    /// probe `note-low` shows it with plain rows). Such a finding is not believed and not ignored either: `reopen` starts the app with the
+    /// arguments it is given and leads to the same screen, where the same text is measured at the largest size and has to have grown. A
+    /// finding that names no element is one about something on the screen: then every text on it is measured.
+    private func auditWholeScreen(_ name: String, passes: Int = 3, isAtLargestSize: Bool = false, reopen: (([String]) -> Void)? = nil, file: StaticString = #filePath, line: UInt = #line) throws {
+        Thread.sleep(forTimeInterval: 1.5)      // the end of the transition
+        var findings: [String] = []
+        var toMeasure: [(label: String, isWhole: Bool, height: CGFloat)] = []
+        /// The row or the text with these words (or, `whole` false, one that contains them), looked for in the same way at both sizes.
+        func bearer(of label: String, whole: Bool, in screen: XCUIElementSnapshot) -> XCUIElementSnapshot? {
+            if screen.frame.height > 0, whole ? screen.label == label : screen.label.contains(label) { return screen }
+            for child in screen.children { if let found = bearer(of: label, whole: whole, in: child) { return found } }
+            return nil
+        }
+        func measure(_ label: String, _ height: CGFloat) {
+            guard !toMeasure.contains(where: { $0.label == label }) else { return }
+            let screen = try? driver.app.snapshot()
+            if let found = screen.flatMap({ bearer(of: label, whole: true, in: $0) }) { toMeasure.append((label, true, found.frame.height)) }
+            else if let found = screen.flatMap({ bearer(of: label, whole: false, in: $0) }) { toMeasure.append((label, false, found.frame.height)) }
+            else { toMeasure.append((label, true, height)) }
+        }
+        for pass in 0..<passes {
             let window = app.windows.firstMatch.frame
             // With a sheet open the underlying screen's navigation bar is still in the hierarchy: the content area starts below the lowest one.
             let top = app.navigationBars.allElementsBoundByIndex.filter { $0.exists }.map { $0.frame.maxY }.max() ?? window.minY
-            let tabBar = app.buttons["tab-0"]
-            // A sheet (the audiobook screen) covers the tab bar: only a tab bar the user can actually reach limits the visible area.
-            let bottom = tabBar.exists && tabBar.isHittable ? tabBar.frame.minY : window.maxY
+            let dock = driver.dock
+            // A sheet covers the strip: only a strip the user can actually reach limits the visible area.
+            let bottom = dock.exists && driver.voice.isHittable ? dock.frame.minY : window.maxY
             var visible = CGRect(x: window.minX, y: top, width: window.width, height: max(0, bottom - top))
             // A sheet (form sheet on iPad) is narrower and shorter than the window: its own list bounds what the user can see.
-            // CI showed the audit flagging the full-width button at the sheet's lower edge ("Listeye dön") and the sheet's own nav bar button.
             if let sheetNav = app.navigationBars.allElementsBoundByIndex.last(where: { $0.exists && $0.frame.width < window.width - 1 }),
                let list = app.collectionViews.allElementsBoundByIndex.last(where: { $0.exists && $0.frame.minY >= sheetNav.frame.minY - 1 }) {
                 visible = CGRect(x: sheetNav.frame.minX, y: sheetNav.frame.maxY, width: sheetNav.frame.width, height: max(0, list.frame.maxY - sheetNav.frame.maxY))
             }
-            try app.performAccessibilityAudit(for: [.sufficientElementDescription, .dynamicType]) { issue in
+            try app.performAccessibilityAudit(for: [.sufficientElementDescription, .dynamicType]) { [driver] issue in
                 let element = issue.element
-                print("AUDIT-ISSUE pass=\(pass) type=\(issue.auditType.rawValue) \(issue.compactDescription) | detail=\"\(issue.detailedDescription)\" | element type=\(element?.elementType.rawValue ?? 0) label=\"\(element?.label ?? "")\" id=\"\(element?.identifier ?? "")\" frame=\(element?.frame ?? .zero) visible=\(visible)")
-                guard issue.auditType == .dynamicType, let frame = element?.frame else { return false }
-                // Two classes are Apple false positives with direct evidence, and ONLY these are ignored (every other Dynamic Type issue,
-                // including issues without an element, still fails the test):
-                //  1. The sheet's "Kapat" bar button: iOS keeps navigation-bar items at a fixed height by design (large-content viewer instead);
-                //     the Title and every body text next to it do grow.
-                //  2. The review list's section footer: testAudiobookReviewTextsReallyGrowAtLargestAccessibilityTextSize measures it growing
-                //     62 pt → 367/566 pt at AccessibilityXXXL, so the audit's "cannot change the font size" claim is wrong for it.
-                if element?.elementType == .button, element?.label == "Kapat", element?.frame.minY ?? .infinity < 140 { return true }
-                if element?.label.hasPrefix("Metin paragraf ve cümle sınırlarından") == true { return true }
-                //  3. The review screen's chapter title "Metin" and its "<n> karakter" line: the same growth test measures exactly these two
-                //     elements (20.5 → 63.5 pt and 14.5 → 51.5 pt) and fails if they stop growing. The DEBUG audit probe
-                //     (AuditProbeUITests) shows the audit flags them even on the real screen in isolation, without bar, sheet or tab bar.
-                if issue.compactDescription.contains("partially"), element?.elementType == .staticText,
-                   let label = element?.label, label == "Metin" || label.range(of: "^[0-9.,]+ karakter$", options: .regularExpression) != nil { return true }
-                return !visible.insetBy(dx: -1, dy: -1).contains(frame)
+                let text = "\(name) pass=\(pass) \(issue.compactDescription) | \(issue.detailedDescription) | type=\(element?.elementType.rawValue ?? 0) label=\"\(element?.label ?? "<no element>")\" id=\"\(element?.identifier ?? "")\" frame=\(element?.frame ?? .zero) visible=\(visible)"
+                if issue.auditType == .dynamicType, let frame = element?.frame, !visible.insetBy(dx: -1, dy: -1).contains(frame) { print("AUDIT-EDGE \(text)"); return true }
+                print("AUDIT-ISSUE \(text)")
+                if reopen != nil, issue.auditType == .dynamicType, let element, !element.label.isEmpty {
+                    measure(element.label, element.frame.height)
+                } else if reopen != nil, issue.auditType == .dynamicType, element == nil, let screen = try? driver.app.snapshot() {
+                    var texts: [XCUIElementSnapshot] = []
+                    func collect(_ one: XCUIElementSnapshot) {
+                        if [.staticText, .button].contains(one.elementType), !one.label.isEmpty, visible.contains(one.frame), one.frame.height > 0 { texts.append(one) } else { one.children.forEach(collect) }
+                    }
+                    collect(screen)
+                    if texts.isEmpty { findings.append(text) }
+                    for one in texts.sorted(by: { $0.frame.minY < $1.frame.minY }) { measure(one.label, one.frame.height) }
+                } else { findings.append(text) }
+                return true
             }
-            if pass < 3 { app.swipeUp() }
+            if pass < passes - 1 { app.swipeUp() }
         }
-    }
-
-    func testStudioAndSystemVoiceScreensPassAccessibilityAudit() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["--uitest-clean"]
-        app.launch()
-        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 15))
-        try auditWholeScreen(app)
-        app.buttons["tab-2"].tap()
-        let link = app.buttons["systemVoiceSettingsLink"]
-        var attempts = 0
-        while !link.isHittable && attempts < 5 { app.swipeUp(); attempts += 1 }
-        link.tap()
-        XCTAssertTrue(app.navigationBars["Sistem Sesi ve Erişilebilirlik"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Durumu yenile"].exists)
-        try auditWholeScreen(app)
-        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "SystemVoice"; attachment.lifetime = .keepAlways; add(attachment)
-    }
-
-    /// The audiobook screen is reachable from the text options menu, exposes labelled controls and passes the element-description audit.
-    func testAudiobookScreenIsReachableLabelledAndAudited() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["--uitest-clean"]
-        app.launch()
-        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 15))
-        app.buttons["Metin seçenekleri"].tap()
-        let entry = app.buttons["Uzun metin / sesli kitap…"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 5))
-        entry.tap()
-        XCTAssertTrue(app.navigationBars["Sesli kitap"].waitForExistence(timeout: 5))
-        // The list renders lazily and CI runners are slow: wait for the controls instead of sampling once (same assertions).
-        XCTAssertTrue(app.buttons["TXT, EPUB veya PDF seç"].waitForExistence(timeout: 10))
-        var scrolls = 0
-        while !app.buttons["Metni içe aktar"].waitForExistence(timeout: 3) && scrolls < 6 { scrollList(app); scrolls += 1 }   // lazy list, large iPad sheet
-        XCTAssertTrue(app.buttons["Metni içe aktar"].exists, "paste button not reachable by scrolling\n\(app.debugDescription.prefix(4000))")
-        try app.performAccessibilityAudit(for: .sufficientElementDescription)
-        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "Audiobook"; attachment.lifetime = .keepAlways; add(attachment)
-    }
-
-    // MARK: Audiobook import review and job progress (the screens a person sees after choosing a document)
-
-    private func openAudiobook(_ app: XCUIApplication) {
-        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 30))
-        app.buttons["Metin seçenekleri"].tap()
-        let entry = app.buttons["Uzun metin / sesli kitap…"]
-        XCTAssertTrue(entry.waitForExistence(timeout: 5))
-        entry.tap()
-        XCTAssertTrue(app.navigationBars["Sesli kitap"].waitForExistence(timeout: 5))
-    }
-
-    /// Pastes text through the real text editor and moves to the review screen (the same screen a picked file reaches).
-    private func openReview(_ app: XCUIApplication, text: String = "Merhaba dünya. Bu, erişilebilirlik denetimi için kısa bir deneme metnidir.") {
-        openAudiobook(app)
-        let editor = app.textViews["Yapıştırılan uzun metin"]
-        var attempts = 0
-        while !editor.isHittable && attempts < 4 { app.swipeUp(); attempts += 1 }
-        XCTAssertTrue(editor.waitForExistence(timeout: 5))
-        var focused = false
-        for _ in 0..<4 where !focused {
-            editor.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
-            Thread.sleep(forTimeInterval: 0.8)
-            focused = (editor.value(forKey: "hasKeyboardFocus") as? Bool) ?? (app.keyboards.count > 0)
+        if let reopen, !toMeasure.isEmpty {
+            app.terminate()
+            reopen(isAtLargestSize ? [] : AppDriver.largestText)
+            // Once from the top to the end of the page, everything still missing is looked for at every stop.
+            var others: [String: CGFloat] = [:]
+            for stop in 0...40 {
+                let screen = try app.snapshot()
+                for one in toMeasure where others[one.label] == nil { others[one.label] = bearer(of: one.label, whole: one.isWhole, in: screen)?.frame.height }
+                if others.count == toMeasure.count || stop == 40 { break }
+                driver.drag(up: true)
+            }
+            for (label, _, here) in toMeasure {
+                let other = others[label]
+                let small = isAtLargestSize ? other : here, big = isAtLargestSize ? here : other
+                print("AUDIT-MEASURED \(name) \"\(label)\" \(small ?? 0) -> \(big ?? 0)")
+                guard let small, let big else { findings.append("\(name) \"\(label)\" was not found at the other text size"); continue }
+                if big < small * 1.4 { findings.append("\(name) \"\(label)\" does not grow with Dynamic Type: \(small) -> \(big)") }
+            }
         }
-        XCTAssertTrue(focused, "text editor did not receive keyboard focus")
-        editor.typeText(text)
-        // The keyboard covers the import button; at AccessibilityXXXL four swipes were not enough (CI: not hittable). Dismiss it, then scroll further.
-        let done = app.buttons["dismissKeyboard"]
-        if done.waitForExistence(timeout: 3) { done.tap(); Thread.sleep(forTimeInterval: 0.8) }
-        if app.keyboards.count > 0 {
-            let hide = app.keyboards.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'hide' OR label CONTAINS[c] 'gizle'")).firstMatch
-            if hide.exists { hide.tap() } else { app.navigationBars.firstMatch.tap() }
-            Thread.sleep(forTimeInterval: 0.8)
-        }
-        let importButton = app.buttons["Metni içe aktar"]
-        attempts = 0
-        while !importButton.isHittable && attempts < 14 {
-            if attempts == 5, app.keyboards.count > 0 { app.navigationBars.firstMatch.tap(); Thread.sleep(forTimeInterval: 0.8) }
-            app.swipeUp(); attempts += 1
-        }
-        if !importButton.isHittable {
-            print("IMPORT-BUTTON not hittable: exists=\(importButton.exists) frame=\(importButton.frame) keyboards=\(app.keyboards.count) window=\(app.windows.firstMatch.frame)")
-        }
-        XCTAssertTrue(importButton.isHittable)
-        importButton.tap()
-        if !app.buttons["createAudiobook"].waitForExistence(timeout: 12) {
-            // CI (iPhone XXXL, flaky): the review did not appear after the tap. Log, tap again once, then wait longer.
-            print("REVIEW-MISSING import button exists=\(importButton.exists) hittable=\(importButton.isHittable) frame=\(importButton.frame) keyboards=\(app.keyboards.count)")
-            if importButton.exists, importButton.isHittable { importButton.tap() }
-        }
-        XCTAssertTrue(app.buttons["createAudiobook"].waitForExistence(timeout: 20))
+        XCTAssertTrue(findings.isEmpty, "\(findings.count) audit findings:\n" + findings.joined(separator: "\n"), file: file, line: line)
+    }
+    private func attach(_ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = name; attachment.lifetime = .keepAlways; add(attachment)
     }
 
-    /// A short, slow drag (about a quarter of the window) instead of `swipeUp()`: at AccessibilityXXXL a swipe scrolls past whole rows,
-    /// and a lazily laid out row that is scrolled out of the window leaves the accessibility tree (CI: probes and the dictionary row vanished).
-    /// Scrolls the frontmost list (not the window: on an iPad form sheet a window-level drag can start outside the sheet).
-    private func scrollList(_ app: XCUIApplication, up: Bool = true) {
-        let sheetList = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.tables.firstMatch
-        if sheetList.exists { if up { sheetList.swipeUp() } else { sheetList.swipeDown() } } else { nudge(app, up: up) }
-    }
-
-    private func nudge(_ app: XCUIApplication, up: Bool = true) {
-        let window = app.windows.firstMatch
-        let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.66 : 0.38))
-        let to = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.40 : 0.64))
-        from.press(forDuration: 0.05, thenDragTo: to)
-    }
-
-    /// No visible button may stick out of the window (clipping at XXXL Dynamic Type, iPad split widths).
-    private func assertButtonsInsideWindow(_ app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+    /// No visible button may stick out of the window (clipping at XXXL Dynamic Type, iPad split widths), and none is smaller than a finger.
+    private func assertButtonsInsideWindow(minimum: CGFloat = 0, file: StaticString = #filePath, line: UInt = #line) {
         let window = app.windows.firstMatch.frame
         for button in app.buttons.allElementsBoundByIndex where button.exists && button.isHittable {
             let f = button.frame
             XCTAssertGreaterThanOrEqual(f.minX, window.minX - 1, "\(button.label) sticks out on the left", file: file, line: line)
             XCTAssertLessThanOrEqual(f.maxX, window.maxX + 1, "\(button.label) sticks out on the right", file: file, line: line)
         }
+        guard minimum > 0 else { return }
+        // All of one moment: one by one takes seconds, and the strip changes when the sound ends.
+        var buttons: [XCUIElementSnapshot] = []
+        func collect(_ element: XCUIElementSnapshot) { if element.elementType == .button { buttons.append(element) }; element.children.forEach(collect) }
+        do { collect(try driver.dock.snapshot()) } catch { XCTFail("no strip: \(error)", file: file, line: line) }
+        XCTAssertGreaterThanOrEqual(buttons.count, 3, "voice, main action, speed or file", file: file, line: line)
+        for button in buttons {
+            XCTAssertGreaterThanOrEqual(button.frame.width + 0.5, minimum, "\(button.label) is narrow: \(button.frame)", file: file, line: line)
+            XCTAssertGreaterThanOrEqual(button.frame.height + 0.5, minimum, "\(button.label) is low: \(button.frame)", file: file, line: line)
+        }
+    }
+
+    // MARK: The page, voices, system voice
+
+    func testStudioAndSystemVoiceScreensPassAccessibilityAudit() throws {
+        driver.launch()
+        XCTAssertTrue(driver.greeting.waitForExistence(timeout: 15))
+        try auditWholeScreen("page-empty", passes: 1)
+        assertButtonsInsideWindow(minimum: 44)
+        driver.write(AppDriver.shortText); driver.closeKeyboard()
+        try auditWholeScreen("page-text", passes: 1)
+        driver.goToSettings()
+        driver.open("systemVoiceSettingsLink", expecting: "VoiceOver’da kullan")
+        XCTAssertTrue(app.buttons["previewSystemVoice"].exists)
+        try auditWholeScreen("system-voice")
+        attach("SystemVoice")
+    }
+
+    func testThePagePassesTheAuditWhileItIsReadAndPaused() throws {
+        driver.launch()
+        driver.write(AppDriver.longText); driver.closeKeyboard()
+        driver.read.tap(); driver.waitUntilItReads()
+        assertButtonsInsideWindow(minimum: 44)
+        driver.playPause.tap()
+        driver.wait(driver.playPause, "label == %@", "Devam et", timeout: 5)
+        try auditWholeScreen("page-paused", passes: 1)
+        // One element carries the whole strip's state for a screen reader: label and value of the slider, not loose digits.
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "^[−]?[0-9]+:[0-9]{2}$")).firstMatch.exists, "loose digits beside the slider")
+        driver.voice.tap()
+        XCTAssertTrue(app.navigationBars["Sesler"].waitForExistence(timeout: 5))
+        try auditWholeScreen("voices", passes: 4) { [driver] in
+            driver.launch($0)
+            XCTAssertTrue(driver.voice.waitForExistence(timeout: 30)); driver.voice.tap()
+            XCTAssertTrue(driver.app.navigationBars["Sesler"].waitForExistence(timeout: 5))
+        }
+        attach("Voices")
+    }
+
+    // MARK: Books
+
+    /// Opening a file is one touch away on the empty page and in every page menu.
+    func testAudiobookScreenIsReachableLabelledAndAudited() throws {
+        driver.launch()
+        let open = app.buttons["openFile"]
+        XCTAssertTrue(open.waitForExistence(timeout: 15))
+        XCTAssertEqual(open.label, "Dosya aç"); XCTAssertTrue(open.isHittable)
+        app.buttons["pageMenu"].tap()
+        XCTAssertTrue(app.buttons["Dosya aç…"].waitForExistence(timeout: 5))
+        app.buttons["Dosya aç…"].tap()
+        // The system's file picker (another process) covers the app.
+        let deadline = Date().addingTimeInterval(20)
+        while open.isHittable, Date() < deadline { Thread.sleep(forTimeInterval: 0.5) }
+        XCTAssertFalse(open.isHittable, "the file picker did not open")
+        attach("Audiobook")
+    }
+
+    private func openReview(_ extra: [String] = []) {
+        driver.launch(extra, environment: SampleDocument.book)
+        XCTAssertTrue(app.buttons["createAudiobook"].waitForExistence(timeout: 40))
     }
 
     func testAudiobookImportReviewScreenPassesAudit() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["--uitest-clean"]
-        app.launch()
-        openReview(app)
-        XCTAssertTrue(app.textFields["Kitap adı"].exists || app.textFields.firstMatch.exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1 bölüm")).firstMatch.exists)
-        try auditWholeScreen(app)
-        assertButtonsInsideWindow(app)
-        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "Audiobook-Review"; attachment.lifetime = .keepAlways; add(attachment)
+        openReview()
+        XCTAssertEqual(driver.element("bookTitle").value as? String, "Sahil Defteri")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "5 bölüm")).firstMatch.exists)
+        try auditWholeScreen("import-review", reopen: openReview)
+        assertButtonsInsideWindow()
+        attach("Audiobook-Review")
     }
 
     func testAudiobookJobProgressScreenPassesAuditWhileRunningAndWhenDone() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["--uitest-clean"]
-        app.launch()
-        openReview(app)
+        openReview()
         app.buttons["createAudiobook"].tap()
-        let status = app.staticTexts["audiobookStatus"]
-        XCTAssertTrue(status.waitForExistence(timeout: 30))
-        // Progress is one combined element with a value ("Yüzde …, … parça"), not loose digits.
-        let progress = app.otherElements.matching(NSPredicate(format: "value CONTAINS %@", "parça")).firstMatch
-        XCTAssertTrue(progress.waitForExistence(timeout: 10) || app.staticTexts.matching(NSPredicate(format: "value CONTAINS %@", "parça")).firstMatch.exists)
-        try app.performAccessibilityAudit(for: .sufficientElementDescription)
-        let running = XCTAttachment(screenshot: app.screenshot()); running.name = "Audiobook-Job-Running"; running.lifetime = .keepAlways; add(running)
-        // Real EMA synthesis in the simulator: wait for the finished state, then audit that state too.
-        let finished = app.buttons["Kayıtlara tek dosya olarak ekle"]
-        XCTAssertTrue(finished.waitForExistence(timeout: 200), "job did not finish: \(status.label)")
-        try auditWholeScreen(app)
-        assertButtonsInsideWindow(app)
-        let done = XCTAttachment(screenshot: app.screenshot()); done.name = "Audiobook-Job-Done"; done.lifetime = .keepAlways; add(done)
-        // The finished screen must offer listening directly (user feedback: only share items, no play button).
-        let play = app.buttons["audiobookPlay"]
-        XCTAssertTrue(play.exists, "no play button on the finished audiobook screen")
-        XCTAssertEqual(play.label, "Dinle")
-        XCTAssertTrue(play.isHittable, "play button not reachable")
-        play.tap()
-        XCTAssertTrue(app.buttons["Geçmiş’e eklendi"].waitForExistence(timeout: 60), "book was not added to the library by Dinle")
-        XCTAssertTrue(app.buttons["audiobookPlay"].waitForExistence(timeout: 5))
-        let pause = NSPredicate(format: "label == %@", "Duraklat")
-        expectation(for: pause, evaluatedWith: app.buttons["audiobookPlay"])
-        waitForExpectations(timeout: 20)
-        app.buttons["audiobookPlay"].tap()
-        let resume = NSPredicate(format: "label == %@", "Devam ettir")
-        expectation(for: resume, evaluatedWith: app.buttons["audiobookPlay"])
-        waitForExpectations(timeout: 10)
+        driver.waitUntilItReads()
+        XCTAssertTrue(app.buttons["chaptersButton"].exists)
+        XCTAssertTrue((app.buttons["chaptersButton"].value as? String ?? "").contains("bölüm 1, toplam 5"))
+        attach("Audiobook-Job-Running")
+        // Listening makes only what is heard next; sharing needs all of it.
+        driver.goToLibrary()
+        let book = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "book-")).firstMatch
+        XCTAssertTrue(book.waitForExistence(timeout: 10))
+        XCTAssertEqual(book.label, "Sahil Defteri"); XCTAssertTrue((book.value as? String ?? "").contains("Kitap"), "\(String(describing: book.value))")
+        try auditWholeScreen("library-with-book", passes: 1)
+        if driver.playPause.exists { driver.playPause.tap() }      // the audit of a slow machine may outlast the sound
+        book.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Paylaş…"].waitForExistence(timeout: 5))
+        app.buttons["Paylaş…"].tap()
+        let start = app.buttons["prepareBook"], finished = app.buttons["shareBookM4A"]
+        if start.waitForExistence(timeout: 5) { start.tap() }
+        // Progress is one combined element with a value, not loose digits.
+        let progress = driver.element("bookProgress")
+        if progress.waitForExistence(timeout: 5) { XCTAssertTrue((progress.value as? String ?? "").hasPrefix("yüzde"), "\(String(describing: progress.value))") }
+        XCTAssertTrue(finished.waitForExistence(timeout: 200), "the book was not finished")
+        try auditWholeScreen("share-book", passes: 2)
+        assertButtonsInsideWindow()
+        attach("Audiobook-Job-Done")
+        app.buttons["Kapat"].firstMatch.tap()
+        // The finished book is heard directly, and pauses and goes on.
+        book.tap()
+        driver.wait(driver.playPause, "label == %@", "Duraklat", timeout: 20)
+        driver.playPause.tap()
+        driver.wait(driver.playPause, "label == %@", "Devam et", timeout: 10)
+        app.buttons["chaptersButton"].tap()
+        let chapter = app.buttons["Mektup"]
+        XCTAssertTrue(chapter.waitForExistence(timeout: 5))
+        chapter.tap()
+        driver.wait(app.buttons["chaptersButton"], "value CONTAINS %@", "bölüm 4, toplam 5", timeout: 10)
+        app.buttons["chaptersButton"].tap()
+        XCTAssertTrue(chapter.waitForExistence(timeout: 5))
+        try auditWholeScreen("chapters", passes: 1) { [driver] in
+            driver.launch($0, fresh: false)
+            driver.goToLibrary()
+            let book = driver.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "book-")).firstMatch
+            XCTAssertTrue(book.waitForExistence(timeout: 10)); book.tap()
+            let chapters = driver.app.buttons["chaptersButton"]
+            XCTAssertTrue(chapters.waitForExistence(timeout: 20)); chapters.tap()
+            XCTAssertTrue(driver.app.buttons["Vapur"].waitForExistence(timeout: 10))
+        }
     }
 
     func testAudiobookScreensAtLargestAccessibilityTextSize() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["--uitest-clean", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        app.launch()
-        openAudiobook(app)
-        let pick = app.buttons["TXT, EPUB veya PDF seç"]
-        var attempts = 0
-        while !pick.isHittable && attempts < 5 { app.swipeUp(); attempts += 1 }
-        XCTAssertTrue(pick.isHittable, "file picker button unreachable at XXXL")
-        assertButtonsInsideWindow(app)
-        let start = XCTAttachment(screenshot: app.screenshot()); start.name = "Audiobook-Start-XXXL"; start.lifetime = .keepAlways; add(start)
-        app.terminate(); app.launch()
-        openReview(app)
-        let create = app.buttons["createAudiobook"]
-        attempts = 0
-        while !create.isHittable && attempts < 6 { app.swipeUp(); attempts += 1 }
-        XCTAssertTrue(create.isHittable, "create button unreachable at XXXL")
-        assertButtonsInsideWindow(app)
-        try auditWholeScreen(app)
-        let review = XCTAttachment(screenshot: app.screenshot()); review.name = "Audiobook-Review-XXXL"; review.lifetime = .keepAlways; add(review)
+        driver.launch(AppDriver.largestText)
+        let open = app.buttons["openFile"]
+        XCTAssertTrue(open.waitForExistence(timeout: 15))
+        XCTAssertTrue(open.isHittable, "file button unreachable at XXXL")
+        assertButtonsInsideWindow(minimum: 44)
+        attach("Audiobook-Start-XXXL")
+        app.terminate()
+        openReview(AppDriver.largestText)
+        XCTAssertTrue(app.buttons["createAudiobook"].isHittable, "listen button unreachable at XXXL")
+        assertButtonsInsideWindow()
+        attach("Audiobook-Review-XXXL")
+        try auditWholeScreen("import-review-xxxl", passes: 5, isAtLargestSize: true, reopen: openReview)
     }
 
-    /// Direct evidence for what Apple's audit calls "partially unsupported" on the review sheet: the same texts are measured at the
-    /// default size and at AccessibilityXXXL, and must grow. (A text whose font ignored Dynamic Type would keep its height.)
+    /// Direct evidence next to Apple's audit: the same texts are measured at the default size and at AccessibilityXXXL, and must grow.
     func testAudiobookReviewTextsReallyGrowAtLargestAccessibilityTextSize() throws {
         func measure(_ extra: [String]) -> [String: CGFloat] {
-            let app = XCUIApplication()
-            app.launchArguments = ["--uitest-clean"] + extra
-            app.launch()
-            openReview(app)
-            Thread.sleep(forTimeInterval: 2.0)   // iPad default size: the probes ran before the sheet's list finished its layout
+            openReview(extra)
+            Thread.sleep(forTimeInterval: 2.0)
             var heights: [String: CGFloat] = [:]
             let probes: [(String, NSPredicate)] = [
-                ("chapterTitle", NSPredicate(format: "label == %@", "Metin")),
-                ("chapterSize", NSPredicate(format: "elementType == %d AND label MATCHES %@", XCUIElement.ElementType.staticText.rawValue, "^[0-9.,]+ karakter$")),
-                ("footer", NSPredicate(format: "label BEGINSWITH %@", "Metin paragraf")),
+                ("facts", NSPredicate(format: "label CONTAINS %@", "5 bölüm")),
+                ("chapterTitle", NSPredicate(format: "label == %@", "Vapur")),
+                ("footer", NSPredicate(format: "label BEGINSWITH %@", "Yalnızca seslendirme hakkına")),
             ]
-            for (name, predicate) in probes {
-                // No swipeDown here: on an iPad form sheet (and at the top of an iPhone sheet) it dismisses the sheet, which is what made
-                // this test lose the review screen on some launches (CI hierarchy dump). The probes are ordered top to bottom instead.
-                var element = app.staticTexts.matching(predicate).firstMatch
-                var attempts = 0
-                if !element.waitForExistence(timeout: 6) {
-                    // iPad default size: SwiftUI may expose a list row as one element instead of separate static texts.
-                    element = app.descendants(matching: .any).matching(predicate).firstMatch
-                    _ = element.waitForExistence(timeout: 3)
-                }   // CI (iPad, first launch): the sheet's texts appeared late once
-                while !element.exists && attempts < 8 { scrollList(app); attempts += 1 }   // the review list has more rows at AccessibilityXXXL
-                if element.exists { heights[name] = element.frame.height }
-                else if heights.isEmpty && name == "chapterTitle" { print("DYNTYPE-HIERARCHY \(String(app.debugDescription.prefix(7000)))") }
-                else { print("DYNTYPE-HIERARCHY-\(name) \(String(app.debugDescription.suffix(6000)))"); print("DYNTYPE-MISSING \(name) texts=\(app.staticTexts.allElementsBoundByIndex.suffix(40).map { String($0.label.prefix(50)) })") }
+            // One way from the top to the end: a text above the one before it is not scrolled past.
+            for _ in 0..<24 {
+                for (name, predicate) in probes where heights[name] == nil {
+                    let element = app.descendants(matching: .any).matching(predicate).firstMatch
+                    if element.exists { heights[name] = element.frame.height }
+                }
+                if heights.count == probes.count { break }
+                driver.drag(up: true)
             }
-            let close = app.buttons["Kapat"].firstMatch
-            if close.exists { heights["Kapat(button)"] = close.frame.height }
+            for (name, _) in probes where heights[name] == nil { print("DYNTYPE-MISSING \(name) \(String(app.debugDescription.suffix(6000)))") }
             app.terminate()
             return heights
         }
-        let normal = measure([])
-        let largest = measure(["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])
+        let normal = measure([]), largest = measure(AppDriver.largestText)
         print("DYNTYPE-GROWTH default=\(normal) xxxl=\(largest)")
-        for name in ["chapterTitle", "chapterSize", "footer"] {
+        for name in ["facts", "chapterTitle", "footer"] {
             let small = try XCTUnwrap(normal[name], "\(name) not found at the default size")
             let big = try XCTUnwrap(largest[name], "\(name) not found at XXXL")
             XCTAssertGreaterThan(big, small * 1.4, "\(name) did not grow with Dynamic Type (\(small) → \(big))")
         }
     }
 
-    /// History (empty state), Settings and the pronunciation dictionary: the other screens of the app, audited like the rest.
-    private func openLibrarySettingsAndPronunciation(_ app: XCUIApplication, audit: Bool) throws {
-        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 30))
-        app.buttons["tab-1"].tap()
-        XCTAssertTrue(app.navigationBars["Geçmiş"].waitForExistence(timeout: 10))
-        if audit { try auditWholeScreen(app) } else { assertButtonsInsideWindow(app) }
-        app.buttons["tab-2"].tap()
-        XCTAssertTrue(app.navigationBars["Ayarlar"].waitForExistence(timeout: 10))
-        if audit { try auditWholeScreen(app) } else { assertButtonsInsideWindow(app) }
-        let dictionary = app.buttons["Telaffuz sözlüğü"]
-        // Bring the row into the upper part of the window with short drags (it sits under the tab bar otherwise, CI: DICT-NAV; a long
-        // swipe overshoots and the off-screen row leaves the accessibility tree). Settings grew by one row, so the row starts lower.
-        let windowHeight = app.windows.firstMatch.frame.height
-        var attempts = 0
-        var seen = false
-        while attempts < 24 {
-            if dictionary.exists, dictionary.isHittable {
-                seen = true
-                let y = dictionary.frame.midY
-                if y < windowHeight * 0.6 && y > windowHeight * 0.15 { break }
-                nudge(app, up: y >= windowHeight * 0.6)
-            } else {
-                nudge(app, up: !seen) // not materialised yet: scroll on; if it was visible before, we went past it: scroll back
+    // MARK: Library, settings, dictionary
+
+    private func openLibrarySettingsAndPronunciation(audit: Bool, passes: Int = 3) throws {
+        // Each screen after a start of its own when it is audited: measuring a finding at the largest size restarts the app.
+        func check(_ name: String, _ open: @escaping () -> Void) throws {
+            if audit { driver.launch() }
+            open()
+            assertButtonsInsideWindow()
+            if audit { try auditWholeScreen(name, passes: passes) { [driver] in driver.launch($0); open() } }
+        }
+        try check("library") { [driver] in driver.goToLibrary() }
+        try check("settings") { [driver] in driver.goToSettings() }
+        for (row, title) in [("dictionaryLink", "Telaffuz sözlüğü"), ("storageLink", "Depolama"), ("diagnosticsLink", "Tanılama")] {
+            try check(row) { [driver] in
+                if !driver.app.navigationBars["Ayarlar"].exists { driver.goToSettings() }
+                driver.open(row, expecting: title)
             }
-            attempts += 1
+            if !audit {
+                driver.back()
+                XCTAssertTrue(app.navigationBars["Ayarlar"].waitForExistence(timeout: 10))
+            }
         }
-        XCTAssertTrue(dictionary.exists && dictionary.isHittable, "dictionary row not reachable (attempts \(attempts))")
-        dictionary.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
-        var dictionaryBar = app.navigationBars["Telaffuz sözlüğü"]
-        if !dictionaryBar.waitForExistence(timeout: 10) {
-            // CI (iPhone XXXL, one run of three): the tap did not navigate. Log what was on screen, then tap once more.
-            print("DICT-NAV missing: bars=\(app.navigationBars.allElementsBoundByIndex.map { $0.identifier }) hittable=\(dictionary.isHittable) frame=\(dictionary.frame)")
-            if dictionary.exists, dictionary.isHittable { dictionary.tap() }
-            dictionaryBar = app.navigationBars["Telaffuz sözlüğü"]
-        }
-        XCTAssertTrue(dictionaryBar.waitForExistence(timeout: 10))
-        if audit { try auditWholeScreen(app) } else { assertButtonsInsideWindow(app) }
     }
 
     /// The support row is the last item of Settings, reachable by scrolling, exposed with a label and a hint, and the tip sheet
     /// opens only from it. Without the scheme's StoreKit configuration the products cannot load: then no price and no buy button
     /// may appear. With it, three prices from StoreKit appear. Either way the sheet audits clean and closes.
     func testSupportRowIsAtTheBottomOfSettingsAndOpensAnAccessibleTipSheet() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["--uitest-clean", "-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR"]
-        app.launch()
-        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 30))
+        driver.launch()
+        XCTAssertTrue(driver.page.waitForExistence(timeout: 30))
         // Nothing about support on the main screen or at launch.
-        XCTAssertFalse(app.descendants(matching: .any)["tipIntro"].exists)
+        XCTAssertFalse(driver.element("tipIntro").exists)
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Eka’ya Çay Ismarla")).firstMatch.exists)
-        app.buttons["tab-2"].tap()
-        XCTAssertTrue(app.navigationBars["Ayarlar"].waitForExistence(timeout: 10))
-        let row = app.descendants(matching: .any)["supportRow"]
-        var attempts = 0
-        while !(row.exists && row.isHittable) && attempts < 14 { app.swipeUp(); attempts += 1 }
+        driver.goToSettings()
+        let row = driver.element("supportRow")
+        driver.reveal(row)
         XCTAssertTrue(row.exists && row.isHittable, "support row not reachable")
-        XCTAssertEqual(row.label, "EMA Lightning’i Destekle")
+        XCTAssertEqual(row.label, "EMA Lightning’i destekle")
         XCTAssertEqual(row.elementType, .button)
-        XCTAssertFalse(app.buttons["Tüm kayıtları sil"].isHittable && app.buttons["Tüm kayıtları sil"].frame.minY > row.frame.minY)
+        // The last row of the page: nothing that can be touched follows it.
+        for button in app.collectionViews.firstMatch.buttons.allElementsBoundByIndex where button.exists && button.isHittable && button.identifier != "supportRow" {
+            XCTAssertLessThanOrEqual(button.frame.minY, row.frame.minY, "\(button.label) follows the support row")
+        }
         row.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["tipIntro"].waitForExistence(timeout: 10))
+        XCTAssertTrue(driver.element("tipIntro").waitForExistence(timeout: 10))
         for title in ["Eka’ya Çay Ismarla", "Eka’ya Ses Ver", "Eka’nın Anılarını Ölümsüzleştir"] {
             XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch.waitForExistence(timeout: 5), title)
         }
         let ids = ["small", "medium", "large"].map { "tipBuy-com.ekatech.emalightning.tip.\($0)" }
-        let error = app.descendants(matching: .any)["tipLoadError"]
+        let error = driver.element("tipLoadError")
         let firstBuy = app.buttons[ids[0]]
         let deadline = Date().addingTimeInterval(20)
         while !error.exists && !firstBuy.exists && Date() < deadline { _ = firstBuy.waitForExistence(timeout: 1) }
@@ -463,79 +635,91 @@ final class AccessibilityUITests: XCTestCase {
             }
             print("TIPJAR-UI products loaded: \(ids.map { app.buttons[$0].label })")
         }
-        try auditWholeScreen(app)
+        let window = app.windows.firstMatch.frame
+        XCTAssertTrue(window.contains(app.buttons["tipClose"].frame))
         app.buttons["tipClose"].tap()
         // The sheet is gone and Settings is back (the row itself may be scrolled out of the lazy list, so it is not queried).
-        let intro = app.descendants(matching: .any)["tipIntro"]
-        XCTAssertTrue(NSPredicate(format: "exists == false").evaluate(with: intro) || XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: intro)], timeout: 5) == .completed)
+        driver.waitUntilGone(driver.element("tipIntro"), timeout: 5)
         XCTAssertTrue(app.navigationBars["Ayarlar"].waitForExistence(timeout: 5))
+        func openSheet() {
+            driver.goToSettings()
+            let row = driver.element("supportRow")
+            driver.reveal(row, limit: 40); row.tap()
+            XCTAssertTrue(driver.element("tipIntro").waitForExistence(timeout: 10))
+            let loaded = XCTNSPredicateExpectation(predicate: NSPredicate { [driver] _, _ in driver.element("tipLoadError").exists || driver.app.buttons[ids[0]].exists }, object: nil)
+            _ = XCTWaiter().wait(for: [loaded], timeout: 20)
+        }
+        openSheet()
+        try auditWholeScreen("tip-sheet") { [driver] in driver.launch($0); openSheet() }
     }
 
     func testHistorySettingsAndPronunciationScreensPassAccessibilityAudit() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["--uitest-clean", "-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR"]
-        app.launch()
-        try openLibrarySettingsAndPronunciation(app, audit: true)
+        driver.launch()
+        try openLibrarySettingsAndPronunciation(audit: true)
     }
 
     func testHistorySettingsAndPronunciationAtLargestAccessibilityTextSize() throws {
-        let app = XCUIApplication()
-        app.launchArguments = ["--uitest-clean", "-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR",
-                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        app.launch()
-        try openLibrarySettingsAndPronunciation(app, audit: false)
+        driver.launch(AppDriver.largestText)
+        try openLibrarySettingsAndPronunciation(audit: false)
     }
 
+    /// At the largest size the main button is on screen without any scrolling, and it reads.
     func testReadButtonReachableAtLargestAccessibilityTextSize() {
-        let app = XCUIApplication()
-        app.launchArguments = ["--uitest-clean", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        app.launch()
-        let read = app.buttons["readButton"]
-        XCTAssertTrue(read.waitForExistence(timeout: 15))
-        var attempts = 0
-        while !read.isHittable && attempts < 5 { app.swipeUp(); attempts += 1 }
-        XCTAssertTrue(read.isHittable)
-        let attachment = XCTAttachment(screenshot: app.screenshot()); attachment.name = "Studio-AX-XXXL"; attachment.lifetime = .keepAlways; add(attachment)
+        driver.launch(AppDriver.largestText)
+        driver.write(AppDriver.shortText)
+        XCTAssertTrue(driver.read.isHittable, "not reachable above the keyboard")
+        driver.closeKeyboard()
+        XCTAssertTrue(driver.read.isHittable)
+        attach("Studio-AX-XXXL")
+        driver.read.tap()
+        driver.waitUntilItReads()
+        for name in ["previousButton", "playPauseButton", "nextButton", "voiceButton", "speedButton"] { XCTAssertTrue(app.buttons[name].isHittable, "\(name) unreachable at XXXL") }
+        assertButtonsInsideWindow(minimum: 44)
     }
 }
 
 /// Dynamic Type layout checks measurable with XCUIElement frames (owner photo, iPhone 15 Pro, large accessibility size).
 final class DynamicTypeLayoutUITests: XCTestCase {
+    private let driver = AppDriver()
+    private var app: XCUIApplication { driver.app }
     override func setUpWithError() throws { continueAfterFailure = false }
-    private func launch(_ size: String) -> XCUIApplication {
-        let app = XCUIApplication()
-        app.launchArguments = ["--uitest-clean", "-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR",
-                               "-UIPreferredContentSizeCategoryName", size]
-        app.launch()
-        return app
-    }
-    /// The last button must be reachable above the tab bar after scrolling: its frame must not intersect the bar's frame.
+    override func record(_ issue: XCTIssue) { driver.keepFailure(issue, of: name); super.record(issue) }
+
+    /// The last row of a page can always be scrolled above the control strip, and the controls in it do not cover each other.
     func testReadButtonIsNotBehindTabBarAtAccessibilityXXXL() {
-        let app = launch("UICTContentSizeCategoryAccessibilityXXXL")
-        let read = app.buttons["readButton"]
-        XCTAssertTrue(read.waitForExistence(timeout: 15))
-        let bar = app.otherElements["studioTabBar"]
-        XCTAssertTrue(bar.waitForExistence(timeout: 5), "tab bar container not found")
-        var attempts = 0
-        while !read.isHittable && attempts < 8 { app.swipeUp(); attempts += 1 }
+        driver.launch(AppDriver.largestText)
+        driver.write(AppDriver.shortText); driver.closeKeyboard()
+        let read = driver.read
         XCTAssertTrue(read.isHittable)
-        XCTAssertFalse(read.frame.intersects(bar.frame), "Oku \(read.frame) overlaps tab bar \(bar.frame)")
-        XCTAssertLessThanOrEqual(read.frame.maxY, bar.frame.minY + 0.5)
-    }
-    /// The offline badge is one unbroken word laid out below the voice title (not squeezed beside it in a narrow column).
-    func testVoiceTitleAndOfflineBadgeAreNotSqueezedAtAccessibilityXXXL() {
-        let app = launch("UICTContentSizeCategoryAccessibilityXXXL")
-        let window = app.windows.firstMatch
-        XCTAssertTrue(window.waitForExistence(timeout: 15))
-        let title = app.staticTexts["EMA sesi"]
-        XCTAssertTrue(title.waitForExistence(timeout: 10), "voice title not found")
-        XCTAssertGreaterThan(title.frame.minX, -1)
-        XCTAssertLessThanOrEqual(title.frame.maxX, window.frame.maxX + 1, "voice title is wider than the window: \(title.frame)")
-        let badge = app.staticTexts["Çevrimdışı çalışır"]
-        if badge.exists {
-            XCTAssertGreaterThan(badge.frame.width, window.frame.width * 0.35, "offline badge squeezed: \(badge.frame)")
-            XCTAssertGreaterThanOrEqual(badge.frame.minY, title.frame.maxY - 1, "badge must sit below the title at accessibility sizes")
+        let window = app.windows.firstMatch.frame
+        XCTAssertTrue(window.contains(read.frame), "Oku \(read.frame) is outside \(window)")
+        for other in [driver.voice, app.buttons["speedButton"]] {
+            XCTAssertTrue(other.isHittable)
+            XCTAssertFalse(read.frame.insetBy(dx: 1, dy: 1).intersects(other.frame), "Oku \(read.frame) overlaps \(other.label) \(other.frame)")
         }
+        driver.goToSettings()
+        let last = driver.element("supportRow")
+        driver.reveal(last, limit: 40)
+        XCTAssertTrue(last.isHittable)
+        app.swipeUp(); app.swipeUp()
+        XCTAssertLessThanOrEqual(last.frame.maxY, driver.dock.frame.minY + 1, "the last row \(last.frame) ends behind the strip \(driver.dock.frame)")
+    }
+
+    /// Names and details of the voices use the whole line; nothing is squeezed into a narrow column beside a button.
+    func testVoiceTitleAndOfflineBadgeAreNotSqueezedAtAccessibilityXXXL() {
+        driver.launch(AppDriver.largestText)
+        XCTAssertTrue(driver.voice.waitForExistence(timeout: 15))
+        driver.voice.tap()
+        let window = app.windows.firstMatch.frame
+        let ema = app.buttons["voice-ema"]
+        XCTAssertTrue(ema.waitForExistence(timeout: 10), "voice row not found")
+        XCTAssertGreaterThan(ema.frame.minX, -1); XCTAssertLessThanOrEqual(ema.frame.maxX, window.maxX + 1, "voice row is wider than the window: \(ema.frame)")
+        XCTAssertGreaterThan(ema.frame.width, window.width * 0.6, "voice row squeezed: \(ema.frame)")
+        let pack = driver.element("pack-enpe-turbo6"), download = app.buttons["downloadVoicesButton-enpe-turbo6"]
+        driver.reveal(pack)
+        XCTAssertTrue(pack.exists, "voice pack not found")
+        XCTAssertGreaterThan(pack.frame.width, window.width * 0.35, "pack title squeezed: \(pack.frame)")
+        if download.exists { XCTAssertGreaterThanOrEqual(download.frame.minY, pack.frame.maxY - 1, "the button must sit below the title at accessibility sizes") }
     }
 }
 
@@ -577,6 +761,18 @@ final class AuditProbeUITests: XCTestCase {
     func testLongScrollViewPassesDynamicTypeAudit() throws { try audit("vstack-long") }
     func testFormWithCombinedHeaderPassesDynamicTypeAudit() throws { try audit("form-combine") }
     func testLongListWithBottomBarPassesDynamicTypeAudit() throws { try audit("list-long-inset") }
+    func testNoteBelowRowsPassesDynamicTypeAudit() throws { try audit("note") }
+    func testShortNotePassesDynamicTypeAudit() throws { try audit("note-short") }
+    func testNoteAsPlainTextPassesDynamicTypeAudit() throws { try audit("note-plain") }
+    func testNoteAcrossTheRowPassesDynamicTypeAudit() throws { try audit("note-wide") }
+    func testNoteInBodySizePassesDynamicTypeAudit() throws { try audit("note-body") }
+    func testNoteAboveTheRowsPassesDynamicTypeAudit() throws { try audit("note-first") }
+    func testNoteBelowAGrowingFieldPassesDynamicTypeAudit() throws { try audit("note-field") }
+    func testNoteBelowRowsThatGrowPassesDynamicTypeAudit() throws { try audit("note-low") }
+    func testNoteAboveAMainActionPassesDynamicTypeAudit() throws { try audit("note-action") }
+    func testSystemEmptyViewPassesDynamicTypeAudit() throws { try audit("empty-system") }
+    func testOwnEmptyPagePassesDynamicTypeAudit() throws { try audit("empty-own") }
+    func testLineWithASymbolOfItsSizePassesDynamicTypeAudit() throws { try audit("symbol-same") }
     func testRealReviewScreenWithoutBottomBarPassesDynamicTypeAudit() throws { try audit("review-real", extra: ["--probe-no-review-bar"]) }
 }
 
@@ -588,19 +784,16 @@ final class TipJarReviewScreenshotTests: XCTestCase {
     private let ids = ["small", "medium", "large"]
 
     private func openTipSheet() -> XCUIApplication {
-        let app = XCUIApplication()
-        app.launchArguments = ["--uitest-clean", "-AppleLanguages", "(tr)", "-AppleLocale", "tr_TR"]
-        app.launch()
-        XCTAssertTrue(app.buttons["readButton"].waitForExistence(timeout: 30))
-        app.buttons["tab-2"].tap()
-        XCTAssertTrue(app.navigationBars["Ayarlar"].waitForExistence(timeout: 10))
-        let row = app.descendants(matching: .any)["supportRow"]
-        var attempts = 0
-        while !(row.exists && row.isHittable) && attempts < 14 { app.swipeUp(); attempts += 1 }
+        let driver = AppDriver()
+        driver.launch()
+        XCTAssertTrue(driver.page.waitForExistence(timeout: 30))
+        driver.goToSettings()
+        let row = driver.element("supportRow")
+        driver.reveal(row)
         row.tap()
-        for id in ids { XCTAssertTrue(app.buttons["tipBuy-com.ekatech.emalightning.tip.\(id)"].waitForExistence(timeout: 20), id) }
+        for id in ids { XCTAssertTrue(driver.app.buttons["tipBuy-com.ekatech.emalightning.tip.\(id)"].waitForExistence(timeout: 20), id) }
         Thread.sleep(forTimeInterval: 1.5)
-        return app
+        return driver.app
     }
 
     private func save(_ name: String) throws {

@@ -47,6 +47,27 @@ final class VoicePackStoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: installed.path))
     }
 
+    /// A connection that breaks costs the file it was loading, not the whole pack.
+    @MainActor
+    func testAnInterruptedDownloadKeepsTheFilesItHas() async throws {
+        let payloads = ["a.bin": Data(repeating: 3, count: 6_000), "b.bin": Data(repeating: 7, count: 3_000)], pack = makePack(payloads)
+        let (remote, root) = try directories(); defer { try? FileManager.default.removeItem(at: remote.deletingLastPathComponent()) }
+        let first = pack.files[0].name, second = pack.files[1].name
+        try XCTUnwrap(payloads[first]).write(to: remote.appendingPathComponent(first))
+        let store = VoicePackStore(pack: pack, rootDirectory: root, baseURL: remote)
+        await store.downloadAndWait()
+        guard case .failed = store.state else { return XCTFail("the second file does not exist yet: \(store.state)") }
+        XCTAssertNil(store.installedDirectory, "a pack is offered only when it is complete")
+        // The first file is gone from the source: only a kept copy can complete the pack.
+        try FileManager.default.removeItem(at: remote.appendingPathComponent(first))
+        try XCTUnwrap(payloads[second]).write(to: remote.appendingPathComponent(second))
+        await store.downloadAndWait()
+        XCTAssertEqual(store.state, .installed)
+        let installed = try XCTUnwrap(store.installedDirectory)
+        for (name, data) in payloads { XCTAssertEqual(try Data(contentsOf: installed.appendingPathComponent(name)), data) }
+        XCTAssertEqual(VoicePackStore.message(for: URLError(.notConnectedToInternet)), "İnternet bağlantısı yok. Bağlanınca yeniden dene.")
+    }
+
     // MARK: Shared folder (App Group) and system voices
 
     /// A sparse file has the right size without using disk space; `isComplete` looks at sizes only.
@@ -148,6 +169,17 @@ final class VoicePackStoreTests: XCTestCase {
         XCTAssertEqual(try report().voiceText, "Okuyan ses: Antalia-2 Mini.")
         json["engine"] = "ema"; json["voiceFallbacks"] = 2; json["lastVoiceFallback"] = "low-memory"
         XCTAssertTrue(try XCTUnwrap(report().voiceText).contains("bellek yetmedi"))
+        // Every reason the extension can give has words of its own; no code reaches the page.
+        for (code, words) in ["memory-pressure": "bellek azaldı", "blocked-after-stop": "eklenti kapanmıştı", "device-locked": "henüz açılmamıştı", "load-model-missing": "yüklenemedi", "synthesis-runtime": "cümleyi okuyamadı"] {
+            json["lastVoiceFallback"] = code
+            let text = try XCTUnwrap(report().voiceText)
+            XCTAssertTrue(text.contains(words), text); XCTAssertFalse(text.contains(code), text)
+        }
+        XCTAssertNil(try report().stopText)
+        json["state"] = "paused"; json["unexpectedStops"] = 2; json["skippedSections"] = 1; json["firstAudioMs"] = 640
+        json["lastStop"] = ["at": 1, "engine": "enpe", "footprintMB": 90, "peakFootprintMB": 118, "availableMB": 9, "requestUnits": 40]
+        let summary = ProviderReport.summary(try report())
+        for words in ["duraklatıldı", "2 kez kapandı", "Enpe AI", "118 MB", "Okunamayan bölüm: 1", "İlk ses: 640 ms"] { XCTAssertTrue(summary.contains(words), summary) }
     }
 
     @MainActor
@@ -159,7 +191,8 @@ final class VoicePackStoreTests: XCTestCase {
         let store = VoicePackStore(pack: makePack(payloads), rootDirectory: root, baseURL: remote)
         await store.downloadAndWait()
         guard case .failed(let message) = store.state else { return XCTFail("expected a failure, got \(store.state)") }
-        XCTAssertTrue(message.contains("b.bin"), message)
+        XCTAssertEqual(message, "Ses eksik ya da bozuk indi. Yeniden dene.")
+        XCTAssertEqual(store.lastFailure, "b.bin: SHA-256 uyuşmuyor.", "the report names the file")
         XCTAssertNil(store.installedDirectory)
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.directory.path), "a rejected download installs nothing")
         let leftovers = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
@@ -176,7 +209,8 @@ final class VoicePackStoreTests: XCTestCase {
         try Data(repeating: 1, count: 3_999).write(to: remote.appendingPathComponent("a.bin"))
         await store.downloadAndWait()
         guard case .failed(let message) = store.state else { return XCTFail("short file must fail") }
-        XCTAssertTrue(message.contains("a.bin"))
+        XCTAssertEqual(message, "Ses eksik ya da bozuk indi. Yeniden dene.")
+        XCTAssertEqual(store.lastFailure, "a.bin: boyut uyuşmuyor.", "the report names the file")
         XCTAssertNil(store.installedDirectory)
     }
 
@@ -196,7 +230,7 @@ final class VoicePackStoreTests: XCTestCase {
 
     @MainActor
     func testRequestWithUninstalledVoiceFailsLoudlyInsteadOfSpeakingWithAnotherVoice() async throws {
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         engine.voiceDirectory = { _ in nil }
         engine.activeVoice = "kadin_1"
         do {
@@ -258,7 +292,7 @@ final class VoicePackStoreTests: XCTestCase {
         XCTAssertFalse(VoicePack.yazgiTTS1.supportsCoreML)
         XCTAssertFalse(VoicePack.enpeTurbo6.isNativeOnly || VoicePack.antalia2Mini.isNativeOnly)
         XCTAssertEqual(Set(VoicePack.yazgiTTS1.files.map(\.name)), ["manifest.json", "voices.f32", "prefix_embed.onnx", "talker.onnx", "tail.onnx", "codec_decoder.onnx"])
-        XCTAssertEqual(YazgiEngine.modelVoice("yazgi-male-03"), "male-03")
+        XCTAssertEqual(EMASpeechEngine.modelVoice("yazgi-male-03"), "male-03")
     }
 
     /// The Worker, engine files and licence texts every pack refers to are really in the app bundle.
@@ -352,7 +386,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         let libraryDirectory = base.appendingPathComponent("library", isDirectory: true)
         let store = VoicePackStore(rootDirectory: base.appendingPathComponent("voices", isDirectory: true))
         let library = RecordingStore(directory: libraryDirectory)
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
         engine.nativeEnabled = false // this test covers the WebKit/ONNX path; EnpeCoreMLTests covers Core ML
         let window = mount(engine)
@@ -370,6 +404,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
             engine.activeVoice = voice
             let t0 = Date()
             let speech = try await engine.render(SpeechRequest(text: text))
+            XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
             let seconds = Double(speech.sampleCount) / Double(speech.sampleRate)
             durations[voice] = seconds
             print("ENPE-RENDER voice=\(voice) audio=\(String(format: "%.2f", seconds))s wall=\(String(format: "%.2f", Date().timeIntervalSince(t0)))s rms=\(String(format: "%.4f", speech.rms))")
@@ -382,6 +417,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         }
         engine.activeVoice = "kadin_1"
         let again = try await engine.render(SpeechRequest(text: text))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertEqual(Double(again.sampleCount) / 48000, durations["kadin_1"]!, accuracy: 0.0001, "seeded: same text, same voice, same length")
 
         // A book (render session, several parts) keeps the voice recorded in its manifest.
@@ -402,6 +438,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         // The default engine is untouched by all of this.
         engine.activeVoice = nil
         let ema = try await engine.render(SpeechRequest(text: "Merhaba dünya."))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertEqual(ema.sampleRate, 48000)
         XCTAssertGreaterThan(ema.rms, 1e-3)
 
@@ -420,7 +457,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("antalia-\(UUID().uuidString)", isDirectory: true)
         let store = VoicePackStore(pack: .antalia2Mini, rootDirectory: base.appendingPathComponent("voices", isDirectory: true))
         let library = RecordingStore(directory: base.appendingPathComponent("library", isDirectory: true))
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
         engine.nativeEnabled = false
         let window = mount(engine)
@@ -435,6 +472,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         let text = "Randevunuz 14 Ekim Salı günü saat 15:30'da, Dr. Ayşe Yılmaz ile."
         let t0 = Date()
         let speech = try await engine.render(SpeechRequest(text: text))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         let seconds = Double(speech.sampleCount) / Double(speech.sampleRate)
         print("ANTALIA-RENDER audio=\(String(format: "%.2f", seconds))s wall=\(String(format: "%.2f", Date().timeIntervalSince(t0)))s rms=\(String(format: "%.4f", speech.rms))")
         XCTAssertEqual(speech.sampleRate, 48000)
@@ -445,6 +483,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         XCTAssertTrue(speech.normalizedText.contains("on dört ekim"), speech.normalizedText)
         XCTAssertTrue(speech.normalizedText.contains("doktor"), speech.normalizedText)
         let again = try await engine.render(SpeechRequest(text: text))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertEqual(again.sampleCount, speech.sampleCount, "seeded: same text, same samples")
 
         var manifest = AudiobookManifest(title: "Antalia deneme", chapters: [("Bir", "Merhaba dünya. Bu bir deneme cümlesidir."), ("İki", "Bugün hava çok güzel. Yarın görüşürüz.")])
@@ -463,6 +502,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
 
         engine.activeVoice = nil
         let ema = try await engine.render(SpeechRequest(text: "Merhaba dünya."))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertGreaterThan(ema.rms, 1e-3, "the default engine is untouched")
 
         let directory = try XCTUnwrap(store.installedDirectory)
@@ -481,7 +521,7 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("yazgi-\(UUID().uuidString)", isDirectory: true)
         let store = VoicePackStore(pack: .yazgiTTS1, rootDirectory: base.appendingPathComponent("voices", isDirectory: true))
         let library = RecordingStore(directory: base.appendingPathComponent("library", isDirectory: true))
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
         let window = mount(engine)
         defer { engine.stop(); window.isHidden = true; try? FileManager.default.removeItem(at: base) }
@@ -497,9 +537,10 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
             engine.activeVoice = voice
             let t0 = Date()
             let speech = try await engine.render(SpeechRequest(text: text))
+            XCTAssertEqual(engine.lastBackend, .native)
             let seconds = Double(speech.sampleCount) / Double(speech.sampleRate)
             lengths[voice] = speech.sampleCount
-            print("YAZGI-RENDER voice=\(voice) audio=\(String(format: "%.2f", seconds))s wall=\(String(format: "%.2f", Date().timeIntervalSince(t0)))s rtf=\(String(format: "%.2f", engine.lastYazgiRealTimeFactor ?? -1)) rms=\(String(format: "%.4f", speech.rms))")
+            print("YAZGI-RENDER voice=\(voice) audio=\(String(format: "%.2f", seconds))s wall=\(String(format: "%.2f", Date().timeIntervalSince(t0)))s rtf=\(String(format: "%.2f", engine.lastNativeRealTimeFactor ?? -1)) rms=\(String(format: "%.4f", speech.rms))")
             XCTAssertEqual(speech.sampleRate, 48000)
             XCTAssertGreaterThan(seconds, 3, "two sentences with a date, a time and a price")
             XCTAssertLessThan(seconds, 20)
@@ -537,11 +578,12 @@ final class OptionalVoiceEndToEndTests: XCTestCase {
 
         engine.activeVoice = nil
         let ema = try await engine.render(SpeechRequest(text: "Merhaba dünya."))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertGreaterThan(ema.rms, 1e-3, "the default engine is untouched")
 
         let directory = try XCTUnwrap(store.installedDirectory)
         store.delete()
-        engine.releaseYazgi()
+        engine.packWasRemoved(store.pack.id)
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
         engine.activeVoice = "yazgi-female-01"
         do { _ = try await engine.render(SpeechRequest(text: "Merhaba.")); XCTFail("a deleted voice must not render") }

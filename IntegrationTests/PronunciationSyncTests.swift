@@ -179,7 +179,7 @@ final class PronunciationSyncTests: XCTestCase {
         await service.check(force: true)
         let store = PronunciationStore(defaults: defaults, sync: service)
         XCTAssertNil(service.dictionary); XCTAssertFalse(store.effectiveRules.isEmpty)
-        XCTAssertEqual(store.effectiveRules.count, store.builtIns.count)
+        XCTAssertEqual(store.effectiveRules.count, store.builtIns.count + PronunciationRule.appNames.count, "the ready list and the app's own names")
     }
     func testPersonalOverrideDisabledTombstoneDeletionAndRequestSnapshot() async throws {
         let (directory, defaults) = setup(), service = make(directory, defaults)

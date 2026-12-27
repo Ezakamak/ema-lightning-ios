@@ -32,7 +32,7 @@ final class RenderCostMeasurementTests: XCTestCase {
 
     @MainActor
     func testPerPartRenderCostBreakdown() async throws {
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         let window = Self.makeHost(engine)
         defer { engine.stop(); window.isHidden = true }
         let parts = Self.parts
@@ -42,6 +42,7 @@ final class RenderCostMeasurementTests: XCTestCase {
             for (index, text) in parts.enumerated() {
                 let started = Date()
                 let speech = try await engine.render(SpeechRequest(text: text))
+                XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
                 let wall = Date().timeIntervalSince(started)
                 let trace = try XCTUnwrap(engine.diagnostics.trace)
                 let now = engine.diagnostics.now
@@ -62,7 +63,7 @@ final class RenderCostMeasurementTests: XCTestCase {
     /// byte-identical to separate requests, it must be measurably faster, and cancel/close must leave the engine usable.
     @MainActor
     func testRenderSessionIsIdenticalFasterAndRecoversFromCancel() async throws {
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         let window = Self.makeHost(engine)
         defer { engine.stop(); window.isHidden = true }
         let parts = Self.parts + Self.parts
@@ -72,6 +73,7 @@ final class RenderCostMeasurementTests: XCTestCase {
         for text in parts {
             let started = Date()
             reference.append(try await traced("single render") { try await engine.render(SpeechRequest(text: text)).wav })
+            XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
             singleWall += Date().timeIntervalSince(started)
         }
 
@@ -94,6 +96,7 @@ final class RenderCostMeasurementTests: XCTestCase {
         // A closed session refuses work, and the engine is immediately usable again.
         do { _ = try await session.render(SpeechRequest(text: "Kapalı oturum.")); XCTFail("closed session rendered") } catch { }
         let afterClose = try await traced("render after close") { try await engine.render(SpeechRequest(text: "Oturum kapandıktan sonra.")) }
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertGreaterThan(afterClose.sampleCount, 4800)
     }
 
@@ -102,7 +105,7 @@ final class RenderCostMeasurementTests: XCTestCase {
     /// finding (long-run WebContent memory), not hidden by this split; the session itself is verified above.
     @MainActor
     func testCancelledSessionLeavesEngineUsableAndOverlapIsRefused() async throws {
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         let window = Self.makeHost(engine)
         defer { engine.stop(); window.isHidden = true }
         // Cancelling while a part is being synthesized ends the session with an error and leaves the engine usable.
@@ -113,6 +116,7 @@ final class RenderCostMeasurementTests: XCTestCase {
         do { _ = try await pending.value; XCTFail("cancelled part completed") } catch { }
         XCTAssertFalse(second.isOpen)
         let recovered = try await traced("render after cancel") { try await engine.render(SpeechRequest(text: "İptalden sonra yeniden.")) }
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertGreaterThan(recovered.sampleCount, 4800)
 
         // A single request cannot start while a session is open.

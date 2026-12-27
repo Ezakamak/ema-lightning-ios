@@ -55,7 +55,7 @@ final class EnpeCoreMLTests: XCTestCase {
         print("COREML-PACK dir=\(packages.lastPathComponent)")
         let base = FileManager.default.temporaryDirectory.appendingPathComponent("enpe-coreml-\(UUID().uuidString)", isDirectory: true)
         let store = VoicePackStore(rootDirectory: base.appendingPathComponent("voices", isDirectory: true))
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
         let window = mount(engine)
         defer { engine.stop(); window.isHidden = true; try? FileManager.default.removeItem(at: base) }
@@ -68,11 +68,13 @@ final class EnpeCoreMLTests: XCTestCase {
         engine.nativeEnabled = false
         let t0 = Date()
         let onnx = try await engine.render(SpeechRequest(text: text))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         let onnxWall = Date().timeIntervalSince(t0)
 
         engine.nativeEnabled = true
         let t1 = Date()
         let native = try await engine.render(SpeechRequest(text: text))
+        XCTAssertEqual(engine.lastBackend, .coreML)
         let firstWall = Date().timeIntervalSince(t1)
         XCTAssertNotNil(engine.lastNativeTiming, "the Core ML path was not used")
         let t2 = Date()
@@ -128,6 +130,7 @@ final class EnpeCoreMLTests: XCTestCase {
         // EMA (default voice) is unaffected.
         engine.activeVoice = nil
         let ema = try await engine.render(SpeechRequest(text: "Merhaba dünya."))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertGreaterThan(ema.rms, 1e-3)
     }
 }
