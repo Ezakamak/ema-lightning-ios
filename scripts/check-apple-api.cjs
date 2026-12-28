@@ -103,6 +103,21 @@ async function main() {
       }
     }
   }
+  // What a review needs beside the build. The log is public: of personal data only whether it is there.
+  const purchases = await check('/v1/apps/' + exactApp.id + '/inAppPurchasesV2?limit=50', jwt, 'In-app purchases');
+  for (const p of purchases.data?.data || []) {
+    const count = async (path, label) => { const r = await check('/v2/inAppPurchases/' + p.id + path, jwt, label); return Array.isArray(r.data?.data) ? r.data.data.length : r.data?.data ? 1 : 0; };
+    console.log('In-app purchase: ' + JSON.stringify({ id: p.attributes.productId, type: p.attributes.inAppPurchaseType, state: p.attributes.state,
+      languages: await count('/inAppPurchaseLocalizations', 'Purchase texts'), reviewPicture: await count('/appStoreReviewScreenshot', 'Purchase review picture'),
+      price: await count('/iapPriceSchedule', 'Purchase price'), reviewNote: !!p.attributes.reviewNote }));
+  }
+  const draft = (versions.data?.data || []).find(v => v.attributes.appStoreState === 'PREPARE_FOR_SUBMISSION');
+  if (draft) {
+    const contact = (await check('/v1/appStoreVersions/' + draft.id + '/appStoreReviewDetail', jwt, 'Review details')).data?.data?.attributes;
+    console.log('Review details: ' + JSON.stringify({ version: draft.attributes.versionString, contact: !!(contact?.contactEmail && contact?.contactPhone), notes: !!contact?.notes, demoAccountRequired: contact?.demoAccountRequired ?? null, copyright: !!draft.attributes.copyright, releaseType: draft.attributes.releaseType }));
+    for (const l of (await check('/v1/appStoreVersions/' + draft.id + '/appStoreVersionLocalizations', jwt, 'Draft texts')).data?.data || [])
+      console.log('Draft texts: ' + JSON.stringify({ locale: l.attributes.locale, whatsNew: l.attributes.whatsNew || null, description: l.attributes.description }));
+  }
   if (process.env.VERIFY_BUILD_NUMBER) {
     const expected = process.env.VERIFY_BUILD_NUMBER;
     if (!/^[0-9.]+$/.test(expected)) throw new Error('Invalid build number to inspect.');
