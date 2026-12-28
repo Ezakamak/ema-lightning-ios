@@ -338,6 +338,36 @@ final class SpeechEngineStoreTests: XCTestCase {
         t.prepare(); XCTAssertTrue(waitUntil { voices.loads.count == 4 && !t.isBusy }); XCTAssertEqual(voices.loads.last, "ema")
     }
 
+    /// As on an iPhone: the extension may read the App Group and not write there. Every downloaded voice sounded like EMA then, and no report came.
+    func testDownloadedVoicesSpeakWhereTheSharedFolderTakesNoRecords() throws {
+        let voices = FakeVoices(), folder = try temporaryFolder(), own = try temporaryFolder()
+        let refusing = RecordStore(name: "shared", read: { try? Data(contentsOf: folder.appendingPathComponent($0)) }, write: { _, _ in false })
+        var c = try configuration(voices.store(), folder); c.voiceGuardStore = refusing
+        let before = try NativeSpeechService(configuration: c)
+        XCTAssertEqual(spoken(before, "bir iki", enpe), "ema 2", "what was heard on the phone"); XCTAssertEqual(before.diagnostics.lastVoiceFallback, "blocked-after-stop")
+
+        let place = try XCTUnwrap(RecordStore.first(writable: [refusing, nil, .folder(own, name: "own")])); XCTAssertEqual(place.name, "own")
+        c.engines = voices.store(); c.keepRecords(in: place)
+        let s = try NativeSpeechService(configuration: c)
+        XCTAssertEqual(spoken(s, "bir iki", enpe), "enpe 2"); XCTAssertEqual(spoken(s, "bir iki", antalia), "antalia 2"); XCTAssertEqual(s.diagnostics.voiceFallbacks, 0)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: own.appendingPathComponent(VoiceCrashGuard.fileName).path))
+        // The guard still works from there: a process that dies inside the voice is remembered.
+        XCTAssertTrue(waitUntil { !s.isBusy })
+        XCTAssertTrue(VoiceCrashGuard(url: c.voiceGuardURL, store: place, process: 999_999_999).enter("enpe-turbo6", signature: "|a.onnx:3,b.onnx:3", units: 600, loading: true).armed)
+        c.engines = voices.store()
+        XCTAssertEqual(spoken(try NativeSpeechService(configuration: c), "bir iki", enpe), "ema 2")
+    }
+
+    /// No place at all: the voice speaks if there is much more memory than it needs, because a kill could not be remembered.
+    func testWithoutAnyPlaceForRecordsAVoiceNeedsMoreMemory() throws {
+        let needed = SpeechEngineStore.requiredMemory("enpe") / 1_048_576
+        for (free, expected) in [(needed + 10, "ema 2"), (needed * 3 / 2 + 10, "enpe 2")] {
+            let voices = FakeVoices(); var c = try configuration(voices.store(), temporaryFolder(), memory: Memory(free))
+            c.keepRecords(in: RecordStore.first(writable: [RecordStore(name: "x", read: { _ in nil }, write: { _, _ in true })])); XCTAssertNil(c.voiceGuardStore, "a place that gives nothing back is none")
+            XCTAssertEqual(spoken(try NativeSpeechService(configuration: c), "bir iki", enpe), expected, "\(free) MB")
+        }
+    }
+
     func testARequestForAnotherVoiceStopsTheWarmUp() throws {
         let voices = FakeVoices(); voices.networkTime = 80
         let s = try NativeSpeechService(configuration: configuration(voices.store(), temporaryFolder()))

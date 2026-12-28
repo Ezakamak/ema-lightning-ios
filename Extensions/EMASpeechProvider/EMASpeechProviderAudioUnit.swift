@@ -33,9 +33,11 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
         guard let models = bundle.resourceURL, bundle.url(forResource: "meta", withExtension: "json") != nil else { throw NSError(domain: "net.ekatech.ema", code: 2) }
         ProviderProcess.watchMemory()
         // Without a provisioned App Group (e.g. unsigned simulator builds) only the built-in voice and the bundled dictionary exist.
-        service = try NativeSpeechService(configuration: .provider(
+        var configuration = NativeSpeechService.Configuration.provider(
             models: models, bundledDictionary: bundle.url(forResource: "pronunciations", withExtension: "json"), sharedFolder: ProviderProcess.sharedFolder,
-            version: ProviderProcess.version, observer: ProviderProcess.report, availableMemory: { Int(os_proc_available_memory()) }))
+            version: ProviderProcess.version, observer: ProviderProcess.report, availableMemory: { Int(os_proc_available_memory()) })
+        configuration.keepRecords(in: ProviderProcess.records)
+        service = try NativeSpeechService(configuration: configuration)
         try super.init(componentDescription: componentDescription, options: options)
         _outputBusses = AUAudioUnitBusArray(audioUnit: self, busType: .output, busses: [outputBus])
         maximumFramesToRender = Self.defaultFrames
@@ -44,6 +46,13 @@ public final class EMASpeechProviderAudioUnit: AVSpeechSynthesisProviderAudioUni
     deinit { service.cancel() }
 
     public override var outputBusses: AUAudioUnitBusArray { _outputBusses }
+
+    /// The app may ask the extension itself for its last report: iOS does not let it write one where the app could read it.
+    public override var fullState: [String: Any]? {
+        get { var state = super.fullState ?? [:]; state[Self.reportKey] = ProviderProcess.report.data(); return state }
+        set { super.fullState = newValue }
+    }
+    static let reportKey = "net.ekatech.ema.report"
 
     // MARK: Voices
 
@@ -169,6 +178,12 @@ private enum ProviderProcess {
     static let appGroup = "group.net.ekatech.ema-lightning-ios.627Y9N4Q6P"
     static let sharedFolder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
         .appendingPathComponent("Library/Application Support/EMA", isDirectory: true)
+    private static let keychain = RecordStore.keychain(group: appGroup)
+    /// The first place where iOS lets this process write.
+    static let records = RecordStore.first(writable: [
+        sharedFolder.map { .folder($0, name: "shared") },
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first.map { .folder($0.appendingPathComponent("EMA", isDirectory: true), name: "own") },
+        keychain, .folder(FileManager.default.temporaryDirectory.appendingPathComponent("EMA", isDirectory: true), name: "temporary")])
     static let appVersion = info("CFBundleShortVersionString") ?? "0"
     /// A new app or a new iOS gives a voice another chance that was in use when the extension was ended.
     static let version = "\(appVersion)(\(info("CFBundleVersion") ?? "0")) \(ProcessInfo.processInfo.operatingSystemVersionString)"
@@ -176,7 +191,7 @@ private enum ProviderProcess {
 
     private static let log = Logger(subsystem: "net.ekatech.ema-lightning-ios.speechprovider", category: "host")
     /// Text-free report for the app's diagnostics page; the extension cannot be debugged on a device without a Mac.
-    static let report = SpeechReport(url: sharedFolder?.appendingPathComponent(SpeechReport.fileName), probe: Probe()) { line in log.info("\(line, privacy: .public)") }
+    static let report = SpeechReport(store: records, copy: records?.name == "shared" || records?.name == "keychain" ? nil : keychain, probe: Probe()) { line in log.info("\(line, privacy: .public)") }
 
     private struct Probe: SpeechProcessProbe {
         var availableMB: Double { Double(os_proc_available_memory()) / 1_048_576 }

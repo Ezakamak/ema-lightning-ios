@@ -22,6 +22,19 @@ final class SpeechReportTests: XCTestCase {
     }
     private func read(_ url: URL) throws -> SpeechReport.Contents { try JSONDecoder().decode(SpeechReport.Contents.self, from: Data(contentsOf: url)) }
 
+    /// The report reaches the app where the extension may not write to the shared folder: as a copy, and as an answer.
+    func testTheReportIsCopiedAndAnswered() throws {
+        let own = RecordStore.folder(try temporaryFolder(), name: "own"), keychain = RecordStore.folder(try temporaryFolder(), name: "keychain"), unit = Unit()
+        func process(_ pid: Int32) -> SpeechReport { SpeechReport(url: nil, store: own, copy: keychain, probe: Probe(), processID: pid, interval: 0.02, heartbeat: 0.05, isRunning: { _ in true }, log: { _ in }) }
+        func decode(_ data: Data?) throws -> SpeechReport.Contents { try JSONDecoder().decode(SpeechReport.Contents.self, from: XCTUnwrap(data)) }
+        let first = process(1), silent = try decode(first.data())
+        XCTAssertEqual(silent.requests, 0); XCTAssertEqual(silent.storage, "own"); XCTAssertEqual(silent.availableMB, 200, "an answer also before anything was spoken")
+        XCTAssertNil(own.read(SpeechReport.fileName), "asking writes nothing")
+        unit.change { $0.requests = 1; $0.engine = "enpe" }; first.speech(.began, request: 1, from: unit)
+        unit.change { $0.completed = 1 }; first.speech(.completed, request: 1, from: unit); first.flush()
+        for data in [own.read(SpeechReport.fileName), keychain.read(SpeechReport.fileName), first.data(), process(2).data()] { let c = try decode(data); XCTAssertEqual(c.engine, "enpe"); XCTAssertEqual(c.state, "finished"); XCTAssertEqual(c.pid, 1) }
+    }
+
     func testStartReplacementCancellationAndEnd() throws {
         let url = try temporaryFolder().appendingPathComponent("r/\(SpeechReport.fileName)"), unit = Unit(), probe = Probe(), r = report(url, probe: probe)
         r.event("allocate rate=48000"); r.flush()
