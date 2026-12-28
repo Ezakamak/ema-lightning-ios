@@ -6,7 +6,7 @@ import Security
 
 /// A place for the few small records of the speech extension: the crash guard and the report. Never a text.
 ///
-/// The App Group is not enough. iOS lets a speech extension read it, but on an iPhone it refuses to write there (reported to Apple as
+/// The App Group is not enough. iOS lets a speech extension read it, but on an iPhone it seems to refuse to write there (reported to Apple as
 /// "File Write Access in App Group Container Denied Despite Proper Entitlements", forum thread 781915; the simulator allows it). The
 /// extension therefore looks for the first place that really takes a record.
 public struct RecordStore: Sendable {
