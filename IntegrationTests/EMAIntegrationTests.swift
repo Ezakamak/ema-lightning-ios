@@ -4,6 +4,7 @@ import WebKit
 import AVFoundation
 import AudioToolbox
 import SpeechCore
+import EMANativeCore
 @testable import EMALightning
 
 final class EMAIntegrationTests: XCTestCase {
