@@ -15,8 +15,9 @@ final class SpeechUITests: XCTestCase {
         XCTAssertTrue(driver.read.isHittable)
         driver.read.tap()
         // The tap is acknowledged at once: the button becomes Stop with a progress indicator. (This fault can fail faster than a test
-        // looks; `testReadingFromWritingToTheLibrary` sees the button on every run.)
-        if driver.stop.waitForExistence(timeout: 1) { XCTAssertEqual(driver.stop.value as? String, "Hazırlanıyor") }
+        // looks; `testReadingFromWritingToTheLibrary` sees the button on every run.) One snapshot: the fault may also come between
+        // seeing the button and asking for its value.
+        if driver.stop.waitForExistence(timeout: 1), let seen = try? driver.stop.snapshot() { XCTAssertEqual(seen.value as? String, "Hazırlanıyor") }
         XCTAssertTrue(driver.error.waitForExistence(timeout: 40))
         XCTAssertTrue(driver.error.label.contains("EMA_TEST_WORKER_ERROR"), driver.error.label)
         // A real Worker error proves Read was not immediately routed to Stop. The main button offers to try again now.
