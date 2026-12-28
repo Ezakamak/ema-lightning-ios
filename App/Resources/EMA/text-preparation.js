@@ -200,6 +200,6 @@ export function prepareForSpeech(input, rules = []) {
     .replace(/[ \t]+([,.!?])/gu, '$1')
     .replace(/^[\s,]+|[\s,]+$/gu, '').replace(/[ \t]+/gu, ' ');
   text = text.replace(/[\ue000-\uf8ff]/gu, ch => protectedText[ch.charCodeAt(0) - 0xe000] ?? ' ');
-  if (text.length > 8000) throw new Error('Telaffuz kuralları metni çok uzattı. Uzun okunuşları kısaltın.');
+  if (text.length > 8000) throw new Error('Telaffuz kuralları metni çok uzattı. Uzun okunuşları kısalt.');
   return text;
 }

@@ -52,10 +52,13 @@ final class TipJarStore: ObservableObject {
     var isPresented = false
 
     private let loader: ProductLoader
+    /// The App Store sometimes does not answer at all. After this time the sheet says so and offers another try.
+    private let patience: Duration
+    private var attempt = 0
     private var updates: Task<Void, Never>?
 
-    init(loader: @escaping ProductLoader = { try await Product.products(for: $0) }) {
-        self.loader = loader
+    init(patience: Duration = .seconds(12), loader: @escaping ProductLoader = { try await Product.products(for: $0) }) {
+        self.loader = loader; self.patience = patience
     }
 
     var canMakePayments: Bool { AppStore.canMakePayments }
@@ -88,12 +91,23 @@ final class TipJarStore: ObservableObject {
         if loadState == .loading { return }
         if loadState == .loaded, products.count == TipTier.all.count { return }
         loadState = .loading
+        attempt += 1
+        let current = attempt
+        let limit = Task { [weak self, patience] in
+            try? await Task.sleep(for: patience)
+            guard let self, !Task.isCancelled, self.attempt == current, self.loadState == .loading else { return }
+            self.loadState = .failed(.unavailable)
+        }
+        defer { limit.cancel() }
         do {
             let loaded = try await loader(TipTier.productIDs)
+            // A late answer is still an answer, unless there is something better already.
+            guard current == attempt || products.isEmpty else { return }
             let known = Set(TipTier.productIDs)
             products = Dictionary(loaded.filter { known.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             loadState = products.isEmpty ? .failed(.unavailable) : .loaded
         } catch {
+            guard current == attempt else { return }
             products = [:]
             loadState = .failed(Self.isOffline(error) ? .offline : .unavailable)
         }

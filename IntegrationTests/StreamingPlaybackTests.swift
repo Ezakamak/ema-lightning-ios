@@ -13,7 +13,8 @@ final class StreamingPlaybackTests: XCTestCase {
         var samples = Data(count: frames * 2)
         samples.withUnsafeMutableBytes { raw in
             let p = raw.bindMemory(to: Int16.self)
-            for i in 0..<frames { p[i] = Int16(8000 * sin(Double(i) * 2 * .pi * 440 / Double(rate))) }
+            let step: Double = 2 * Double.pi * 440 / Double(rate)
+            for i in 0..<frames { let value: Double = 8000 * sin(Double(i) * step); p[i] = Int16(value) }
         }
         data.append(samples)
         try data.write(to: url)

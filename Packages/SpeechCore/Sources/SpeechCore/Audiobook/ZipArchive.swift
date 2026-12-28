@@ -8,13 +8,8 @@ public enum ZipError: Error, LocalizedError, Equatable {
     case notAZip, zip64, encrypted, unsupportedMethod(Int), corrupt, tooLarge, missing(String)
     public var errorDescription: String? {
         switch self {
-        case .notAZip: return "Dosya geçerli bir ZIP/EPUB paketi değil."
-        case .zip64: return "ZIP64 paketleri desteklenmiyor."
-        case .encrypted: return "Dosya şifreli veya DRM korumalı. Korumayı aşmıyoruz; korumasız bir kopya kullanın."
-        case .unsupportedMethod(let m): return "Desteklenmeyen sıkıştırma yöntemi (\(m))."
-        case .corrupt: return "Paket bozuk."
-        case .tooLarge: return "Paket içindeki bir dosya çok büyük."
-        case .missing(let n): return "Pakette beklenen dosya yok: \(n)"
+        case .encrypted: return "Bu kitap kopya korumalı (DRM), bu yüzden açılamıyor. Korumasız bir kopyasını seç."
+        case .notAZip, .zip64, .unsupportedMethod, .corrupt, .tooLarge, .missing: return "EPUB açılamadı. Dosya bozuk ya da eksik inmiş olabilir."
         }
     }
 }

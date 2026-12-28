@@ -3,6 +3,7 @@
 // existing bridge, render session and Swift validation are reused unchanged. Models are the user-downloaded, hash-verified
 // files served from ../models-enpe/ by the local loopback server; nothing is fetched from the internet.
 import { EnpeEngine, VOICES, RATE, pcm16Wav } from './enpe-engine.js';
+import { applyPronunciations } from '../text-preparation.js'; // the dictionary matcher of the EMA voice and of the native engines
 const params = new URL(self.location.href).searchParams;
 const requestID = params.get('request');
 const voice = params.get('voice');
@@ -19,6 +20,7 @@ const stage = (name, status, detail = '') => {
   if (status === 'running') currentStage = name;
   self.postMessage({ type: 'event', requestID, stage: name, status, detail });
 };
+const progress = (name, detail) => self.postMessage({ type: 'event', requestID, kind: 'progress', stage: name, detail });
 const fail = (error, partID) => self.postMessage({ type: 'error', requestID, partID, stage: currentStage,
   error: String(error?.message || error), stack: error?.stack || '' });
 let enginePromise = null;
@@ -50,11 +52,13 @@ self.onmessage = async ({ data }) => {
       throw new Error('Invalid text (maximum 1000 user-visible characters)');
     const engine = await (enginePromise ??= load());
     stage('normalization', 'running');
-    const sentences = engine.prepare(data.text, data.pronunciations ?? []);
+    const sentences = engine.prepare(applyPronunciations(data.text, data.pronunciations ?? []), []);
     if (!sentences.length) throw new Error('Metinde okunabilir Türkçe sözcük bulunamadı.');
     stage('normalization', 'success', `${sentences.length} cümle hazır; metin loglanmadı`);
     stage('synthesis', 'running');
-    const audio = await engine.synthesize(sentences, voice, { speed: 1, seed: 42 });
+    let done = 0;
+    const onSentence = () => progress('synthesis', `cümle ${++done}/${sentences.length}`);
+    const audio = await engine.synthesize(sentences, voice, { speed: 1, seed: 42, onSentence });
     let energy = 0, peak = 0;
     for (const x of audio) {
       if (!Number.isFinite(x)) throw new Error('Model returned non-finite audio');

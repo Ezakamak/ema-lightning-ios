@@ -13,6 +13,10 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 # Same revision as the shipped normalizer.wasm (docs/DEPENDENCIES.md).
 normalizer-tr = { git = "https://github.com/erdemtuna/normalizer-tr", rev = "d0bc1bc6523faa4f6257642190bb723b7f4274a5" }
+# Yazgı-TTS-1's text front end pins normalizer-tr 0.7.0 with the "preserve" policy (tag v0.7.0; the
+# PyPI wheel the model was trained against is built from this same commit). Separate from the EMA
+# revision so EMA's readings stay byte-identical to the bundled normalizer.wasm.
+normalizer-tr-yazgi = { package = "normalizer-tr", git = "https://github.com/erdemtuna/normalizer-tr", rev = "9a85c31be4baaa38fdc011f91eb01e2f10828896" }
 
 [profile.release]
 opt-level = 3

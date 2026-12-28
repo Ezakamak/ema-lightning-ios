@@ -34,11 +34,11 @@ final class PronunciationStore: ObservableObject {
             builtIns = entries
         } else {
             builtIns = []
-            loadError = "Hazır telaffuz listesi açılamadı."
+            loadError = "Hazır liste açılamadı."
         }
         if let data = defaults.data(forKey: storageKey) {
             do { personal = try JSONDecoder().decode([PersonalPronunciation].self, from: data) }
-            catch { loadError = "Kişisel sözlük açılamadı; kayıtlı veri korunuyor." }
+            catch { loadError = "Eklediğin kelimeler açılamadı, ama silinmedi. Uygulamayı kapatıp yeniden aç." }
         }
         // Keep the speech extension's snapshot in step with synced/personal changes.
         snapshotObserver = self.sync.$dictionary.dropFirst().sink { [weak self] _ in self?.publishSnapshot() }
@@ -65,8 +65,9 @@ final class PronunciationStore: ObservableObject {
     }
     var effectiveRules: [PronunciationRule] {
         let overridden = Set(personal.map { $0.rule.id })
-        let base = useBuiltIns ? availableRules.filter { !overridden.contains($0.id) } : []
-        return base + personal.filter(\.enabled).map(\.rule)
+        let ready = useBuiltIns ? availableRules : [], known = Set(ready.map(\.id))
+        let base = ready + (useBuiltIns ? PronunciationRule.appNames.filter { !known.contains($0.id) } : [])
+        return base.filter { !overridden.contains($0.id) } + personal.filter(\.enabled).map(\.rule)
     }
     func rulesForSpeech(_ text: String) -> [PronunciationRule] {
         let identity = "\(useBuiltIns)-\(sync.dictionary?.schemaVersion ?? 0)-\(sync.dictionary?.version ?? 0)-\(sync.dictionary?.checksum ?? "")"
@@ -99,9 +100,9 @@ final class PronunciationStore: ObservableObject {
         case limit, duplicate, unavailable
         var errorDescription: String? {
             switch self {
-            case .limit: return "Kişisel sözlük en fazla 300 kural içerebilir."
-            case .duplicate: return "Bu kelime kişisel sözlüğünüzde var. Mevcut kaydı düzenleyin."
-            case .unavailable: return "Sözlük yüklenemediği için değişiklik kaydedilemiyor. Uygulamayı yeniden açın."
+            case .limit: return "En çok 300 kelime ekleyebilirsin."
+            case .duplicate: return "Bu kelimeyi zaten ekledin. Listeden açıp düzenle."
+            case .unavailable: return "Sözlük açılamadığı için kaydedilemedi. Uygulamayı kapatıp yeniden aç."
             }
         }
     }

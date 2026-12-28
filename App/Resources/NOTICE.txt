@@ -35,6 +35,11 @@ This distribution includes works by others:
   EMA/licenses/antalia-mini-NOTICE.md and licenses/upstream/antalia-mini-space-NOTICE.txt). The voice is AI-generated
   synthetic speech.
 
+- App/Resources/VoiceSamples: short AI-generated speech samples, rendered by this project with EMA Lightning, Enpe AI TTS,
+  Antalia-2 Mini and Yazgı-TTS-1 (all Apache-2.0; Vocos vocoder MIT). See the README in that folder.
+- scripts/store/fonts: Source Serif 4, Copyright 2014 The Source Serif 4 Project Authors, SIL Open Font License 1.1.
+  Sets the captions of the App Store pictures; not part of the app.
+
 Full upstream NOTICE, licenses, runtime third-party notices, model card and
 normalizer dependency notices are bundled inside EMA/licenses/ in the app.
 The source repository retains these under App/Resources/EMA/licenses/ and

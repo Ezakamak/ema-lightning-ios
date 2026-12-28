@@ -9,6 +9,9 @@ on:
       build_number:
         description: Optional uploaded build number to inspect (read-only)
         required: false
+      version:
+        description: Optional marketing version that this build must have (read-only)
+        required: false
 permissions:
   contents: read
 concurrency:
@@ -26,6 +29,7 @@ jobs:
         env:
           SUBMIT_APP_STORE_VERSION: ${{ inputs.submit_version_1_2 && '1.2' || '' }}
           VERIFY_BUILD_NUMBER: ${{ inputs.build_number }}
+          VERIFY_VERSION: ${{ inputs.version }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}

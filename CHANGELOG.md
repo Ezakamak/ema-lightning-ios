@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.4.1 (36.1)
+
+### New design
+* **One page, one control strip.** The app opens on a page that is written in and listened to; there is no separate editor and player. The sentence being read stays dark, the others step back, and a line in the margin marks it. The strip at the bottom is the same on every page: voice, main button, speed, and one line that says what is going on and how much is left. The main button is one button for everything it does, and whatever sounds can be stopped from every page. The three tabs are gone; History and Settings are in the library behind the page (users who knew the tabs are told once).
+* **Player:** previous/next sentence, touch a sentence to jump, "Buradan oku" in the selection menu, position slider, 0.75× to 3×, sleep timer, lock screen and headset controls, Magic Tap. Every recording and book goes on where it was left; what was not heard to its end is on the page when the app opens. A long jump can be taken back. Reading goes on with the screen locked.
+* **Library:** books and recordings in one list with search, progress by chapter, share, rename, edit and delete from the "…" of a row. Deleting asks first; clearing or replacing the page can be undone; a draft survives when the app is closed. Texts that no recording holds are kept under "Taslaklar" when another text takes the page. Several recordings can be deleted at once.
+* **Correcting a text** keeps the place: the caret stands at the sentence that was being heard, and reading goes on there or at the first change.
+* **Books:** PDF, EPUB and TXT open from the page, the library or the Files app. Listening starts after the first part; the rest is made on the way or as a whole for sharing. A file without chapters of up to 20,000 characters is opened as a text. A book that is in the library already is recognised and offers to go on. Progress is measured in time.
+* **Voices:** one page. A touch plays a sample and chooses the voice, also before anything is downloaded (samples are bundled). Another voice goes on with the open text at the same sentence. Size, progress, cancel, retry and delete are in the same place; a download goes on where it broke off, by itself when the app was suspended, and every page says when a voice is ready.
+* **Settings** by category, new: text size, reading at once after pasting, storage. Diagnostics and Developer Mode moved to a page of their own.
+* The shared video has the look of the page and names the voice as artificial; words are no longer cut at the end of a line. Videos are limited to three minutes and say so.
+* Failures are one sentence with a way out ("Yeniden dene", "EMA ile oku", "Ses seç", "Depolama"). A text or a book that breaks off in the middle goes on with the part that failed. Technical detail stays in Developer Mode and in the report.
+* New colour roles with light, dark and Increase Contrast values; Liquid Glass for the floating controls on iOS 26, system material before.
+
+### Reading without WebAssembly (Lockdown Mode)
+* EMA, Enpe AI and Antalia-2 Mini also run natively in the app (ONNX Runtime, the engine of the system voice). It reads when the web view has no WebAssembly, when the web engine fails, when its answer is late after a cold start, and when the app leaves the screen. Single texts, long texts, streaming and books are covered. Nobody is asked to switch Lockdown Mode off. Where WebAssembly works, the web engine stays the default.
+* A failure moves the same request to the next engine before anything was heard. The web engine stays loaded for two minutes after a text, so the next one starts at once.
+* The personal dictionary now applies in the same way to Enpe and Antalia in the app: longest match first, Turkish endings, dotted İ. The app's own names (EMA, VoiceOver, Antalia-2 Mini, MB, GB) are read as they are said.
+
+### The voices of VoiceOver (speech extension)
+* **The newest request wins.** Swiping quickly through items speaks the last one; a cancelled request leaves no sound and no marker behind.
+* All audio units of the extension share one set of networks. The weights of Enpe AI and Antalia-2 Mini stay in their files: peak memory on Linux 168 → 91 MB and 105 → 74 MB. Long first sentences are cut, so the first sound comes sooner (Enpe 2.6 → 1.1 s on Linux); short items of Enpe start about 0.1 s later than before.
+* EMA steps in when a downloaded voice is missing, damaged, closed before the first unlock, too large for the memory that is left, or was in use when iOS ended the extension; then that voice pauses for a while. Tanılama says in plain words why.
+* Words that VoiceOver spells ("k" + "âr") are read as a whole again. The dictionary file is readable on a locked phone from the start.
+* The switch stays experimental: nothing of this has been measured on an iPhone.
+
+### Fixed in the last round
+* The main button said "Duraklat" while the sound was paused.
+* A corrected text could go on in the middle of the changed word; it goes on at the beginning of that sentence.
+* No half lines under the bar when the keyboard comes or goes, at the end of a text, or on a turned phone; there the line in the margin stood beside the wrong sentence.
+* Sheets on iPad had two background colours. At the largest letters "Metne dön" ran out of its button.
+* A download that loses its connection, or meets a server that does not answer for a moment, tries again by itself after 3, 10 and 30 seconds and goes on where it was.
+* A request keeps the dictionary it was begun with, also when a new one arrives while the engine gets ready. The library names the new chapter as soon as it is read.
+
+### Tests and tools
+* `ProviderAudioUnitTests` run the audio unit of the extension in the simulator: same sound for any block size, markers in order, quick swiping, two units at once, a deleted voice.
+* The UI flows and the Dynamic Type layout tests had never run in CI; they do now, on iPhone 15 Pro Max and iPhone SE. `scripts/check-test-results.py` fails when a test class runs in no workflow or a skip has no reviewed reason.
+* `scripts/verify-signed-ipa.py` checks the signed app before it is uploaded. `apple-api-check.yml` names marketing versions.
+
 ## Unreleased — voluntary tips (StoreKit 2)
 
 ### Changed
@@ -10,6 +49,22 @@
   finished, also from `Transaction.updates`; one purchase at a time; repeatable. Nothing is unlocked, nothing is shown
   unasked, products are requested only while the sheet is open. Local `StoreKit/EMALightning.storekit` for the scheme and
   `TipJarStoreKitTests`.
+## Unreleased — downloaded voices in VoiceOver (experimental)
+
+### Added
+* **Enpe AI and Antalia-2 Mini as system voices**, off by default: Settings ▸ Alternatif sesler ▸ "İndirilen sesleri VoiceOver'da göster". Both run natively in the speech extension, offline. If a pack is deleted, damaged or does not fit in memory, EMA Lightning reads the text instead.
+* "Son okuma ölçümü" names the voice that spoke and why a downloaded voice was replaced.
+
+### Changed
+* Downloaded packs move once from the app's private folder to the App Group folder the extension can read; nothing is downloaded again.
+
+### Fixed
+* **Enpe AI read numbers and abbreviations wrongly**: "1.250,75 TL" became "bir. iki yüz elli…", "Dr." and "3. kat" ended the sentence, "5kg" lost its number, "0532" its zero, and numbers of 13 or more digits were dropped. Numbers, amounts, dates, times, ordinals and abbreviations are now written out before sentences are split, in the app and in the speech extension.
+* Enpe AI also reads these correctly now: "Sok.", initials ("H. pylori", "M. Kemal"), Roman numerals ("II. Selim"), "2x1", units (mg, ml, GB, km/sa, m², °C), "Rh+", "3 + 4 = 7", and e-mail and web addresses, whose dots no longer end a sentence.
+* The speech extension no longer ends a section of a long text after "Dr.", "3.", "vb." or an initial.
+
+### Not verified (device)
+* Memory, time to first sound and speed of these voices inside the extension, and listening with VoiceOver. No iPhone has run them yet.
 
 ## Unreleased — audiobook workflow (branch claude/adoring-franklin-fidz3s)
 
@@ -22,7 +77,8 @@
 * **Antalia-2 Mini optional voice pack** (see TASKS.md), consent screen, delete, offline.
 * **Enpe Core ML production path**: compute-unit policy (thermal/low-power lowering), model-cache key + integrity manifest, ONNX fallback, constant-memory streaming playback with pause/resume/skip, on-device compute-plan report. Parity test enveloped against ONNX.
 * **Audiobook robustness**: import limits and typed errors, resume without the pause→resume race, intact-WAV check, `progress.log`, hardened ZIP/EPUB/PDF handling, MP3/M4A export fixes.
-* Yazgı-TTS-1 research report + reproducible conversion scripts (not integrated).
+* Yazgı-TTS-1 research report + reproducible conversion scripts.
+* Yazgı-TTS-1 optional voices (8 voices, 97.2 MB, native ONNX Runtime, pinned SHA-256 pack on models.ekatech.net); normalizer FFI gains the 0.7.0 "preserve" entry for Yazgı only; golden tests against the Python front end and ONNX reference.
 
 ### Not verified (device)
 * Dynamic Type/VoiceOver on a physical device, Core ML speed/Neural Engine placement, listening quality of Antalia, battery/heat. Simulator CI is not a device.

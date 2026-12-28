@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import XCTest
 import Foundation
+import CEMACore
+import EMATextPipeline
 @testable import EMANativeCore
 
 /// Measures the native engine and writes JSON. Runs only when EMA_BENCH_OUT is set (CI benchmark step); otherwise skipped,
@@ -81,5 +83,46 @@ final class BenchmarkTests: XCTestCase {
         let data = try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys])
         try data.write(to: URL(fileURLWithPath: out))
         print(String(decoding: data, as: UTF8.self))
+    }
+
+    private func anonymousMB() -> Int {
+        let status = (try? String(contentsOfFile: "/proc/self/status", encoding: .utf8)) ?? ""
+        return status.split(separator: "\n").first { $0.hasPrefix("RssAnon:") }.flatMap { Int($0.split(whereSeparator: { !$0.isNumber }).first ?? "") }.map { $0 / 1024 } ?? 0
+    }
+
+    /// Private memory of each voice at rest and at its peak: the source of `SpeechEngineStore.measuredMemory`. Set
+    /// MALLOC_MMAP_THRESHOLD_=65536 MALLOC_TRIM_THRESHOLD_=65536 MALLOC_ARENA_MAX=1, or freed blocks stay in the numbers.
+    /// The other ways to hold the weights are measured with it, with what they cost in time.
+    func testMemoryOfEachVoice() throws {
+        guard ProcessInfo.processInfo.environment["EMA_BENCH_OUT"] != nil else { throw XCTSkip("EMA_BENCH_OUT not set; benchmark not run") }
+        final class Peak: @unchecked Sendable { let lock = NSLock(); var top = 0, stop = false }
+        let sentence = "Dün akşam arkadaşlarımla buluşup uzun uzun sohbet ettikten sonra eve dönerken yolda gördüğüm eski kitapçıya girip yıllardır aradığım o romanı sonunda bulduğum için çok sevindim ve hemen satın aldım. "
+        let text = "Bugün hava çok güzel. " + sentence + "Sonra da eve gittim. " + sentence
+        let engines: [(String, String, (EMASynthesizer.Configuration) throws -> VoiceEngine)] = [
+            ("ema", "", { try EMASynthesizer(modelDirectory: ServiceTests.models, configuration: $0) }),
+            ("enpe", "kadin_1", { try EnpeEngine(directory: AlternativeVoiceParityTests.pack("enpe"), configuration: $0) }),
+            ("antalia", "antalia_erkek", { try AntaliaEngine(directory: AlternativeVoiceParityTests.pack("antalia"), configuration: $0) })]
+        for (weights, maps, rearranges) in [("service", EMASynthesizer.Configuration.background.mapsWeights, EMASynthesizer.Configuration.background.rearrangesWeights),
+                                            ("copied", false, true), ("mapped+rearranged", true, true), ("mapped", true, false)] {
+            var c = EMASynthesizer.Configuration.background; c.mapsWeights = maps; c.rearrangesWeights = rearranges
+            for (name, voice, make) in engines {
+                ema_memory_give_back()       // what the voice before left behind
+                let before = anonymousMB(), start = DispatchTime.now(), engine = try make(c), loadMs = VoiceProgress.ms(since: start), rest = anonymousMB() - before, peak = Peak()
+                Thread.detachNewThread { while true { let now = self.anonymousMB(); peak.lock.lock(); peak.top = max(peak.top, now); let stop = peak.stop; peak.lock.unlock(); if stop { return }; usleep(1_500) } }
+                func speak(_ text: String, _ speed: Double) throws -> EMASynthesisStats {
+                    try engine.speak(text, voice: voice, options: EMASynthesisOptions(speed: speed, limits: ChunkLimits().at(speed: speed, lead: 0)), endPause: false,
+                                     cancellation: EMACancellation(), onPiece: { _ in }, emit: { _ in true })
+                }
+                for speed in [1.0, 0.75, 0.5] { _ = try speak(text, speed) }
+                peak.lock.lock(); peak.stop = true; let top = peak.top; peak.lock.unlock()
+                usleep(5_000)
+                let cpu = clock()
+                let short = try (0..<8).map { _ in try speak("Ayarlar, düğme", 1).timeToFirstPCMMs }, long = try (0..<3).map { _ in try speak(text, 1) }
+                let seconds = Double(clock() - cpu) / Double(CLOCKS_PER_SEC)
+                print(String(format: "VOICE-MEMORY %@ weights=%@ load=%.0f ms rest=%d after=%d peak=%d MB short=%.0f ms long: first=%.0f ms rtf=%.3f cpu=%.1f s", name, weights, loadMs, rest,
+                             anonymousMB() - before, top - before, percentile(short, 0.5), percentile(long.map(\.timeToFirstPCMMs), 0.5), percentile(long.map(\.realTimeFactor), 0.5), seconds)
+                      + " (used by the speech service: \(SpeechEngineStore.measuredMemory[name]!))")
+            }
+        }
     }
 }

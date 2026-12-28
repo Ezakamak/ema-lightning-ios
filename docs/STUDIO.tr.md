@@ -1,44 +1,58 @@
-# EMA Studio: oluşturma, geçmiş ve paylaşım
+# EMA Lightning'i kullanmak
 
-Oluştur ekranına metni yazıp **Oku**'ya dokunun. Uzun metinlerde karakter sınırıyla uğraşmazsın: metin arka planda otomatik olarak bölümlere ayrılır, her bölüm EMA'nın güvenli istek sınırı içinde seslendirilir ve sesler tek kayıtta birleştirilir (ilerleme “Parça n / m” olarak görünür; **Durdur** işlemi iptal eder). Kitap uzunluğundaki metinler ve dosya aktarımı (TXT/EPUB/PDF), bölüm yönetimi, duraklatıp sürdürme ve bölüm bazlı dışa aktarma için ‘Uzun metin / sesli kitap…’ kullanılır. Gerçek EMA
-sesi cihazda oluşturulur; metin ve WAV kaydı otomatik olarak yerel geçmişe
-kaydedilir. Önizleme oynatması durdurulsa bile tamamlanmış ses geçmişte kalır.
-Apple sesi Ayarlar'dan açıkça seçilebilen bir önizlemedir; EMA arşivine girmez.
+Uygulama tek bir sayfadan ve arkasındaki Kitaplık'tan oluşur. Altta her sayfada aynı kontrol çubuğu durur: solda **Ses**, ortada
+asıl düğme, sağda **Hız**. Düğmelerin yeri hiç değişmez.
 
-Geçmiş'te arama yapın, bir kaydı açın, dinleyin, konum değiştirin, yeniden
-adlandırın veya silin. Ayarlar'dan tüm kayıtları silebilirsiniz. Metin ve ses
-geçmişi kişisel içeriktir; uygulama bunları geliştiriciye göndermez. iOS cihaz
-yedeklemeleri sistem ayarlarınıza tabidir. Uygulamayı kaldırmak yerel arşivi siler.
+## Yaz ve dinle
 
-- **MP3:** gerçek 128 kbps mono MP3. Kodlayıcı cihazda çalışır; internet gerekmez.
-- **MP4:** H.264/AAC, 720×1280 (9:16), 12 fps; logo ve ses süresince ilerleyen
-  metin kartları. EMA kelime zaman damgaları üretmediğinden cümle/kısa ifade
-  süreleri karakter uzunluğuna göre yaklaşık hesaplanır. Kesin kelime hizalama
-  veya ses tanıma yapıldığı iddia edilmez. Video içinde metin kalıcı olarak yer alır.
+1. Boş sayfaya yaz, **Yapıştır**'a dokun ya da **Dosya** ile PDF, EPUB veya TXT aç. Yapıştırılan metin hemen okunur; bunu Ayarlar'dan
+   kapatabilirsin.
+2. **Oku**'ya dokun. Uzun metinlerde ses, ilk kısa parça hazır olunca başlar; geri kalanı sen dinlerken hazırlanır. Karakter sınırıyla
+   uğraşmazsın (en çok 200.000 karakter; daha uzunu kitap olarak açılır).
+3. Okunan cümle koyu kalır, kenarında bir çizgi belirir. Bir cümleye dokunursan okuma oradan sürer. Metin seçince çıkan menüde de
+   **Buradan oku** var.
+4. **Önceki** ve **Sonraki** cümle cümle ilerler. Hız 0,75× ile 3× arasındadır ve hatırlanır.
+5. **Düzenle** okumayı duraklatıp metni açar; düzeltince okuma aynı cümleden ya da değişen cümleden sürer. **Yeni** sayfayı temizler;
+   yarım dakika içinde **Geri al** diyebilirsin. Okunmamış metinler Kitaplık'ta **Taslaklar** altında kalır.
 
-MP3/MP4'e dokununca hazırlık başlar ve iOS paylaşım ekranı açılır. WhatsApp,
-Instagram veya Dosyalar gibi hedefleri iOS ve yüklü uygulamalar belirler;
-hedef platformun boyut/süre sınırlamaları ve dosyayı yeniden kodlaması mümkündür.
-Belli bir uygulamaya otomatik gönderim yapılmaz. Export iptal edilebilir.
-Arka plana geçiş sürmekte olan export'u iptal eder; yarım dosya paylaşılmaz.
-Geçici paylaşım dosyaları sonraki açılışlarda 24 saat sonra temizlenir.
+Yazdığın metin uygulama kapansa da kaybolmaz. Ekran kilitliyken okuma sürer; kilit ekranından ve kulaklıktan yönetebilirsin. Kilit
+ekranında yazdığın metin görünmez. "…" menüsünde yazı boyutu, uyku zamanlayıcısı ve paylaşma var.
 
-**Geliştirici Modu** varsayılan olarak kapalıdır. Ayarlar'dan açıldığında
-Oluştur ekranında 20 aşama, süreler ve ayrıntılı loglar görünür. Tanılama raporu
-metin/ses içermemeye devam eder; geçmiş ve MP4 içeriği bundan farklı olarak
-kullanıcının özellikle sakladığı/paylaştığı içeriktir.
+## Kitaplık
 
-Yeni kod Apache-2.0; ayrı JavaScript MP3 bileşeni LGPL-3.0'dır. Tam kaynak
-arşivi ve değiştirme talimatları IPA içinde MP3/ altında, lisans ekranından
-kaynak arşivi paylaşılabilir. Ayrıntılar: DEPENDENCIES.md.
+Okuttuğun her metin kendiliğinden kaydedilir, açtığın her kitap burada durur. Satıra dokununca çalar ve sayfası açılır; kaldığın yerden
+sürer. Satır sonundaki "…" ile paylaş, yeniden adlandır, metnini düzenle ya da sil. Silmeden önce sorulur.
 
-## Uzun metin / sesli kitap
+- **MP3, M4A, WAV:** ses dosyası. MP3 kodlayıcı cihazda çalışır.
+- **Video (MP4):** cümlelerin sırayla göründüğü dikey video, en çok 3 dakika. Kelime zamanı üretilmez; metnin zamanlaması yaklaşıktır.
+  Videoda sesin yapay olduğu yazar.
 
-Oluştur ▸ metin seçenekleri (⋯) ▸ **Uzun metin / sesli kitap…**
+Hazırlanınca iOS'un paylaşım ekranı açılır. Hedef uygulama dosyayı yeniden kodlayabilir. İptal edilen ya da arka planda kesilen
+hazırlıktan yarım dosya paylaşılmaz.
 
-1. **İçe aktar:** Dosyalar'dan TXT, EPUB veya metin katmanı olan PDF seç ya da metin yapıştır. Parola/DRM korumalı dosyalar açılmaz; taranmış PDF'ler için OCR yoktur ve boş kitap oluşturulmaz.
-2. **Gözden geçir:** Bölümleri, başlıkları ve metni düzenle. PDF'lerde içindekiler, sayfa numaraları, altbilgiler ve çok sütunlu sayfalar okuma sırasını bozabilir.
-3. **Oluştur:** Metin ≤600 karakterlik parçalara (paragraf → cümle → söz öbeği sınırlarında) bölünür; her parça sırayla seslendirilir ve diske yazılır. Duraklat/Devam et destekli; uygulama kapanırsa kayıtlı iş listeden sürdürülür. iOS arka planda sınırsız çalışmayı garanti etmez: uygulama arka plana geçince iş duraklatılır, biten parçalar korunur.
-4. **Çıktı:** tek WAV olarak Geçmiş'e eklenir (oradan WAV/M4A/MP3/MP4 paylaşılabilir) veya bölümler numaralı ayrı WAV dosyaları olarak paylaşılır. Parça birleşimlerinde kenar sessizlikleri kırpılır ve cümle/paragraf araları 0,15 / 0,55 sn olur. Geçmişte kitap için yalnızca ilk ~900 karakter saklanır.
+## Kitaplar
 
-Sınırlar: 4 GB üstü WAV üretilmez (≈12 saat; bölümleri ayrı verin). Metin zamanlaması (MP4) yaklaşıktır.
+Dosya açınca bulunan bölümler gösterilir. İstersen adları ve metinleri düzelt, istemediğin bölümü çıkar, sonra **Dinle**'ye dokun.
+Bölüm adına dokununca bölümler listelenir. Yalnızca dinlediğin kadarı hazırlanır; kitabın tamamını paylaşmak için **Tamamını hazırla**
+de. Biten parçalar korunur, uygulama kapansa da kaldığı yerden sürer.
+
+Parola veya DRM korumalı dosyalar açılmaz. Taranmış PDF'ler için yazı tanıma yoktur. PDF'lerde içindekiler, sayfa numaraları ve çok
+sütunlu sayfalar okuma sırasını bozabilir. Tek dosya olarak paylaşmanın sınırı 4 GB'tır (yaklaşık 12 saat); daha uzunları bölüm bölüm
+paylaş.
+
+## Sesler
+
+Bir sese dokununca kısa bir örnek okur ve seçilir. İndirilmemiş sesler de örneklerini okur. Enpe AI, Antalia-2 Mini ve Yazgı isteğe
+bağlı indirilir, sonra internetsiz çalışır; satırındaki "…" ile silebilirsin. Apple sesi yalnızca önizlemedir, kaydedilmez.
+
+## Ayarlar
+
+VoiceOver'da kullanma rehberi, yazı boyutu, yapıştırınca okuma, telaffuz sözlüğü, görünüm, depolama ve tanılama. **Tanılama** sayfasındaki
+rapor metin ya da ses içermez. **Geliştirici Modu** kapalı gelir; açarsan hazırlık sırasında teknik aşama, hata olursa tam ayrıntı sayfada
+görünür.
+
+Metinlerin ve kayıtların cihazda kalır; geliştiriciye gönderilmez. iOS yedeklemeleri kendi ayarlarına bağlıdır. Uygulamayı silersen
+hepsi silinir.
+
+Uygulama kodu Apache-2.0; ayrı MP3 bileşeni LGPL-3.0'dır. Tam kaynak arşivi ve değiştirme talimatları uygulamanın içindedir (Ayarlar ▸
+Lisanslar). Ayrıntılar: DEPENDENCIES.md.

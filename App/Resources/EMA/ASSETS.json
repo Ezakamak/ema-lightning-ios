@@ -27,28 +27,28 @@
     },
     {
       "path": "alt/antalia-pipeline.js",
-      "bytes": 4500,
-      "sha256": "4fe8d84943d180312bc9bf1b07e29ca423cf36d4693421db9b9e8830536abb1a"
+      "bytes": 4670,
+      "sha256": "a22ab43c8698382f04e95bb15eac79a40ab6afdea067f91f5e9c6588a12a1498"
     },
     {
       "path": "alt/antalia-worker.js",
-      "bytes": 4236,
-      "sha256": "9d05dab4e5ecd500001133096aa259581beaa8b25adeabb42f929ac130ffd42a"
+      "bytes": 4960,
+      "sha256": "55157a51909e58b365c021fb09e93f4945100cf309f6abc55c2c1233e01497cb"
     },
     {
       "path": "alt/enpe-engine.js",
-      "bytes": 18215,
-      "sha256": "b27faf70b1270c5638ab188602c5d86c14c5324ac440d89853b1414558d79486"
+      "bytes": 30176,
+      "sha256": "05a87c7ad8b3547f7bba9838902554f7d4f622d3fc5b8ab2f13137b8dd9b5cd7"
     },
     {
       "path": "alt/enpe-worker.js",
-      "bytes": 4432,
-      "sha256": "b8d382895a09053aa1ce76587ac95b8077ed1e75e8965a81a2a8c85a4a10307b"
+      "bytes": 4832,
+      "sha256": "e33e667a40f05454dc40b774ea36f6b1d56443136648ecd340743f09354120cc"
     },
     {
       "path": "bridge.js",
-      "bytes": 7692,
-      "sha256": "133565e70fefecc979c9f9710181cc62610e179a4f94fded3bc346ee92c18466"
+      "bytes": 8930,
+      "sha256": "a7095a5afb25fda6a26dee869b06e6ff0f678db5238c12096cf22c3be366d383"
     },
     {
       "path": "index.html",
@@ -366,6 +366,21 @@
       "sha256": "143764b952fdb1a7c69ce653bfba74a7744d6a8a573bfb73e235fba356c83de3"
     },
     {
+      "path": "licenses/yazgi-tts-1-LICENSE",
+      "bytes": 11358,
+      "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+    },
+    {
+      "path": "licenses/yazgi-tts-1-NOTICE.md",
+      "bytes": 1695,
+      "sha256": "7d17d7962e2eea533b90bda6e08fa43c939a1b11d6757dbdfdae107c68f3ea19"
+    },
+    {
+      "path": "licenses/yazgi-tts-1-model-card.md",
+      "bytes": 246232,
+      "sha256": "c6272f74536a4466461e3fa203b92154240471f4104ad46f5fc66f4f121c9004"
+    },
+    {
       "path": "models/decoder.onnx",
       "bytes": 12031945,
       "sha256": "396c06a8e5711fd40bfd2c3f4f33851feb2ad07a86485833844e0ae8ff637b17"
@@ -442,8 +457,8 @@
     },
     {
       "path": "text-preparation.js",
-      "bytes": 12569,
-      "sha256": "51806e38df3b36a45aa1f58630fa68cdb993a95112622dffc2122715d38a9bc3"
+      "bytes": 12566,
+      "sha256": "29b081316e3432a8ad058d8f91a59fb4ae626dbe3d9af928cd926bb6abaf99e4"
     },
     {
       "path": "tts.js",
@@ -452,13 +467,13 @@
     },
     {
       "path": "viewport.css",
-      "bytes": 274,
-      "sha256": "632b8fadcfdf7cd42bad3bda937debfea284716695f2b5686101de5911084c37"
+      "bytes": 870,
+      "sha256": "7bdf6f453a0fb37e0d4ea69bea93c3fa2610a4df371aaf7110fe75046964b016"
     },
     {
       "path": "worker.js",
-      "bytes": 3378,
-      "sha256": "ebcb611503b492f3485bdeb991a2d886f30cb20b38d10747845fb905121b767d"
+      "bytes": 3714,
+      "sha256": "319bebc333deba150199978b9a7817a62ac1d70c79967dd6882b6b8eb4fb4319"
     }
   ]
 }

@@ -21,6 +21,28 @@ pub const PANIC: i32 = 6;
 pub const UNAVAILABLE: i32 = 7;
 
 static NORMALIZER: OnceLock<Option<Normalizer>> = OnceLock::new();
+static YAZGI_NORMALIZER: OnceLock<Option<normalizer_tr_yazgi::Normalizer>> = OnceLock::new();
+
+fn yazgi_normalizer() -> Option<&'static normalizer_tr_yazgi::Normalizer> {
+    YAZGI_NORMALIZER.get_or_init(|| normalizer_tr_yazgi::Normalizer::new().ok()).as_ref()
+}
+
+/// Yazgı-TTS-1 front end: normalizer-tr 0.7.0 with the "preserve" policy (the model's own
+/// `frontend.normalize`), so symbols are never read aloud and unresolved spans stay as written.
+pub fn normalize_yazgi_str(input: &str) -> Result<String, i32> {
+    use normalizer_tr_yazgi::{AmbiguityPolicy as P, MAX_INPUT_BYTES as MAX_IN, MAX_RESULT_BYTES as MAX_OUT, NormalizeOptions as O};
+    if input.len() > MAX_IN {
+        return Err(INPUT_TOO_LARGE);
+    }
+    let normalizer = yazgi_normalizer().ok_or(UNAVAILABLE)?;
+    let options = O { ambiguity_policy: P::Preserve, ..Default::default() };
+    let result = normalizer.normalize(input, &options).map_err(|_| REJECTED)?;
+    let text = result.normalized_text().to_owned();
+    if text.len() > MAX_OUT {
+        return Err(OUTPUT_TOO_LARGE);
+    }
+    Ok(text)
+}
 
 fn normalizer() -> Option<&'static Normalizer> {
     NORMALIZER.get_or_init(|| Normalizer::new().ok()).as_ref()
@@ -66,6 +88,30 @@ pub unsafe extern "C" fn ema_normalize(
     output: *mut *mut u8,
     output_len: *mut usize,
 ) -> i32 {
+    unsafe { normalize_with(normalize_str, input, input_len, output, output_len) }
+}
+
+/// Same contract as `ema_normalize`, with the Yazgı-TTS-1 normalizer (0.7.0, "preserve").
+///
+/// # Safety
+/// See `ema_normalize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ema_normalize_yazgi(
+    input: *const u8,
+    input_len: usize,
+    output: *mut *mut u8,
+    output_len: *mut usize,
+) -> i32 {
+    unsafe { normalize_with(normalize_yazgi_str, input, input_len, output, output_len) }
+}
+
+unsafe fn normalize_with(
+    normalize: fn(&str) -> Result<String, i32>,
+    input: *const u8,
+    input_len: usize,
+    output: *mut *mut u8,
+    output_len: *mut usize,
+) -> i32 {
     if output.is_null() || output_len.is_null() || (input.is_null() && input_len != 0) {
         return NULL_ARGUMENT;
     }
@@ -78,7 +124,7 @@ pub unsafe extern "C" fn ema_normalize(
     }
     let bytes: &[u8] = if input_len == 0 { &[] } else { unsafe { std::slice::from_raw_parts(input, input_len) } };
     let Ok(text) = std::str::from_utf8(bytes) else { return INVALID_UTF8 };
-    let outcome = catch_unwind(AssertUnwindSafe(|| normalize_str(text)));
+    let outcome = catch_unwind(AssertUnwindSafe(|| normalize(text)));
     let normalized = match outcome {
         Ok(Ok(value)) => value,
         Ok(Err(code)) => return code,
@@ -131,6 +177,15 @@ mod tests {
         assert_eq!(call("1.250,50 TL"), (OK, "bin iki yüz elli Türk lirası elli kuruş".into()));
         assert_eq!(call("AB12; 40.03.2026; 🫠").1,
             "a be bir iki; kırk Mart iki bin yirmi altı; unikod u artı bir fe a e sıfır");
+    }
+
+    #[test]
+    fn yazgi_preserve_policy_keeps_symbols_and_reads_numbers() {
+        let read = |s: &str| normalize_yazgi_str(s).unwrap();
+        assert_eq!(read("1.250,50 TL"), "bin iki yüz elli Türk lirası elli kuruş");
+        // "preserve" leaves symbols as written instead of reading them aloud (the fallback policy would).
+        assert!(read("a/b").contains('/'), "{}", read("a/b"));
+        assert_eq!(normalize_yazgi_str(""), Err(REJECTED));
     }
 
     #[test]

@@ -182,7 +182,8 @@ final class EnpeCoreMLProductionTests: XCTestCase {
         var pcm = Data(count: frames * 2)
         pcm.withUnsafeMutableBytes { raw in
             let p = raw.bindMemory(to: Int16.self)
-            for i in 0..<frames { p[i] = Int16(6000 * sin(Double(i) * 2 * .pi * 330 / Double(rate))) }
+            let step: Double = 2 * Double.pi * 330 / Double(rate)
+            for i in 0..<frames { let value: Double = 6000 * sin(Double(i) * step); p[i] = Int16(value) }
         }
         data.append(pcm)
         try data.write(to: url)
@@ -279,7 +280,7 @@ final class EnpeCoreMLProductionTests: XCTestCase {
         guard EnpeCoreMLEngine.isSupportedSystem, EnpeCoreMLEngine.installedModelsDirectory() != nil else { throw XCTSkip("Core ML packages are not provided (EMA_COREML_PACK_DIR)") }
         let base = try temporaryDirectory()
         let store = VoicePackStore(rootDirectory: base.appendingPathComponent("voices", isDirectory: true))
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
         let window = mount(engine)
         defer { EnpeRuntimeMonitor.shared.testOverride = nil; engine.stop(); window.isHidden = true }
@@ -356,7 +357,7 @@ final class EnpeCoreMLProductionTests: XCTestCase {
         XCTAssertEqual(EnpeCoreMLEngine.structuralProblems(in: copy, trust: .installed), [], "sizes are intact, the damage is invisible without the hash")
 
         let store = VoicePackStore(rootDirectory: base.appendingPathComponent("voices", isDirectory: true))
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         engine.voiceDirectory = { [weak store] _ in store?.installedDirectory }
         engine.nativeModelsProvider = { (directory: copy, trust: .installed) }
         let window = mount(engine)
@@ -367,6 +368,7 @@ final class EnpeCoreMLProductionTests: XCTestCase {
 
         let speech = try await engine.render(SpeechRequest(text: "Merhaba dünya."))
         XCTAssertGreaterThan(speech.sampleCount, 4800, "the request still produced speech, through ONNX/WebKit")
+        XCTAssertEqual(engine.lastBackend, .webAssembly)
         XCTAssertNil(engine.lastNativeTiming, "damaged Core ML files produced no Core ML result")
         let note = try XCTUnwrap(engine.lastFallbackNote)
         XCTAssertTrue(note.contains("modelFiles"), note)

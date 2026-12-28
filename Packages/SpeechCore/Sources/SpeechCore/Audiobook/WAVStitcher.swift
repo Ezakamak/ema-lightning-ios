@@ -8,7 +8,7 @@ public enum WAVError: Error, LocalizedError, Equatable {
         case .notWAV: return "Parça geçerli bir WAV dosyası değil."
         case .unsupported(let d): return "Desteklenmeyen WAV biçimi: \(d)"
         case .formatMismatch: return "Parçaların örnekleme hızı veya kanal sayısı farklı."
-        case .tooLarge: return "Birleşik WAV 4 GB sınırını aşıyor. Bölümleri ayrı dosyalar olarak dışa aktarın."
+        case .tooLarge: return "Kitap tek dosyaya sığmıyor. Bölüm bölüm paylaş."
         case .truncated: return "Ses parçası yarım kalmış (dosya beklenenden kısa)."
         case .noParts: return "Birleştirilecek ses parçası yok."
         }

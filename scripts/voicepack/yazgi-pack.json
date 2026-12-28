@@ -1,0 +1,44 @@
+{
+ "_comment": "Yazgı-TTS-1 INT8 ONNX package produced by scripts/research/yazgi/build_all.sh from erkamk/yazgi-tts-1 at source_revision (bit-identical on every run). Hosted only on the project's R2 bucket: the owner publishes PyTorch weights, not this conversion.",
+ "source_model": "erkamk/yazgi-tts-1",
+ "source_revision": "87c89ad84556fb3f1c171f7f88a37ddc0f806b04",
+ "primary_url": "https://models.ekatech.net/yazgi-tts-1/87c89ad84556fb3f1c171f7f88a37ddc0f806b04/int8",
+ "files": [
+  {
+   "name": "manifest.json",
+   "bytes": 1859,
+   "sha256": "52d0e1db4af05f90e0c5d8812671a5f0e0aee3ff122d1c051d2ac510670db752",
+   "remote": "manifest.json"
+  },
+  {
+   "name": "voices.f32",
+   "bytes": 65536,
+   "sha256": "1570ca9d0aa4ee31e0fedc881ac50be2603359c89d58faff55413940a1a95a0b",
+   "remote": "voices.f32"
+  },
+  {
+   "name": "prefix_embed.onnx",
+   "bytes": 103441,
+   "sha256": "37d15e9c7e04cf6e2ea26aee932bb381d4cb07c97eff31287673a9f6072710f4",
+   "remote": "prefix_embed.onnx"
+  },
+  {
+   "name": "tail.onnx",
+   "bytes": 14739028,
+   "sha256": "b93e0291cd84be4023b6211e2fa3d3b29afb45925ae7fdff79a8256392382b4c",
+   "remote": "tail.onnx"
+  },
+  {
+   "name": "talker.onnx",
+   "bytes": 41206496,
+   "sha256": "8874ee84bcd9b3ba4576bcb57a22312e93e469c0815b78ba875e2fd34286c9fc",
+   "remote": "talker.onnx"
+  },
+  {
+   "name": "codec_decoder.onnx",
+   "bytes": 41057173,
+   "sha256": "1a3a15653ab67e2507c6366550876eb3e91201a23bffd97f82a2b3b6a1ba207c",
+   "remote": "codec_decoder.onnx"
+  }
+ ]
+}

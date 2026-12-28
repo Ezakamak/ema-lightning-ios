@@ -9,7 +9,7 @@ import SpeechCore
 final class EMAIntegrationTests: XCTestCase {
     @MainActor
     func testBundledEMAInferenceAndTurkishNormalization() async throws {
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)   // the web engine alone
         let window = UIWindow(frame: UIScreen.main.bounds)
         let controller = UIViewController()
         window.rootViewController = controller
@@ -22,6 +22,7 @@ final class EMAIntegrationTests: XCTestCase {
 
         for text in ["Merhaba dünya.", "Saat 14:30, fiyat 125 TL. İstanbul ve Iğdır."] {
             let speech = try await engine.render(SpeechRequest(text: text))
+            XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
             XCTAssertEqual(speech.sampleRate, 48000)
             XCTAssertGreaterThan(speech.sampleCount, 4800)
             XCTAssertGreaterThan(speech.rms, 1e-5)
@@ -45,6 +46,7 @@ final class EMAIntegrationTests: XCTestCase {
         }
         engine.stop()
         let recovered = try await engine.render(SpeechRequest(text: "Yeniden merhaba."))
+        XCTAssertEqual(engine.lastBackend, .webAssembly, "another engine hid a failure of the web engine")
         XCTAssertGreaterThan(recovered.sampleCount, 4800)
     }
 
@@ -64,10 +66,9 @@ final class EMAIntegrationTests: XCTestCase {
         let mp3 = directory.appendingPathComponent("ema.mp3")
         let mp4 = directory.appendingPathComponent("ema.mp4")
         let library = try XCTUnwrap(Bundle.main.url(forResource: "lame.all", withExtension: "js", subdirectory: "MP3"))
-        let logo = Bundle.main.url(forResource: "Logo-original", withExtension: "jpg", subdirectory: "Brand")
         try await Task.detached {
             try MP3Encoder.encode(source: source, destination: mp3, library: library)
-            try await CaptionVideoExporter.export(recording: recording, audioURL: source, destination: mp4, logoURL: logo) { _ in }
+            try await CaptionVideoExporter.export(recording: recording, audioURL: source, destination: mp4) { _ in }
         }.value
         let mp3Audio = try AVAudioPlayer(contentsOf: mp3)
         XCTAssertEqual(mp3Audio.duration, recording.duration, accuracy: 0.3)
@@ -80,7 +81,11 @@ final class EMAIntegrationTests: XCTestCase {
         let length = try await asset.load(.duration)
         XCTAssertEqual(CMTimeGetSeconds(length), recording.duration, accuracy: 0.3)
         let generator = AVAssetImageGenerator(asset: asset)
-        _ = try generator.copyCGImage(at: .zero, actualTime: nil)
+        let still = try generator.copyCGImage(at: .zero, actualTime: nil)
+        if let folder = ProcessInfo.processInfo.environment["UI_SCREENSHOT_DIR"] {
+            try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+            try UIImage(cgImage: still).pngData()?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("video.png"))
+        }
         for (url, type) in [(mp3, "public.mp3"), (mp4, "public.mpeg-4")] {
             let attachment = XCTAttachment(data: try Data(contentsOf: url), uniformTypeIdentifier: type)
             attachment.name = url.lastPathComponent; attachment.lifetime = .keepAlways; add(attachment)
@@ -88,7 +93,7 @@ final class EMAIntegrationTests: XCTestCase {
         // Cancellation cannot return a successful export or retain partial video frames.
         let cancelled = Task.detached {
             try Task.checkCancellation()
-            try await CaptionVideoExporter.export(recording: recording, audioURL: source, destination: directory.appendingPathComponent("cancel.mp4"), logoURL: logo) { _ in }
+            try await CaptionVideoExporter.export(recording: recording, audioURL: source, destination: directory.appendingPathComponent("cancel.mp4")) { _ in }
         }
         cancelled.cancel()
         do { try await cancelled.value; XCTFail("Cancelled export must throw") } catch { XCTAssertTrue(error is CancellationError) }
@@ -100,7 +105,7 @@ final class EMAIntegrationTests: XCTestCase {
 
     @MainActor
     func testCancelledInferenceCanRestart() async throws {
-        let engine = EMASpeechEngine()
+        let engine = EMASpeechEngine(nativeFallback: false)
         let window = UIWindow(frame: UIScreen.main.bounds)
         let controller = UIViewController()
         window.rootViewController = controller
@@ -130,6 +135,9 @@ final class EMAIntegrationTests: XCTestCase {
             called = true
             throw EMASpeechEngine.Failure(message: "TEST_ASYNC_ERROR")
         })
+        // The example text is filled in only on the very first launch (UserDefaults); on a used simulator the box is empty
+        // and the request stopped at validation, so this test never reached the engine. Set the text explicitly.
+        model.text = "Merhaba."
         model.speak()
         XCTAssertTrue(model.diagnostics.tapAcknowledged)
         XCTAssertEqual(model.diagnostics.trace?.records[.validation]?.status, .success)
@@ -145,12 +153,52 @@ final class EMAIntegrationTests: XCTestCase {
         XCTAssertFalse(model.isGenerating)
     }
 
+    /// Support report: no in-app voice worked on one device. Without WebAssembly (Lockdown Mode) the request used to end
+    /// in a bare ReferenceError; it must fail at once with the coded error, and the error card must say what to do.
+    @MainActor
+    func testMissingWebAssemblyFailsFastWithLockdownAdvice() async throws {
+        let engine = EMASpeechEngine(timing: EMATiming(overall: 60), fault: .webAssemblyUnavailable)
+        let window = UIWindow(frame: UIScreen.main.bounds)
+        let controller = UIViewController(); window.rootViewController = controller; window.makeKeyAndVisible()
+        let host = InferenceHostView(engine: engine); controller.view.addSubview(host)
+        host.frame = CGRect(x: 0, y: 0, width: 32, height: 24); host.layoutIfNeeded()
+        defer { engine.stop(); window.isHidden = true }
+        let started = Date()
+        do { _ = try await engine.render(SpeechRequest(text: "Merhaba.")); XCTFail("No audio without WebAssembly") }
+        catch {
+            let report = engine.diagnostics.report()
+            XCTAssertTrue(report.contains(EngineFailureAdvice.wasmUnavailableCode), report)
+            XCTAssertEqual(EngineFailureAdvice.kind(forDetail: error.localizedDescription), .webAssemblyUnavailable, error.localizedDescription)
+            XCTAssertLessThan(Date().timeIntervalSince(started), 20, "must not wait for a stage watchdog")
+        }
+    }
+
+    @MainActor
+    func testErrorCardShowsAdviceForARecognisedEngineFailure() async throws {
+        let model = SpeechViewModel(action: { _, _ in
+            throw EMASpeechEngine.Failure(message: "JavaScript / Worker: EMA_WASM_UNAVAILABLE: Uygulama içi ses motoru bu cihazda WebAssembly kullanamıyor (WebAssembly tanımlı değil).")
+        })
+        model.text = "Merhaba."
+        model.speak()
+        for _ in 0..<200 where model.isGenerating { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(model.errorMessage?.contains("Kilit Modu") == true, model.errorMessage ?? "nil")
+    }
+
     @MainActor
     func testUnmountedWebViewTimesOutAndReturnsControl() async throws {
-        let engine = EMASpeechEngine(timing: EMATiming(overall: 10, overrides: [.webView: 0.2]))
+        let engine = EMASpeechEngine(timing: EMATiming(overall: 10, overrides: [.webView: 0.2]), nativeFallback: false)
         do { _ = try await engine.render(SpeechRequest(text: "Merhaba.")); XCTFail("Unmounted WebView must not silently load") }
         catch { XCTAssertEqual(engine.diagnostics.trace?.firstFailure, .webView) }
         XCTAssertTrue(engine.diagnostics.report().contains("WKWebView"))
+    }
+
+    /// The same situation in the app: the user hears the text anyway, from the native engine.
+    @MainActor
+    func testWithoutAWebViewTheNativeEngineReads() async throws {
+        let engine = EMASpeechEngine(timing: EMATiming(overall: 60, overrides: [.webView: 0.2]))
+        let speech = try await engine.render(SpeechRequest(text: "Merhaba."))
+        XCTAssertEqual(engine.lastBackend, .native)
+        XCTAssertGreaterThan(speech.sampleCount, 10_000)
     }
 
     @MainActor
@@ -221,6 +269,117 @@ final class SpeechProviderTests: XCTestCase {
         }
         XCTAssertGreaterThan(energy, 0, "provider rendered only silence")
         XCTAssertGreaterThan(frames, Int(format.sampleRate * 0.3))
+    }
+}
+
+/// The extension's own audio unit, run in this process: the simulator hands out only a proxy of the installed one. The source file is part of
+/// this target too; models and dictionary come from the extension inside the app. Not a check of how iOS hosts it.
+final class ProviderAudioUnitTests: XCTestCase {
+    private static let ema = EMASpeechProviderAudioUnit.voiceIdentifier
+
+    private func makeUnit(maximumFrames: AUAudioFrameCount = 4096) throws -> EMASpeechProviderAudioUnit {
+        let plugIns = try XCTUnwrap(Bundle.main.builtInPlugInsURL)
+        EMASpeechProviderAudioUnit.resources = try XCTUnwrap(Bundle(url: plugIns.appendingPathComponent("EMASpeechProvider.appex")))
+        func code(_ s: String) -> OSType { s.utf8.reduce(0) { ($0 << 8) | OSType($1) } }
+        let description = AudioComponentDescription(componentType: code("ausp"), componentSubType: code("emat"), componentManufacturer: code("EkTc"), componentFlags: 0, componentFlagsMask: 0)
+        AUAudioUnit.registerSubclass(EMASpeechProviderAudioUnit.self, as: description, name: "EkaTech: EMA test", version: 1)
+        let unit = try EMASpeechProviderAudioUnit(componentDescription: description, options: [])
+        unit.maximumFramesToRender = maximumFrames
+        try unit.allocateRenderResources()
+        return unit
+    }
+    private func request(_ text: String, voice: String = ema) -> AVSpeechSynthesisProviderRequest {
+        AVSpeechSynthesisProviderRequest(ssmlRepresentation: "<speak>\(text)</speak>",
+                                         voice: AVSpeechSynthesisProviderVoice(name: "x", identifier: voice, primaryLanguages: ["tr-TR"], supportedLanguages: ["tr-TR"]))
+    }
+    /// Pulls until the unit says that the request is complete. `ownMemory` false = the unit has to bring the memory, as hosts may ask.
+    private func pull(_ block: AUInternalRenderBlock, frames: AUAudioFrameCount = 1024, ownMemory: Bool = true, limit: Int = .max) -> (samples: [Float], complete: Bool) {
+        var memory = [Float](repeating: 0, count: Int(frames)), samples: [Float] = [], complete = false
+        let deadline = Date().addingTimeInterval(60)
+        while !complete, samples.count < limit, Date() < deadline {
+            let ok: Bool = memory.withUnsafeMutableBytes { bytes in
+                var list = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(mNumberChannels: 1, mDataByteSize: UInt32(bytes.count), mData: ownMemory ? bytes.baseAddress : nil))
+                var flags = AudioUnitRenderActionFlags(), time = AudioTimeStamp()
+                guard block(&flags, &time, frames, 0, &list, nil, nil) == noErr, let data = list.mBuffers.mData else { return false }
+                samples += UnsafeBufferPointer(start: data.assumingMemoryBound(to: Float.self), count: Int(list.mBuffers.mDataByteSize) / 4)
+                complete = flags.contains(.offlineUnitRenderAction_Complete)
+                return true
+            }
+            guard ok else { XCTFail("render failed"); break }
+        }
+        return (samples, complete)
+    }
+    private func peak(_ s: [Float]) -> Float { s.reduce(0) { max($0, abs($1)) } }
+
+    func testEMAIsAlwaysOfferedFirst() throws {
+        let unit = try makeUnit(); defer { unit.deallocateRenderResources() }
+        XCTAssertEqual(unit.speechVoices.first?.identifier, Self.ema); XCTAssertEqual(unit.speechVoices.first?.primaryLanguages, ["tr-TR"])
+        XCTAssertEqual(Set(unit.speechVoices.map(\.identifier)).count, unit.speechVoices.count)
+    }
+
+    func testSpeechIsTheSameWithEitherMemoryAndBlockSizeAndMarkersAreInOrder() throws {
+        let unit = try makeUnit(maximumFrames: 8192); defer { unit.deallocateRenderResources() }
+        let lock = NSLock(); var markers: [AVSpeechSynthesisMarker] = []
+        unit.speechSynthesisOutputMetadataBlock = { new, _ in lock.lock(); markers += new; lock.unlock() }
+        unit.synthesizeSpeechRequest(request("Merhaba <mark name=\"orta\"/>güzel dünya."))
+        let first = pull(unit.internalRenderBlock)
+        XCTAssertTrue(first.complete); XCTAssertGreaterThan(peak(first.samples), 0.02); XCTAssertGreaterThan(first.samples.count, 24_000)
+        lock.lock(); let seen = markers; lock.unlock()
+        XCTAssertEqual(seen.filter { $0.mark == .word }.count, 3); XCTAssertEqual(seen.filter { $0.mark == .bookmark }.map(\.bookmarkName), ["orta"])
+        XCTAssertEqual(seen.map(\.byteSampleOffset), seen.map(\.byteSampleOffset).sorted())
+        XCTAssertTrue(seen.allSatisfy { $0.byteSampleOffset % 4 == 0 && $0.byteSampleOffset < first.samples.count * 4 })
+        unit.speechSynthesisOutputMetadataBlock = nil
+        unit.synthesizeSpeechRequest(request("Merhaba <mark name=\"orta\"/>güzel dünya."))
+        let second = pull(unit.internalRenderBlock, frames: 8192, ownMemory: false)
+        XCTAssertTrue(second.complete)
+        let common = min(first.samples.count, second.samples.count)
+        XCTAssertEqual(Array(first.samples.prefix(common)), Array(second.samples.prefix(common)))
+        XCTAssertEqual(peak(Array(first.samples.dropFirst(common)) + second.samples.dropFirst(common)), 0, "only the rest of the last block may differ")
+    }
+
+    /// Swiping quickly: only the last item is heard, and none of the ones before it leaves a sound or a marker.
+    func testTheNewestRequestWinsAndACancelledOneIsSilent() throws {
+        let unit = try makeUnit(); defer { unit.deallocateRenderResources() }
+        let block = unit.internalRenderBlock
+        unit.synthesizeSpeechRequest(request("Ayarlar, düğme")); let alone = pull(block)
+        XCTAssertTrue(alone.complete)
+        let last = request("Ayarlar, düğme"), lock = NSLock(); var isLast = false, strangers = 0, own = 0
+        unit.speechSynthesisOutputMetadataBlock = { new, owner in lock.lock(); if owner === last { own += new.count } else if isLast { strangers += 1 }; lock.unlock() }
+        for i in 0..<8 {
+            unit.synthesizeSpeechRequest(request("Bu \(i). öğe hiç duyulmamalı, çünkü kullanıcı çoktan ilerledi."))
+            if i % 2 == 0 { _ = pull(block, frames: 512, limit: 512) }
+            if i % 3 == 0 { unit.cancelSpeechRequest() }
+        }
+        unit.synthesizeSpeechRequest(last)
+        lock.lock(); isLast = true; lock.unlock()
+        XCTAssertEqual(pull(block).samples, alone.samples)
+        lock.lock(); XCTAssertEqual(strangers, 0); XCTAssertEqual(own, 2); lock.unlock()
+        unit.synthesizeSpeechRequest(request("Uzun bir metin iptal ediliyor ve hemen susuyor.")); _ = pull(block, limit: 4096)
+        unit.cancelSpeechRequest()
+        let begin = Date(), rest = pull(block)
+        XCTAssertTrue(rest.complete); XCTAssertEqual(peak(rest.samples), 0); XCTAssertLessThan(Date().timeIntervalSince(begin), 0.5)
+    }
+
+    /// iOS keeps several units, and may still hold a render block when its unit is gone.
+    func testUnitsDoNotDisturbEachOtherAndABlockOutlivesItsUnit() throws {
+        let other = try makeUnit(); defer { other.deallocateRenderResources() }
+        var unit: EMASpeechProviderAudioUnit? = try makeUnit()
+        let block = try XCTUnwrap(unit?.internalRenderBlock)
+        unit?.synthesizeSpeechRequest(request("Birinci ses birimi konuşuyor.")); other.synthesizeSpeechRequest(request("İkinci ses birimi de konuşuyor."))
+        let first = pull(block), second = pull(other.internalRenderBlock)
+        XCTAssertTrue(first.complete && second.complete); XCTAssertGreaterThan(min(peak(first.samples), peak(second.samples)), 0.02)
+        unit?.deallocateRenderResources(); unit = nil
+        XCTAssertEqual(peak(pull(block, ownMemory: false, limit: 1024).samples), 0)
+        other.synthesizeSpeechRequest(request("Devam.")); XCTAssertGreaterThan(peak(pull(other.internalRenderBlock).samples), 0.02)
+    }
+
+    /// VoiceOver may go on asking for a voice whose files the user has deleted.
+    func testAVoiceThatIsNotInstalledIsSpokenByEMA() throws {
+        let unit = try makeUnit(); defer { unit.deallocateRenderResources() }
+        unit.synthesizeSpeechRequest(request("Silinen ses.")); let ema = pull(unit.internalRenderBlock)
+        unit.synthesizeSpeechRequest(request("Silinen ses.", voice: "net.ekatech.ema-lightning-ios.voice.tr-TR.enpe.boyle_bir_ses_yok"))
+        let instead = pull(unit.internalRenderBlock)
+        XCTAssertTrue(instead.complete); XCTAssertGreaterThan(peak(instead.samples), 0.02); XCTAssertEqual(instead.samples, ema.samples)
     }
 }
 
@@ -369,7 +528,7 @@ final class AudiobookIntegrationTests: XCTestCase {
         let document = try await DocumentImporter.load(url: textURL)
         XCTAssertFalse(document.chapters.isEmpty)
         XCTAssertTrue(document.chapters.map(\.text).joined().contains("Merhaba dünya"))
-        XCTAssertTrue(document.warnings.contains { $0.contains("okuma sırası") })
+        XCTAssertTrue(document.warnings.contains { $0.contains("satırların sırası") })
 
         let scanned = UIGraphicsPDFRenderer(bounds: bounds).pdfData { context in
             context.beginPage(); UIColor.gray.setFill(); context.fill(bounds.insetBy(dx: 50, dy: 50)) // image-only page

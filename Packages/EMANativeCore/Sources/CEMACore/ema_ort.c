@@ -3,6 +3,7 @@
 // in production; other providers are benchmark experiments and rejected here.
 #include "ema_core.h"
 #include "onnxruntime_c_api.h"
+#include "ema_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,7 +16,6 @@ struct ema_ort_runtime {
     OrtMemoryInfo *memory;
 };
 struct ema_ort_tensor { OrtValue *value; const OrtApi *api; };
-struct ema_ort_run { OrtRunOptions *options; const OrtApi *api; };
 
 const char *ema_ort_version(void) { return OrtGetApiBase()->GetVersionString(); }
 
@@ -31,6 +31,22 @@ static int32_t fail(const OrtApi *api, OrtStatus *status, char *error, size_t er
 }
 #define CHECK(call) do { OrtStatus *_s = (call); if (_s) return fail(api, _s, error, error_len); } while (0)
 
+OrtStatus *ema_session_options(const OrtApi *api, const ema_ort_config *config, OrtSessionOptions **out) {
+    const int32_t level = config ? config->graph_optimization : 99;
+    OrtStatus *s = api->CreateSessionOptions(out);
+    if (s) { *out = NULL; return s; }
+    if (config && config->intra_op_threads > 0) s = api->SetIntraOpNumThreads(*out, config->intra_op_threads);
+    if (!s) s = api->SetInterOpNumThreads(*out, 1);
+    if (!s) s = api->SetSessionGraphOptimizationLevel(*out, level == 0 ? ORT_DISABLE_ALL : level == 1 ? ORT_ENABLE_BASIC
+                                                                : level == 2 ? ORT_ENABLE_EXTENDED : ORT_ENABLE_ALL);
+    if (!s && config && !config->enable_cpu_arena) s = api->DisableCpuMemArena(*out);
+    if (!s && config && !config->enable_mem_pattern) s = api->DisableMemPattern(*out);
+    if (!s && config && !config->allow_spinning) s = api->AddSessionConfigEntry(*out, "session.intra_op.allow_spinning", "0");
+    if (!s && config && config->keep_weights_unpacked) s = api->AddSessionConfigEntry(*out, "session.disable_prepacking", "1");
+    if (s) { api->ReleaseSessionOptions(*out); *out = NULL; }
+    return s;
+}
+
 void ema_ort_destroy(ema_ort_runtime *rt) {
     if (!rt) return;
     const OrtApi *api = rt->api;
@@ -44,7 +60,8 @@ void ema_ort_destroy(ema_ort_runtime *rt) {
 }
 
 int32_t ema_ort_create(const char *text_model, const char *sound_model, const char *decoder_model,
-                       const ema_ort_config *config, ema_ort_runtime **out, char *error, size_t error_len) {
+                       const ema_ort_config *config, ema_ort_should_stop should_stop, void *stop_context,
+                       ema_ort_runtime **out, char *error, size_t error_len) {
     *out = NULL;
     const OrtApi *api = OrtGetApiBase()->GetApi(ORT_API_VERSION);
     if (!api) { if (error) snprintf(error, error_len, "ONNX Runtime API %d unavailable", ORT_API_VERSION); return EMA_ORT_ERROR; }
@@ -58,19 +75,14 @@ int32_t ema_ort_create(const char *text_model, const char *sound_model, const ch
     OrtStatus *s;
 #define STEP(call) do { s = (call); if (s) { int32_t c = fail(api, s, error, error_len); ema_ort_destroy(rt); return c; } } while (0)
     STEP(api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "ema", &rt->env));
-    STEP(api->CreateSessionOptions(&rt->options));
-    int32_t threads = config ? config->intra_op_threads : 0;
-    if (threads > 0) STEP(api->SetIntraOpNumThreads(rt->options, threads));
-    STEP(api->SetInterOpNumThreads(rt->options, 1));
-    int32_t level = config ? config->graph_optimization : 99;
-    GraphOptimizationLevel opt = level == 0 ? ORT_DISABLE_ALL : level == 1 ? ORT_ENABLE_BASIC : level == 2 ? ORT_ENABLE_EXTENDED : ORT_ENABLE_ALL;
-    STEP(api->SetSessionGraphOptimizationLevel(rt->options, opt));
-    if (config && !config->enable_cpu_arena) STEP(api->DisableCpuMemArena(rt->options));
-    if (config && !config->enable_mem_pattern) STEP(api->DisableMemPattern(rt->options));
+    STEP(ema_session_options(api, config, &rt->options));
     STEP(api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &rt->memory));
-    STEP(api->CreateSession(rt->env, text_model, rt->options, &rt->text));
-    STEP(api->CreateSession(rt->env, sound_model, rt->options, &rt->sound));
-    STEP(api->CreateSession(rt->env, decoder_model, rt->options, &rt->decoder));
+    const char *models[3] = {text_model, sound_model, decoder_model};
+    OrtSession **sessions[3] = {&rt->text, &rt->sound, &rt->decoder};
+    for (int i = 0; i < 3; i++) {
+        if (should_stop && should_stop(stop_context)) { ema_ort_destroy(rt); return EMA_ORT_CANCELLED; }
+        STEP(ema_create_session(api, rt->env, models[i], config, rt->options, sessions[i]));
+    }
 #undef STEP
     *out = rt;
     return EMA_ORT_OK;
@@ -88,6 +100,10 @@ void ema_ort_run_terminate(ema_ort_run *run) {
     if (!run) return;
     OrtStatus *s = run->api->RunOptionsSetTerminate(run->options);
     if (s) run->api->ReleaseStatus(s);
+}
+void ema_ort_run_shrink(ema_ort_run *run, int32_t shrink) {
+    OrtStatus *s = run->api->AddRunConfigEntry(run->options, "memory.enable_memory_arena_shrinkage", shrink ? "cpu:0" : "");
+    if (s) run->api->ReleaseStatus(s);      // a session without an arena has nothing to give back
 }
 void ema_ort_run_release(ema_ort_run *run) {
     if (!run) return;
@@ -178,4 +194,120 @@ int32_t ema_ort_decode(ema_ort_runtime *rt, ema_ort_run *run, const float *z, in
     }
     api->ReleaseValue(output);
     return s ? fail(api, s, error, error_len) : EMA_ORT_OK;
+}
+
+// ---------------- Generic sessions (optional voice packs) ----------------
+struct ema_onnx_session { const OrtApi *api; OrtEnv *env; OrtSession *session; };
+
+static const OrtApi *current_api(void) { return OrtGetApiBase()->GetApi(ORT_API_VERSION); }
+
+void ema_onnx_destroy(ema_onnx_session *s) {
+    if (!s) return;
+    if (s->session) s->api->ReleaseSession(s->session);
+    if (s->env) s->api->ReleaseEnv(s->env);
+    free(s);
+}
+
+int32_t ema_onnx_create(const char *model, const ema_ort_config *config, ema_onnx_session **out, char *error, size_t error_len) {
+    *out = NULL;
+    const OrtApi *api = current_api();
+    if (!api) { if (error) snprintf(error, error_len, "ONNX Runtime API %d unavailable", ORT_API_VERSION); return EMA_ORT_ERROR; }
+    if (config && config->execution_provider != 0) {
+        if (error) snprintf(error, error_len, "Only the CPU execution provider is enabled in this build");
+        return EMA_ORT_ERROR;
+    }
+    ema_onnx_session *session = calloc(1, sizeof *session);
+    if (!session) return EMA_ORT_ERROR;
+    session->api = api;
+    OrtSessionOptions *options = NULL;
+    OrtStatus *s = api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "ema", &session->env);
+    if (!s) s = ema_session_options(api, config, &options);
+    if (!s) s = ema_create_session(api, session->env, model, config, options, &session->session);
+    if (options) api->ReleaseSessionOptions(options);
+    if (s) { int32_t code = fail(api, s, error, error_len); ema_onnx_destroy(session); return code; }
+    *out = session;
+    return EMA_ORT_OK;
+}
+
+ema_ort_run *ema_onnx_run_create(void) {
+    const OrtApi *api = current_api();
+    if (!api) return NULL;
+    ema_ort_runtime shim = {0};
+    shim.api = api;
+    return ema_ort_run_create(&shim);   // reads only `api`
+}
+
+int32_t ema_onnx_tensor_create(int32_t type, const void *data, const int64_t *shape, size_t rank, ema_ort_tensor **out,
+                               char *error, size_t error_len) {
+    *out = NULL;
+    const OrtApi *api = current_api();
+    if (!api) return EMA_ORT_ERROR;
+    if (!data || !shape || rank == 0 || rank > EMA_ONNX_MAX_RANK || (type != EMA_ONNX_FLOAT && type != EMA_ONNX_INT64)) return EMA_ORT_BAD_SHAPE;
+    size_t count = 1;
+    for (size_t i = 0; i < rank; i++) {
+        if (shape[i] <= 0 || count > SIZE_MAX / 8 / (size_t)shape[i]) return EMA_ORT_BAD_SHAPE;
+        count *= (size_t)shape[i];
+    }
+    OrtAllocator *allocator = NULL;
+    OrtValue *value = NULL;
+    void *target = NULL;
+    OrtStatus *s = api->GetAllocatorWithDefaultOptions(&allocator);
+    if (!s) s = api->CreateTensorAsOrtValue(allocator, shape, rank, (ONNXTensorElementDataType)type, &value);
+    if (!s) s = api->GetTensorMutableData(value, &target);
+    if (s) { if (value) api->ReleaseValue(value); return fail(api, s, error, error_len); }
+    memcpy(target, data, count * (type == EMA_ONNX_INT64 ? sizeof(int64_t) : sizeof(float)));
+    ema_ort_tensor *t = calloc(1, sizeof *t);
+    if (!t) { api->ReleaseValue(value); return EMA_ORT_ERROR; }
+    t->value = value; t->api = api; *out = t;
+    return EMA_ORT_OK;
+}
+
+int32_t ema_onnx_run(ema_onnx_session *session, ema_ort_run *run,
+                     const char *const *input_names, ema_ort_tensor *const *inputs, size_t input_count,
+                     const char *const *output_names, size_t output_count, ema_ort_tensor **outputs,
+                     char *error, size_t error_len) {
+    if (input_count == 0 || input_count > EMA_ONNX_MAX_VALUES || output_count == 0 || output_count > EMA_ONNX_MAX_VALUES) return EMA_ORT_BAD_SHAPE;
+    const OrtApi *api = session->api;
+    const OrtValue *in[EMA_ONNX_MAX_VALUES];
+    OrtValue *produced[EMA_ONNX_MAX_VALUES] = {NULL};
+    for (size_t i = 0; i < input_count; i++) in[i] = inputs[i]->value;
+    for (size_t i = 0; i < output_count; i++) outputs[i] = NULL;
+    OrtStatus *s = api->Run(session->session, run ? run->options : NULL, input_names, in, input_count, output_names, output_count, produced);
+    if (s) {
+        for (size_t i = 0; i < output_count; i++) if (produced[i]) api->ReleaseValue(produced[i]);
+        return fail(api, s, error, error_len);
+    }
+    for (size_t i = 0; i < output_count; i++) {
+        ema_ort_tensor *t = calloc(1, sizeof *t);
+        if (!t) {
+            for (size_t j = 0; j < i; j++) { ema_ort_tensor_release(outputs[j]); outputs[j] = NULL; }
+            for (size_t j = i; j < output_count; j++) api->ReleaseValue(produced[j]);
+            return EMA_ORT_ERROR;
+        }
+        t->value = produced[i]; t->api = api; outputs[i] = t;
+    }
+    return EMA_ORT_OK;
+}
+
+int32_t ema_onnx_tensor_info(const ema_ort_tensor *tensor, int32_t *type, int64_t *shape, size_t *rank, size_t *count) {
+    const OrtApi *api = tensor->api;
+    OrtTensorTypeAndShapeInfo *info = NULL;
+    ONNXTensorElementDataType element = ONNX_TENSOR_ELEMENT_DATA_TYPE_UNDEFINED;
+    OrtStatus *s = api->GetTensorTypeAndShape(tensor->value, &info);
+    if (!s) s = api->GetTensorElementType(info, &element);
+    if (!s) s = api->GetTensorShapeElementCount(info, count);
+    if (!s) s = api->GetDimensionsCount(info, rank);
+    int too_deep = !s && *rank > EMA_ONNX_MAX_RANK;
+    if (!s && !too_deep) s = api->GetDimensions(info, shape, *rank);
+    if (info) api->ReleaseTensorTypeAndShapeInfo(info);
+    if (s) return fail(api, s, NULL, 0);
+    *type = (int32_t)element;
+    return too_deep ? EMA_ORT_BAD_SHAPE : EMA_ORT_OK;
+}
+
+const void *ema_onnx_tensor_data(const ema_ort_tensor *tensor) {
+    void *data = NULL;
+    OrtStatus *s = tensor->api->GetTensorMutableData(tensor->value, &data);
+    if (s) { tensor->api->ReleaseStatus(s); return NULL; }
+    return data;
 }

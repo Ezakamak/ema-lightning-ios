@@ -1,0 +1,16207 @@
+{
+"source": "erkamk/yazgi-tts-1@87c89ad84556fb3f1c171f7f88a37ddc0f806b04, normalizer-tr 0.7.0 preserve",
+"cases": [
+{
+"text": "İstanbul",
+"before": "İstanbul",
+"spoken": "İstanbul",
+"chunks": [
+"İstanbul"
+],
+"ids": [
+[
+14,
+24,
+26,
+3,
+19,
+4,
+27,
+17
+]
+]
+},
+{
+"text": "Iğdır",
+"before": "Iğdır",
+"spoken": "Iğdır",
+"chunks": [
+"Iğdır"
+],
+"ids": [
+[
+13,
+11,
+7,
+13,
+23
+]
+]
+},
+{
+"text": "İzmir",
+"before": "İzmir",
+"spoken": "İzmir",
+"chunks": [
+"İzmir"
+],
+"ids": [
+[
+14,
+31,
+18,
+14,
+23
+]
+]
+},
+{
+"text": "TÜRKİYE",
+"before": "TÜRKİYE",
+"spoken": "te ü re ke i ye e",
+"chunks": [
+"te ü re ke i ye e"
+],
+"ids": [
+[
+26,
+8,
+2,
+28,
+2,
+23,
+8,
+2,
+16,
+8,
+2,
+14,
+2,
+30,
+8,
+2,
+8
+]
+]
+},
+{
+"text": "TÜBİTAK",
+"before": "TÜBİTAK",
+"spoken": "tübitak",
+"chunks": [
+"tübitak"
+],
+"ids": [
+[
+26,
+28,
+4,
+14,
+26,
+3,
+16
+]
+]
+},
+{
+"text": "ANKARA",
+"before": "ANKARA",
+"spoken": "a ne ke a re a",
+"chunks": [
+"a ne ke a re a"
+],
+"ids": [
+[
+3,
+2,
+19,
+8,
+2,
+16,
+8,
+2,
+3,
+2,
+23,
+8,
+2,
+3
+]
+]
+},
+{
+"text": "MERHABA",
+"before": "MERHABA",
+"spoken": "me e re he a be a",
+"chunks": [
+"me e re he a be a"
+],
+"ids": [
+[
+18,
+8,
+2,
+8,
+2,
+23,
+8,
+2,
+12,
+8,
+2,
+3,
+2,
+4,
+8,
+2,
+3
+]
+]
+},
+{
+"text": "TBMM",
+"before": "TBMM",
+"spoken": "te be me me",
+"chunks": [
+"te be me me"
+],
+"ids": [
+[
+26,
+8,
+2,
+4,
+8,
+2,
+18,
+8,
+2,
+18,
+8
+]
+]
+},
+{
+"text": "1.250,50 TL",
+"before": "1250,50 TL",
+"spoken": "bin iki yüz elli Türk lirası elli kuruş",
+"chunks": [
+"bin iki yüz elli Türk lirası elli kuruş"
+],
+"ids": [
+[
+4,
+14,
+19,
+2,
+14,
+16,
+14,
+2,
+30,
+28,
+31,
+2,
+8,
+17,
+17,
+14,
+2,
+26,
+28,
+23,
+16,
+2,
+17,
+14,
+23,
+3,
+24,
+13,
+2,
+8,
+17,
+17,
+14,
+2,
+16,
+27,
+23,
+27,
+25
+]
+]
+},
+{
+"text": "04.12.2008",
+"before": "dört Aralık iki bin sekiz",
+"spoken": "dört Aralık iki bin sekiz",
+"chunks": [
+"dört Aralık iki bin sekiz"
+],
+"ids": [
+[
+7,
+21,
+23,
+26,
+2,
+3,
+23,
+3,
+17,
+13,
+16,
+2,
+14,
+16,
+14,
+2,
+4,
+14,
+19,
+2,
+24,
+8,
+16,
+14,
+31
+]
+]
+},
+{
+"text": "14:30",
+"before": "on dört otuz",
+"spoken": "on dört otuz",
+"chunks": [
+"on dört otuz"
+],
+"ids": [
+[
+20,
+19,
+2,
+7,
+21,
+23,
+26,
+2,
+20,
+26,
+27,
+31
+]
+]
+},
+{
+"text": "%12,5",
+"before": "%12,5",
+"spoken": "yüzde on iki virgül beş",
+"chunks": [
+"yüzde on iki virgül beş"
+],
+"ids": [
+[
+30,
+28,
+31,
+7,
+8,
+2,
+20,
+19,
+2,
+14,
+16,
+14,
+2,
+29,
+14,
+23,
+10,
+28,
+17,
+2,
+4,
+8,
+25
+]
+]
+},
+{
+"text": "5 kg",
+"before": "5 kg",
+"spoken": "beş kilogram",
+"chunks": [
+"beş kilogram"
+],
+"ids": [
+[
+4,
+8,
+25,
+2,
+16,
+14,
+17,
+20,
+10,
+23,
+3,
+18
+]
+]
+},
+{
+"text": "120 km/sa",
+"before": "120 km/sa",
+"spoken": "yüz yirmi kilometre saat",
+"chunks": [
+"yüz yirmi kilometre saat"
+],
+"ids": [
+[
+30,
+28,
+31,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+16,
+14,
+17,
+20,
+18,
+8,
+26,
+23,
+8,
+2,
+24,
+3,
+3,
+26
+]
+]
+},
+{
+"text": "25 °C",
+"before": "25 °C",
+"spoken": "yirmi beş derece Santigrat",
+"chunks": [
+"yirmi beş derece Santigrat"
+],
+"ids": [
+[
+30,
+14,
+23,
+18,
+14,
+2,
+4,
+8,
+25,
+2,
+7,
+8,
+23,
+8,
+5,
+8,
+2,
+24,
+3,
+19,
+26,
+14,
+10,
+23,
+3,
+26
+]
+]
+},
+{
+"text": "1/2",
+"before": "1/2",
+"spoken": "bir iki",
+"chunks": [
+"bir iki"
+],
+"ids": [
+[
+4,
+14,
+23,
+2,
+14,
+16,
+14
+]
+]
+},
+{
+"text": "3,14159",
+"before": "3,14159",
+"spoken": "üç virgül bir dört bir beş dokuz",
+"chunks": [
+"üç virgül bir dört bir beş dokuz"
+],
+"ids": [
+[
+28,
+6,
+2,
+29,
+14,
+23,
+10,
+28,
+17,
+2,
+4,
+14,
+23,
+2,
+7,
+21,
+23,
+26,
+2,
+4,
+14,
+23,
+2,
+4,
+8,
+25,
+2,
+7,
+20,
+16,
+27,
+31
+]
+]
+},
+{
+"text": "2.500.000",
+"before": "250 000 0",
+"spoken": "iki yüz elli sıfır sıfır sıfır sıfır",
+"chunks": [
+"iki yüz elli sıfır sıfır sıfır sıfır"
+],
+"ids": [
+[
+14,
+16,
+14,
+2,
+30,
+28,
+31,
+2,
+8,
+17,
+17,
+14,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23
+]
+]
+},
+{
+"text": "0532 123 45 67",
+"before": "0532 123 45 67",
+"spoken": "sıfır beş yüz otuz iki yüz yirmi üç kırk beş altmış yedi",
+"chunks": [
+"sıfır beş yüz otuz iki yüz yirmi üç kırk beş altmış yedi"
+],
+"ids": [
+[
+24,
+13,
+9,
+13,
+23,
+2,
+4,
+8,
+25,
+2,
+30,
+28,
+31,
+2,
+20,
+26,
+27,
+31,
+2,
+14,
+16,
+14,
+2,
+30,
+28,
+31,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+28,
+6,
+2,
+16,
+13,
+23,
+16,
+2,
+4,
+8,
+25,
+2,
+3,
+17,
+26,
+18,
+13,
+25,
+2,
+30,
+8,
+7,
+14
+]
+]
+},
+{
+"text": "+90 (212) 555 12 34",
+"before": "+90 (212) 555 12 34",
+"spoken": "artı doksan iki yüz on iki beş yüz elli beş on iki otuz dört",
+"chunks": [
+"artı doksan iki yüz on iki beş yüz elli beş on iki otuz dört"
+],
+"ids": [
+[
+3,
+23,
+26,
+13,
+2,
+7,
+20,
+16,
+24,
+3,
+19,
+2,
+14,
+16,
+14,
+2,
+30,
+28,
+31,
+2,
+20,
+19,
+2,
+14,
+16,
+14,
+2,
+4,
+8,
+25,
+2,
+30,
+28,
+31,
+2,
+8,
+17,
+17,
+14,
+2,
+4,
+8,
+25,
+2,
+20,
+19,
+2,
+14,
+16,
+14,
+2,
+20,
+26,
+27,
+31,
+2,
+7,
+21,
+23,
+26
+]
+]
+},
+{
+"text": "info@ornek.com",
+"before": "info@ornek.com",
+"spoken": "info et ornek nokta kom",
+"chunks": [
+"info et ornek nokta kom"
+],
+"ids": [
+[
+14,
+19,
+9,
+20,
+2,
+8,
+26,
+2,
+20,
+23,
+19,
+8,
+16,
+2,
+19,
+20,
+16,
+26,
+3,
+2,
+16,
+20,
+18
+]
+]
+},
+{
+"text": "ornek@ekatech.net",
+"before": "ornek@ekatech.net",
+"spoken": "ornek et ekatech nokta net",
+"chunks": [
+"ornek et ekatech nokta net"
+],
+"ids": [
+[
+20,
+23,
+19,
+8,
+16,
+2,
+8,
+26,
+2,
+8,
+16,
+3,
+26,
+8,
+5,
+12,
+2,
+19,
+20,
+16,
+26,
+3,
+2,
+19,
+8,
+26
+]
+]
+},
+{
+"text": "https://www.ekatech.net/privacy",
+"before": "https://www.ekatech.net/privacy",
+"spoken": "ha te te pe es iki nokta eğik çizgi eğik çizgi çift ve çift ve çift ve nokta ekatech nokta net eğik çizgi privacy",
+"chunks": [
+"ha te te pe es iki nokta eğik çizgi eğik çizgi çift ve çift ve çift ve nokta ekatech nokta net eğik çizgi privacy"
+],
+"ids": [
+[
+12,
+3,
+2,
+26,
+8,
+2,
+26,
+8,
+2,
+22,
+8,
+2,
+8,
+24,
+2,
+14,
+16,
+14,
+2,
+19,
+20,
+16,
+26,
+3,
+2,
+8,
+11,
+14,
+16,
+2,
+6,
+14,
+31,
+10,
+14,
+2,
+8,
+11,
+14,
+16,
+2,
+6,
+14,
+31,
+10,
+14,
+2,
+6,
+14,
+9,
+26,
+2,
+29,
+8,
+2,
+6,
+14,
+9,
+26,
+2,
+29,
+8,
+2,
+6,
+14,
+9,
+26,
+2,
+29,
+8,
+2,
+19,
+20,
+16,
+26,
+3,
+2,
+8,
+16,
+3,
+26,
+8,
+5,
+12,
+2,
+19,
+20,
+16,
+26,
+3,
+2,
+19,
+8,
+26,
+2,
+8,
+11,
+14,
+16,
+2,
+6,
+14,
+31,
+10,
+14,
+2,
+22,
+23,
+14,
+29,
+3,
+5,
+30
+]
+]
+},
+{
+"text": "www.ornek.com.tr",
+"before": "www.ornek.com.tr",
+"spoken": "çift ve çift ve çift ve nokta ornek nokta com nokta te re",
+"chunks": [
+"çift ve çift ve çift ve nokta ornek nokta com nokta te re"
+],
+"ids": [
+[
+6,
+14,
+9,
+26,
+2,
+29,
+8,
+2,
+6,
+14,
+9,
+26,
+2,
+29,
+8,
+2,
+6,
+14,
+9,
+26,
+2,
+29,
+8,
+2,
+19,
+20,
+16,
+26,
+3,
+2,
+20,
+23,
+19,
+8,
+16,
+2,
+19,
+20,
+16,
+26,
+3,
+2,
+5,
+20,
+18,
+2,
+19,
+20,
+16,
+26,
+3,
+2,
+26,
+8,
+2,
+23,
+8
+]
+]
+},
+{
+"text": "Ankara'da",
+"before": "Ankara'da",
+"spoken": "Ankara'da",
+"chunks": [
+"Ankara'da"
+],
+"ids": [
+[
+3,
+19,
+16,
+3,
+23,
+3,
+44,
+7,
+3
+]
+]
+},
+{
+"text": "İstanbul'dan",
+"before": "İstanbul'dan",
+"spoken": "İstanbul'dan",
+"chunks": [
+"İstanbul'dan"
+],
+"ids": [
+[
+14,
+24,
+26,
+3,
+19,
+4,
+27,
+17,
+44,
+7,
+3,
+19
+]
+]
+},
+{
+"text": "Ahmet'in",
+"before": "Ahmet'in",
+"spoken": "Ahmet'in",
+"chunks": [
+"Ahmet'in"
+],
+"ids": [
+[
+3,
+12,
+18,
+8,
+26,
+44,
+14,
+19
+]
+]
+},
+{
+"text": "TBMM'de",
+"before": "TBMM'de",
+"spoken": "te be me mede",
+"chunks": [
+"te be me mede"
+],
+"ids": [
+[
+26,
+8,
+2,
+4,
+8,
+2,
+18,
+8,
+2,
+18,
+8,
+7,
+8
+]
+]
+},
+{
+"text": "NATO'ya",
+"before": "NATO'ya",
+"spoken": "natoya",
+"chunks": [
+"natoya"
+],
+"ids": [
+[
+19,
+3,
+26,
+20,
+30,
+3
+]
+]
+},
+{
+"text": "iPhone'un",
+"before": "iPhone'un",
+"spoken": "ayfonun",
+"chunks": [
+"ayfonun"
+],
+"ids": [
+[
+3,
+30,
+9,
+20,
+19,
+27,
+19
+]
+]
+},
+{
+"text": "Wi-Fi",
+"before": "Wi-Fi",
+"spoken": "vayfay",
+"chunks": [
+"vayfay"
+],
+"ids": [
+[
+29,
+3,
+30,
+9,
+3,
+30
+]
+]
+},
+{
+"text": "Bluetooth",
+"before": "Bluetooth",
+"spoken": "Bluetooth",
+"chunks": [
+"Bluetooth"
+],
+"ids": [
+[
+4,
+17,
+27,
+8,
+26,
+20,
+20,
+26,
+12
+]
+]
+},
+{
+"text": "JavaScript",
+"before": "JavaScript",
+"spoken": "cava skript",
+"chunks": [
+"cava skript"
+],
+"ids": [
+[
+5,
+3,
+29,
+3,
+2,
+24,
+16,
+23,
+14,
+22,
+26
+]
+]
+},
+{
+"text": "machine learning",
+"before": "machine learning",
+"spoken": "machine learning",
+"chunks": [
+"machine learning"
+],
+"ids": [
+[
+18,
+3,
+5,
+12,
+14,
+19,
+8,
+2,
+17,
+8,
+3,
+23,
+19,
+14,
+19,
+10
+]
+]
+},
+{
+"text": "**kalın** metin",
+"before": "**kalın** metin",
+"spoken": "**kalın** metin",
+"chunks": [
+"**kalın** metin"
+],
+"ids": [
+[
+16,
+3,
+17,
+13,
+19,
+2,
+18,
+8,
+26,
+14,
+19
+]
+]
+},
+{
+"text": "# Başlık",
+"before": "# Başlık",
+"spoken": "# Başlık",
+"chunks": [
+"# Başlık"
+],
+"ids": [
+[
+2,
+4,
+3,
+25,
+17,
+13,
+16
+]
+]
+},
+{
+"text": "- madde",
+"before": "- madde",
+"spoken": "- madde",
+"chunks": [
+"- madde"
+],
+"ids": [
+[
+46,
+2,
+18,
+3,
+7,
+7,
+8
+]
+]
+},
+{
+"text": "`kod`",
+"before": "`kod`",
+"spoken": "`kod`",
+"chunks": [
+"`kod`"
+],
+"ids": [
+[
+16,
+20,
+7
+]
+]
+},
+{
+"text": "😀 Merhaba 👍🏽",
+"before": "😀 Merhaba 👍🏽",
+"spoken": "😀 Merhaba 👍🏽",
+"chunks": [
+"😀 Merhaba 👍🏽"
+],
+"ids": [
+[
+2,
+18,
+8,
+23,
+12,
+3,
+4,
+3,
+2
+]
+]
+},
+{
+"text": "🇹🇷",
+"before": "🇹🇷",
+"spoken": "🇹🇷",
+"chunks": [
+"🇹🇷"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "©",
+"before": "©",
+"spoken": "©",
+"chunks": [
+"©"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "™",
+"before": "™",
+"spoken": "™",
+"chunks": [
+"™"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "→",
+"before": "→",
+"spoken": "→",
+"chunks": [
+"→"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "Ayarlar",
+"before": "Ayarlar",
+"spoken": "Ayarlar",
+"chunks": [
+"Ayarlar"
+],
+"ids": [
+[
+3,
+30,
+3,
+23,
+17,
+3,
+23
+]
+]
+},
+{
+"text": "Geri",
+"before": "Geri",
+"spoken": "Geri",
+"chunks": [
+"Geri"
+],
+"ids": [
+[
+10,
+8,
+23,
+14
+]
+]
+},
+{
+"text": "Tamam",
+"before": "Tamam",
+"spoken": "Tamam",
+"chunks": [
+"Tamam"
+],
+"ids": [
+[
+26,
+3,
+18,
+3,
+18
+]
+]
+},
+{
+"text": "İptal",
+"before": "İptal",
+"spoken": "İptal",
+"chunks": [
+"İptal"
+],
+"ids": [
+[
+14,
+22,
+26,
+3,
+17
+]
+]
+},
+{
+"text": "Ana ekran",
+"before": "Ana ekran",
+"spoken": "Ana ekran",
+"chunks": [
+"Ana ekran"
+],
+"ids": [
+[
+3,
+19,
+3,
+2,
+8,
+16,
+23,
+3,
+19
+]
+]
+},
+{
+"text": "Mesajlar",
+"before": "Mesajlar",
+"spoken": "Mesajlar",
+"chunks": [
+"Mesajlar"
+],
+"ids": [
+[
+18,
+8,
+24,
+3,
+15,
+17,
+3,
+23
+]
+]
+},
+{
+"text": "Bildirimler",
+"before": "Bildirimler",
+"spoken": "Bildirimler",
+"chunks": [
+"Bildirimler"
+],
+"ids": [
+[
+4,
+14,
+17,
+7,
+14,
+23,
+14,
+18,
+17,
+8,
+23
+]
+]
+},
+{
+"text": "Düğme",
+"before": "Düğme",
+"spoken": "Düğme",
+"chunks": [
+"Düğme"
+],
+"ids": [
+[
+7,
+28,
+11,
+18,
+8
+]
+]
+},
+{
+"text": "Seçili",
+"before": "Seçili",
+"spoken": "Seçili",
+"chunks": [
+"Seçili"
+],
+"ids": [
+[
+24,
+8,
+6,
+14,
+17,
+14
+]
+]
+},
+{
+"text": "Başlık",
+"before": "Başlık",
+"spoken": "Başlık",
+"chunks": [
+"Başlık"
+],
+"ids": [
+[
+4,
+3,
+25,
+17,
+13,
+16
+]
+]
+},
+{
+"text": "Yüzde 75",
+"before": "Yüzde 75",
+"spoken": "Yüzde yetmiş beş",
+"chunks": [
+"Yüzde yetmiş beş"
+],
+"ids": [
+[
+30,
+28,
+31,
+7,
+8,
+2,
+30,
+8,
+26,
+18,
+14,
+25,
+2,
+4,
+8,
+25
+]
+]
+},
+{
+"text": "%75",
+"before": "%75",
+"spoken": "yüzde yetmiş beş",
+"chunks": [
+"yüzde yetmiş beş"
+],
+"ids": [
+[
+30,
+28,
+31,
+7,
+8,
+2,
+30,
+8,
+26,
+18,
+14,
+25,
+2,
+4,
+8,
+25
+]
+]
+},
+{
+"text": "a",
+"before": "a",
+"spoken": "a",
+"chunks": [
+"a"
+],
+"ids": [
+[
+3
+]
+]
+},
+{
+"text": "A",
+"before": "A",
+"spoken": "A",
+"chunks": [
+"A"
+],
+"ids": [
+[
+3
+]
+]
+},
+{
+"text": "1",
+"before": "1",
+"spoken": "bir",
+"chunks": [
+"bir"
+],
+"ids": [
+[
+4,
+14,
+23
+]
+]
+},
+{
+"text": "42",
+"before": "42",
+"spoken": "kırk iki",
+"chunks": [
+"kırk iki"
+],
+"ids": [
+[
+16,
+13,
+23,
+16,
+2,
+14,
+16,
+14
+]
+]
+},
+{
+"text": "3.",
+"before": "3.",
+"spoken": "üç.",
+"chunks": [
+"üç."
+],
+"ids": [
+[
+28,
+6,
+38
+]
+]
+},
+{
+"text": "1.'nin",
+"before": "1.'nin",
+"spoken": "birincinin",
+"chunks": [
+"birincinin"
+],
+"ids": [
+[
+4,
+14,
+23,
+14,
+19,
+5,
+14,
+19,
+14,
+19
+]
+]
+},
+{
+"text": "10-15 kişi",
+"before": "10 ila 15 kişi",
+"spoken": "on ila on beş kişi",
+"chunks": [
+"on ila on beş kişi"
+],
+"ids": [
+[
+20,
+19,
+2,
+14,
+17,
+3,
+2,
+20,
+19,
+2,
+4,
+8,
+25,
+2,
+16,
+14,
+25,
+14
+]
+]
+},
+{
+"text": "Saat 14:30, fiyat 125 TL. İstanbul ve Iğdır.",
+"before": "Saat on dört otuz, fiyat 125 TL. İstanbul ve Iğdır.",
+"spoken": "Saat on dört otuz, fiyat yüz yirmi beş Türk lirası. İstanbul ve Iğdır.",
+"chunks": [
+"Saat on dört otuz, fiyat yüz yirmi beş Türk lirası. İstanbul ve Iğdır."
+],
+"ids": [
+[
+24,
+3,
+3,
+26,
+2,
+20,
+19,
+2,
+7,
+21,
+23,
+26,
+2,
+20,
+26,
+27,
+31,
+39,
+2,
+9,
+14,
+30,
+3,
+26,
+2,
+30,
+28,
+31,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+4,
+8,
+25,
+2,
+26,
+28,
+23,
+16,
+2,
+17,
+14,
+23,
+3,
+24,
+13,
+38,
+2,
+14,
+24,
+26,
+3,
+19,
+4,
+27,
+17,
+2,
+29,
+8,
+2,
+13,
+11,
+7,
+13,
+23,
+38
+]
+]
+},
+{
+"text": "Merhaba dünya.",
+"before": "Merhaba dünya.",
+"spoken": "Merhaba dünya.",
+"chunks": [
+"Merhaba dünya."
+],
+"ids": [
+[
+18,
+8,
+23,
+12,
+3,
+4,
+3,
+2,
+7,
+28,
+19,
+30,
+3,
+38
+]
+]
+},
+{
+"text": "Çağrı, güzel bir öğleden sonra görüşürüz!",
+"before": "Çağrı, güzel bir öğleden sonra görüşürüz!",
+"spoken": "Çağrı, güzel bir öğleden sonra görüşürüz!",
+"chunks": [
+"Çağrı, güzel bir öğleden sonra görüşürüz!"
+],
+"ids": [
+[
+6,
+3,
+11,
+23,
+13,
+39,
+2,
+10,
+28,
+31,
+8,
+17,
+2,
+4,
+14,
+23,
+2,
+21,
+11,
+17,
+8,
+7,
+8,
+19,
+2,
+24,
+20,
+19,
+23,
+3,
+2,
+10,
+21,
+23,
+28,
+25,
+28,
+23,
+28,
+31,
+42
+]
+]
+},
+{
+"text": "IV. Murat",
+"before": "IV. Murat",
+"spoken": "ı ve. Murat",
+"chunks": [
+"ı ve. Murat"
+],
+"ids": [
+[
+13,
+2,
+29,
+8,
+38,
+2,
+18,
+27,
+23,
+3,
+26
+]
+]
+},
+{
+"text": "XX. yüzyıl",
+"before": "XX. yüzyıl",
+"spoken": "yirminci yüzyıl",
+"chunks": [
+"yirminci yüzyıl"
+],
+"ids": [
+[
+30,
+14,
+23,
+18,
+14,
+19,
+5,
+14,
+2,
+30,
+28,
+31,
+30,
+13,
+17
+]
+]
+},
+{
+"text": "Dr. Ahmet",
+"before": "Dr. Ahmet",
+"spoken": "doktor Ahmet",
+"chunks": [
+"doktor Ahmet"
+],
+"ids": [
+[
+7,
+20,
+16,
+26,
+20,
+23,
+2,
+3,
+12,
+18,
+8,
+26
+]
+]
+},
+{
+"text": "Prof. Dr. Ayşe",
+"before": "Prof. Dr. Ayşe",
+"spoken": "profesör doktor Ayşe",
+"chunks": [
+"profesör doktor Ayşe"
+],
+"ids": [
+[
+22,
+23,
+20,
+9,
+8,
+24,
+21,
+23,
+2,
+7,
+20,
+16,
+26,
+20,
+23,
+2,
+3,
+30,
+25,
+8
+]
+]
+},
+{
+"text": "vb.",
+"before": "vb.",
+"spoken": "ve benzeri",
+"chunks": [
+"ve benzeri"
+],
+"ids": [
+[
+29,
+8,
+2,
+4,
+8,
+19,
+31,
+8,
+23,
+14
+]
+]
+},
+{
+"text": "vs.",
+"before": "vs.",
+"spoken": "vs.",
+"chunks": [
+"vs."
+],
+"ids": [
+[
+29,
+24,
+38
+]
+]
+},
+{
+"text": "ABD",
+"before": "ABD",
+"spoken": "a be de",
+"chunks": [
+"a be de"
+],
+"ids": [
+[
+3,
+2,
+4,
+8,
+2,
+7,
+8
+]
+]
+},
+{
+"text": "AB",
+"before": "AB",
+"spoken": "a be",
+"chunks": [
+"a be"
+],
+"ids": [
+[
+3,
+2,
+4,
+8
+]
+]
+},
+{
+"text": "BM",
+"before": "BM",
+"spoken": "be me",
+"chunks": [
+"be me"
+],
+"ids": [
+[
+4,
+8,
+2,
+18,
+8
+]
+]
+},
+{
+"text": "HTML",
+"before": "HTML",
+"spoken": "he te me le",
+"chunks": [
+"he te me le"
+],
+"ids": [
+[
+12,
+8,
+2,
+26,
+8,
+2,
+18,
+8,
+2,
+17,
+8
+]
+]
+},
+{
+"text": "USB",
+"before": "USB",
+"spoken": "u se be",
+"chunks": [
+"u se be"
+],
+"ids": [
+[
+27,
+2,
+24,
+8,
+2,
+4,
+8
+]
+]
+},
+{
+"text": "CEO",
+"before": "CEO",
+"spoken": "ce e o",
+"chunks": [
+"ce e o"
+],
+"ids": [
+[
+5,
+8,
+2,
+8,
+2,
+20
+]
+]
+},
+{
+"text": "API",
+"before": "API",
+"spoken": "a pe i",
+"chunks": [
+"a pe i"
+],
+"ids": [
+[
+3,
+2,
+22,
+8,
+2,
+14
+]
+]
+},
+{
+"text": "ODTÜ",
+"before": "ODTÜ",
+"spoken": "odtü",
+"chunks": [
+"odtü"
+],
+"ids": [
+[
+20,
+7,
+26,
+28
+]
+]
+},
+{
+"text": "İTÜ",
+"before": "İTÜ",
+"spoken": "i te ü",
+"chunks": [
+"i te ü"
+],
+"ids": [
+[
+14,
+2,
+26,
+8,
+2,
+28
+]
+]
+},
+{
+"text": "KDV",
+"before": "KDV",
+"spoken": "katma değer vergisi",
+"chunks": [
+"katma değer vergisi"
+],
+"ids": [
+[
+16,
+3,
+26,
+18,
+3,
+2,
+7,
+8,
+11,
+8,
+23,
+2,
+29,
+8,
+23,
+10,
+14,
+24,
+14
+]
+]
+},
+{
+"text": "SGK",
+"before": "SGK",
+"spoken": "se ge ka",
+"chunks": [
+"se ge ka"
+],
+"ids": [
+[
+24,
+8,
+2,
+10,
+8,
+2,
+16,
+3
+]
+]
+},
+{
+"text": "PTT",
+"before": "PTT",
+"spoken": "pe te te",
+"chunks": [
+"pe te te"
+],
+"ids": [
+[
+22,
+8,
+2,
+26,
+8,
+2,
+26,
+8
+]
+]
+},
+{
+"text": "THY",
+"before": "THY",
+"spoken": "te he ye",
+"chunks": [
+"te he ye"
+],
+"ids": [
+[
+26,
+8,
+2,
+12,
+8,
+2,
+30,
+8
+]
+]
+},
+{
+"text": "TRT",
+"before": "TRT",
+"spoken": "te re te",
+"chunks": [
+"te re te"
+],
+"ids": [
+[
+26,
+8,
+2,
+23,
+8,
+2,
+26,
+8
+]
+]
+},
+{
+"text": "ÖSYM",
+"before": "ÖSYM",
+"spoken": "ö se ye me",
+"chunks": [
+"ö se ye me"
+],
+"ids": [
+[
+21,
+2,
+24,
+8,
+2,
+30,
+8,
+2,
+18,
+8
+]
+]
+},
+{
+"text": "KPSS",
+"before": "KPSS",
+"spoken": "ke pe se se",
+"chunks": [
+"ke pe se se"
+],
+"ids": [
+[
+16,
+8,
+2,
+22,
+8,
+2,
+24,
+8,
+2,
+24,
+8
+]
+]
+},
+{
+"text": "NASA",
+"before": "NASA",
+"spoken": "nasa",
+"chunks": [
+"nasa"
+],
+"ids": [
+[
+19,
+3,
+24,
+3
+]
+]
+},
+{
+"text": "UNESCO",
+"before": "UNESCO",
+"spoken": "u ne e se ce o",
+"chunks": [
+"u ne e se ce o"
+],
+"ids": [
+[
+27,
+2,
+19,
+8,
+2,
+8,
+2,
+24,
+8,
+2,
+5,
+8,
+2,
+20
+]
+]
+},
+{
+"text": "BUGÜN HAVA ÇOK GÜZEL",
+"before": "BUGÜN HAVA ÇOK GÜZEL",
+"spoken": "be u ge ü ne he a ve a çe o ke ge ü ze e le",
+"chunks": [
+"be u ge ü ne he a ve a çe o ke ge ü ze e le"
+],
+"ids": [
+[
+4,
+8,
+2,
+27,
+2,
+10,
+8,
+2,
+28,
+2,
+19,
+8,
+2,
+12,
+8,
+2,
+3,
+2,
+29,
+8,
+2,
+3,
+2,
+6,
+8,
+2,
+20,
+2,
+16,
+8,
+2,
+10,
+8,
+2,
+28,
+2,
+31,
+8,
+2,
+8,
+2,
+17,
+8
+]
+]
+},
+{
+"text": "DİKKAT! SICAK YÜZEY",
+"before": "DİKKAT! SICAK YÜZEY",
+"spoken": "de i ke ke a te! se ı ce a ke ye ü ze e ye",
+"chunks": [
+"de i ke ke a te! se ı ce a ke ye ü ze e ye"
+],
+"ids": [
+[
+7,
+8,
+2,
+14,
+2,
+16,
+8,
+2,
+16,
+8,
+2,
+3,
+2,
+26,
+8,
+42,
+2,
+24,
+8,
+2,
+13,
+2,
+5,
+8,
+2,
+3,
+2,
+16,
+8,
+2,
+30,
+8,
+2,
+28,
+2,
+31,
+8,
+2,
+8,
+2,
+30,
+8
+]
+]
+},
+{
+"text": "BU BİR TEST",
+"before": "BU BİR TEST",
+"spoken": "be u be i re te e se te",
+"chunks": [
+"be u be i re te e se te"
+],
+"ids": [
+[
+4,
+8,
+2,
+27,
+2,
+4,
+8,
+2,
+14,
+2,
+23,
+8,
+2,
+26,
+8,
+2,
+8,
+2,
+24,
+8,
+2,
+26,
+8
+]
+]
+},
+{
+"text": "İYİ GÜNLER",
+"before": "İYİ GÜNLER",
+"spoken": "i ye i ge ü ne le e re",
+"chunks": [
+"i ye i ge ü ne le e re"
+],
+"ids": [
+[
+14,
+2,
+30,
+8,
+2,
+14,
+2,
+10,
+8,
+2,
+28,
+2,
+19,
+8,
+2,
+17,
+8,
+2,
+8,
+2,
+23,
+8
+]
+]
+},
+{
+"text": "GİRİŞ",
+"before": "GİRİŞ",
+"spoken": "ge i re i şe",
+"chunks": [
+"ge i re i şe"
+],
+"ids": [
+[
+10,
+8,
+2,
+14,
+2,
+23,
+8,
+2,
+14,
+2,
+25,
+8
+]
+]
+},
+{
+"text": "ÇIKIŞ",
+"before": "ÇIKIŞ",
+"spoken": "çe ı ke ı şe",
+"chunks": [
+"çe ı ke ı şe"
+],
+"ids": [
+[
+6,
+8,
+2,
+13,
+2,
+16,
+8,
+2,
+13,
+2,
+25,
+8
+]
+]
+},
+{
+"text": "AYARLAR",
+"before": "AYARLAR",
+"spoken": "a ye a re le a re",
+"chunks": [
+"a ye a re le a re"
+],
+"ids": [
+[
+3,
+2,
+30,
+8,
+2,
+3,
+2,
+23,
+8,
+2,
+17,
+8,
+2,
+3,
+2,
+23,
+8
+]
+]
+},
+{
+"text": "₺100",
+"before": "100 TL",
+"spoken": "yüz Türk lirası",
+"chunks": [
+"yüz Türk lirası"
+],
+"ids": [
+[
+30,
+28,
+31,
+2,
+26,
+28,
+23,
+16,
+2,
+17,
+14,
+23,
+3,
+24,
+13
+]
+]
+},
+{
+"text": "$5",
+"before": "$5",
+"spoken": "beş dolar",
+"chunks": [
+"beş dolar"
+],
+"ids": [
+[
+4,
+8,
+25,
+2,
+7,
+20,
+17,
+3,
+23
+]
+]
+},
+{
+"text": "€20",
+"before": "€20",
+"spoken": "yirmi avro",
+"chunks": [
+"yirmi avro"
+],
+"ids": [
+[
+30,
+14,
+23,
+18,
+14,
+2,
+3,
+29,
+23,
+20
+]
+]
+},
+{
+"text": "1.000.000,00 ₺",
+"before": "100 000 0,00 ₺",
+"spoken": "yüz sıfır sıfır sıfır sıfır,sıfır sıfır ₺",
+"chunks": [
+"yüz sıfır sıfır sıfır sıfır,sıfır sıfır ₺"
+],
+"ids": [
+[
+30,
+28,
+31,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+39,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+2
+]
+]
+},
+{
+"text": "2026",
+"before": "2026",
+"spoken": "iki bin yirmi altı",
+"chunks": [
+"iki bin yirmi altı"
+],
+"ids": [
+[
+14,
+16,
+14,
+2,
+4,
+14,
+19,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+3,
+17,
+26,
+13
+]
+]
+},
+{
+"text": "1923'te",
+"before": "1923'te",
+"spoken": "bin dokuz yüz yirmi üçte",
+"chunks": [
+"bin dokuz yüz yirmi üçte"
+],
+"ids": [
+[
+4,
+14,
+19,
+2,
+7,
+20,
+16,
+27,
+31,
+2,
+30,
+28,
+31,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+28,
+6,
+26,
+8
+]
+]
+},
+{
+"text": "29 Ekim 1923",
+"before": "29 Ekim 1923",
+"spoken": "yirmi dokuz Ekim bin dokuz yüz yirmi üç",
+"chunks": [
+"yirmi dokuz Ekim bin dokuz yüz yirmi üç"
+],
+"ids": [
+[
+30,
+14,
+23,
+18,
+14,
+2,
+7,
+20,
+16,
+27,
+31,
+2,
+8,
+16,
+14,
+18,
+2,
+4,
+14,
+19,
+2,
+7,
+20,
+16,
+27,
+31,
+2,
+30,
+28,
+31,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+28,
+6
+]
+]
+},
+{
+"text": "19.05.1919",
+"before": "on dokuz Mayıs bin dokuz yüz on dokuz",
+"spoken": "on dokuz Mayıs bin dokuz yüz on dokuz",
+"chunks": [
+"on dokuz Mayıs bin dokuz yüz on dokuz"
+],
+"ids": [
+[
+20,
+19,
+2,
+7,
+20,
+16,
+27,
+31,
+2,
+18,
+3,
+30,
+13,
+24,
+2,
+4,
+14,
+19,
+2,
+7,
+20,
+16,
+27,
+31,
+2,
+30,
+28,
+31,
+2,
+20,
+19,
+2,
+7,
+20,
+16,
+27,
+31
+]
+]
+},
+{
+"text": "%50 indirim",
+"before": "%50 indirim",
+"spoken": "yüzde elli indirim",
+"chunks": [
+"yüzde elli indirim"
+],
+"ids": [
+[
+30,
+28,
+31,
+7,
+8,
+2,
+8,
+17,
+17,
+14,
+2,
+14,
+19,
+7,
+14,
+23,
+14,
+18
+]
+]
+},
+{
+"text": "3x4",
+"before": "3x4",
+"spoken": "üçxdört",
+"chunks": [
+"üçxdört"
+],
+"ids": [
+[
+28,
+6,
+33,
+7,
+21,
+23,
+26
+]
+]
+},
+{
+"text": "2+2=4",
+"before": "2+2=4",
+"spoken": "iki artı iki=dört",
+"chunks": [
+"iki artı iki=dört"
+],
+"ids": [
+[
+14,
+16,
+14,
+2,
+3,
+23,
+26,
+13,
+2,
+14,
+16,
+14,
+7,
+21,
+23,
+26
+]
+]
+},
+{
+"text": "x^2",
+"before": "x^2",
+"spoken": "x^iki",
+"chunks": [
+"x^iki"
+],
+"ids": [
+[
+33,
+14,
+16,
+14
+]
+]
+},
+{
+"text": "5'ten",
+"before": "5'ten",
+"spoken": "beşten",
+"chunks": [
+"beşten"
+],
+"ids": [
+[
+4,
+8,
+25,
+26,
+8,
+19
+]
+]
+},
+{
+"text": "1'inci",
+"before": "1'inci",
+"spoken": "birinci",
+"chunks": [
+"birinci"
+],
+"ids": [
+[
+4,
+14,
+23,
+14,
+19,
+5,
+14
+]
+]
+},
+{
+"text": "2.",
+"before": "2.",
+"spoken": "iki.",
+"chunks": [
+"iki."
+],
+"ids": [
+[
+14,
+16,
+14,
+38
+]
+]
+},
+{
+"text": "3/4",
+"before": "3/4",
+"spoken": "üç dört",
+"chunks": [
+"üç dört"
+],
+"ids": [
+[
+28,
+6,
+2,
+7,
+21,
+23,
+26
+]
+]
+},
+{
+"text": "0,5",
+"before": "0,5",
+"spoken": "sıfır virgül beş",
+"chunks": [
+"sıfır virgül beş"
+],
+"ids": [
+[
+24,
+13,
+9,
+13,
+23,
+2,
+29,
+14,
+23,
+10,
+28,
+17,
+2,
+4,
+8,
+25
+]
+]
+},
+{
+"text": "−5 °C",
+"before": "−5 °C",
+"spoken": "−beş °C",
+"chunks": [
+"−beş °C"
+],
+"ids": [
+[
+4,
+8,
+25,
+2,
+5
+]
+]
+},
+{
+"text": "-3",
+"before": "-3",
+"spoken": "eksi üç",
+"chunks": [
+"eksi üç"
+],
+"ids": [
+[
+8,
+16,
+24,
+14,
+2,
+28,
+6
+]
+]
+},
+{
+"text": "+5",
+"before": "+5",
+"spoken": "artı beş",
+"chunks": [
+"artı beş"
+],
+"ids": [
+[
+3,
+23,
+26,
+13,
+2,
+4,
+8,
+25
+]
+]
+},
+{
+"text": "10:00-12:00",
+"before": "on-on iki",
+"spoken": "on-on iki",
+"chunks": [
+"on-on iki"
+],
+"ids": [
+[
+20,
+19,
+46,
+20,
+19,
+2,
+14,
+16,
+14
+]
+]
+},
+{
+"text": ".",
+"before": ".",
+"spoken": ".",
+"chunks": [
+"."
+],
+"ids": [
+[
+38
+]
+]
+},
+{
+"text": ",",
+"before": ",",
+"spoken": ",",
+"chunks": [
+","
+],
+"ids": [
+[
+39
+]
+]
+},
+{
+"text": "?",
+"before": "?",
+"spoken": "?",
+"chunks": [
+"?"
+],
+"ids": [
+[
+43
+]
+]
+},
+{
+"text": "!",
+"before": "!",
+"spoken": "!",
+"chunks": [
+"!"
+],
+"ids": [
+[
+42
+]
+]
+},
+{
+"text": "…",
+"before": "…",
+"spoken": "…",
+"chunks": [
+"…"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "-",
+"before": "-",
+"spoken": "-",
+"chunks": [
+"-"
+],
+"ids": [
+[
+46
+]
+]
+},
+{
+"text": "—",
+"before": "—",
+"spoken": "—",
+"chunks": [
+"—"
+],
+"ids": [
+[
+46
+]
+]
+},
+{
+"text": "(",
+"before": "(",
+"spoken": "(",
+"chunks": [
+"("
+],
+"ids": [
+[
+47
+]
+]
+},
+{
+"text": ")",
+"before": ")",
+"spoken": ")",
+"chunks": [
+")"
+],
+"ids": [
+[
+48
+]
+]
+},
+{
+"text": "\"",
+"before": "\"",
+"spoken": "\"",
+"chunks": [
+"\""
+],
+"ids": [
+[
+45
+]
+]
+},
+{
+"text": "'",
+"before": "'",
+"spoken": "'",
+"chunks": [
+"'"
+],
+"ids": [
+[
+44
+]
+]
+},
+{
+"text": ":",
+"before": ":",
+"spoken": ":",
+"chunks": [
+":"
+],
+"ids": [
+[
+41
+]
+]
+},
+{
+"text": ";",
+"before": ";",
+"spoken": ";",
+"chunks": [
+";"
+],
+"ids": [
+[
+40
+]
+]
+},
+{
+"text": "/",
+"before": "/",
+"spoken": "",
+"chunks": [],
+"ids": []
+},
+{
+"text": "@",
+"before": "@",
+"spoken": "@",
+"chunks": [
+"@"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "#",
+"before": "#",
+"spoken": "#",
+"chunks": [
+"#"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "&",
+"before": "&",
+"spoken": "ve",
+"chunks": [
+"ve"
+],
+"ids": [
+[
+29,
+8
+]
+]
+},
+{
+"text": "*",
+"before": "*",
+"spoken": "*",
+"chunks": [
+"*"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "_",
+"before": "_",
+"spoken": "_",
+"chunks": [
+"_"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "=",
+"before": "=",
+"spoken": "=",
+"chunks": [
+"="
+],
+"ids": [
+[]
+]
+},
+{
+"text": "+",
+"before": "+",
+"spoken": "artı",
+"chunks": [
+"artı"
+],
+"ids": [
+[
+3,
+23,
+26,
+13
+]
+]
+},
+{
+"text": "<",
+"before": "<",
+"spoken": "<",
+"chunks": [
+"<"
+],
+"ids": [
+[]
+]
+},
+{
+"text": ">",
+"before": ">",
+"spoken": ">",
+"chunks": [
+">"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "|",
+"before": "|",
+"spoken": "|",
+"chunks": [
+"|"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "~",
+"before": "~",
+"spoken": "~",
+"chunks": [
+"~"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "^",
+"before": "^",
+"spoken": "^",
+"chunks": [
+"^"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "[",
+"before": "[",
+"spoken": "[",
+"chunks": [
+"["
+],
+"ids": [
+[]
+]
+},
+{
+"text": "]",
+"before": "]",
+"spoken": "]",
+"chunks": [
+"]"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "{",
+"before": "{",
+"spoken": "{",
+"chunks": [
+"{"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "}",
+"before": "}",
+"spoken": "}",
+"chunks": [
+"}"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "\\",
+"before": "\\",
+"spoken": "\\",
+"chunks": [
+"\\"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "%",
+"before": "%",
+"spoken": "%",
+"chunks": [
+"%"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "$",
+"before": "$",
+"spoken": "dolar",
+"chunks": [
+"dolar"
+],
+"ids": [
+[
+7,
+20,
+17,
+3,
+23
+]
+]
+},
+{
+"text": "€",
+"before": "€",
+"spoken": "avro",
+"chunks": [
+"avro"
+],
+"ids": [
+[
+3,
+29,
+23,
+20
+]
+]
+},
+{
+"text": "₺",
+"before": "₺",
+"spoken": "Türk lirası",
+"chunks": [
+"Türk lirası"
+],
+"ids": [
+[
+26,
+28,
+23,
+16,
+2,
+17,
+14,
+23,
+3,
+24,
+13
+]
+]
+},
+{
+"text": "°",
+"before": "°",
+"spoken": "°",
+"chunks": [
+"°"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "§",
+"before": "§",
+"spoken": "§",
+"chunks": [
+"§"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "¶",
+"before": "¶",
+"spoken": "¶",
+"chunks": [
+"¶"
+],
+"ids": [
+[]
+]
+},
+{
+"text": "•",
+"before": "•",
+"spoken": "•",
+"chunks": [
+"•"
+],
+"ids": [
+[]
+]
+},
+{
+"text": " ",
+"before": " ",
+"spoken": "",
+"chunks": [],
+"ids": []
+},
+{
+"text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"before": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"spoken": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+"chunks": [
+"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+],
+"ids": [
+[
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33
+]
+]
+},
+{
+"text": "Muvaffakiyetsizleştiricileştiriveremeyebileceklerimizdenmişsinizcesine",
+"before": "Muvaffakiyetsizleştiricileştiriveremeyebileceklerimizdenmişsinizcesine",
+"spoken": "Muvaffakiyetsizleştiricileştiriveremeyebileceklerimizdenmişsinizcesine",
+"chunks": [
+"Muvaffakiyetsizleştiricileştiriveremeyebileceklerimizdenmişsinizcesine"
+],
+"ids": [
+[
+18,
+27,
+29,
+3,
+9,
+9,
+3,
+16,
+14,
+30,
+8,
+26,
+24,
+14,
+31,
+17,
+8,
+25,
+26,
+14,
+23,
+14,
+5,
+14,
+17,
+8,
+25,
+26,
+14,
+23,
+14,
+29,
+8,
+23,
+8,
+18,
+8,
+30,
+8,
+4,
+14,
+17,
+8,
+5,
+8,
+16,
+17,
+8,
+23,
+14,
+18,
+14,
+31,
+7,
+8,
+19,
+18,
+14,
+25,
+24,
+14,
+19,
+14,
+31,
+5,
+8,
+24,
+14,
+19,
+8
+]
+]
+},
+{
+"text": "14.03.2026'da saat 09:30'da imzalanan sözleşmede %37,5'lik sapma ve KDV dahil 1.847.293,50 TL fark vardı.",
+"before": "on dört Mart iki bin yirmi altı'da saat dokuz otuzda imzalanan sözleşmede %37,5'lik sapma ve KDV dahil 184 729 3,50 TL fark vardı.",
+"spoken": "on dört Mart iki bin yirmi altı'da saat dokuz otuzda imzalanan sözleşmede yüzde otuz yedi virgül beşlik sapma ve katma değer vergisi dahil yüz seksen dört yedi yüz yirmi dokuz üç,elli te le fark vardı.",
+"chunks": [
+"on dört Mart iki bin yirmi altı'da saat dokuz otuzda imzalanan sözleşmede yüzde otuz yedi virgül beşlik sapma ve katma değer vergisi dahil yüz seksen dört yedi yüz yirmi dokuz üç,elli te le fark vardı."
+],
+"ids": [
+[
+20,
+19,
+2,
+7,
+21,
+23,
+26,
+2,
+18,
+3,
+23,
+26,
+2,
+14,
+16,
+14,
+2,
+4,
+14,
+19,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+3,
+17,
+26,
+13,
+44,
+7,
+3,
+2,
+24,
+3,
+3,
+26,
+2,
+7,
+20,
+16,
+27,
+31,
+2,
+20,
+26,
+27,
+31,
+7,
+3,
+2,
+14,
+18,
+31,
+3,
+17,
+3,
+19,
+3,
+19,
+2,
+24,
+21,
+31,
+17,
+8,
+25,
+18,
+8,
+7,
+8,
+2,
+30,
+28,
+31,
+7,
+8,
+2,
+20,
+26,
+27,
+31,
+2,
+30,
+8,
+7,
+14,
+2,
+29,
+14,
+23,
+10,
+28,
+17,
+2,
+4,
+8,
+25,
+17,
+14,
+16,
+2,
+24,
+3,
+22,
+18,
+3,
+2,
+29,
+8,
+2,
+16,
+3,
+26,
+18,
+3,
+2,
+7,
+8,
+11,
+8,
+23,
+2,
+29,
+8,
+23,
+10,
+14,
+24,
+14,
+2,
+7,
+3,
+12,
+14,
+17,
+2,
+30,
+28,
+31,
+2,
+24,
+8,
+16,
+24,
+8,
+19,
+2,
+7,
+21,
+23,
+26,
+2,
+30,
+8,
+7,
+14,
+2,
+30,
+28,
+31,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+7,
+20,
+16,
+27,
+31,
+2,
+28,
+6,
+39,
+8,
+17,
+17,
+14,
+2,
+26,
+8,
+2,
+17,
+8,
+2,
+9,
+3,
+23,
+16,
+2,
+29,
+3,
+23,
+7,
+13,
+38
+]
+]
+},
+{
+"text": "ordinary words remain unchanged in the original case.",
+"before": "ordinary words remain unchanged in the original case.",
+"spoken": "ordinary words remain unchanged in the original case.",
+"chunks": [
+"ordinary words remain unchanged in the original case."
+],
+"ids": [
+[
+20,
+23,
+7,
+14,
+19,
+3,
+23,
+30,
+2,
+32,
+20,
+23,
+7,
+24,
+2,
+23,
+8,
+18,
+3,
+14,
+19,
+2,
+27,
+19,
+5,
+12,
+3,
+19,
+10,
+8,
+7,
+2,
+14,
+19,
+2,
+26,
+12,
+8,
+2,
+20,
+23,
+14,
+10,
+14,
+19,
+3,
+17,
+2,
+5,
+3,
+24,
+8,
+38
+]
+]
+},
+{
+"text": "yüz yirmi üç milyon dört yüz elli altı bin yedi yüz seksen dokuz",
+"before": "yüz yirmi üç milyon dört yüz elli altı bin yedi yüz seksen dokuz",
+"spoken": "yüz yirmi üç milyon dört yüz elli altı bin yedi yüz seksen dokuz",
+"chunks": [
+"yüz yirmi üç milyon dört yüz elli altı bin yedi yüz seksen dokuz"
+],
+"ids": [
+[
+30,
+28,
+31,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+28,
+6,
+2,
+18,
+14,
+17,
+30,
+20,
+19,
+2,
+7,
+21,
+23,
+26,
+2,
+30,
+28,
+31,
+2,
+8,
+17,
+17,
+14,
+2,
+3,
+17,
+26,
+13,
+2,
+4,
+14,
+19,
+2,
+30,
+8,
+7,
+14,
+2,
+30,
+28,
+31,
+2,
+24,
+8,
+16,
+24,
+8,
+19,
+2,
+7,
+20,
+16,
+27,
+31
+]
+]
+},
+{
+"text": "on iki otuz",
+"before": "on iki otuz",
+"spoken": "on iki otuz",
+"chunks": [
+"on iki otuz"
+],
+"ids": [
+[
+20,
+19,
+2,
+14,
+16,
+14,
+2,
+20,
+26,
+27,
+31
+]
+]
+},
+{
+"text": "İstanbul 👩‍👩‍👧‍👦: ön ",
+"before": "İstanbul 👩‍👩‍👧‍👦: ön ",
+"spoken": "İstanbul 👩‍👩‍👧‍👦: ön",
+"chunks": [
+"İstanbul 👩‍👩‍👧‍👦: ön"
+],
+"ids": [
+[
+14,
+24,
+26,
+3,
+19,
+4,
+27,
+17,
+2,
+41,
+2,
+21,
+19
+]
+]
+},
+{
+"text": "dördün",
+"before": "dördün",
+"spoken": "dördün",
+"chunks": [
+"dördün"
+],
+"ids": [
+[
+7,
+21,
+23,
+7,
+28,
+19
+]
+]
+},
+{
+"text": " ve ",
+"before": " ve ",
+"spoken": "ve",
+"chunks": [
+"ve"
+],
+"ids": [
+[
+29,
+8
+]
+]
+},
+{
+"text": "yirmi beş Türk lirası",
+"before": "yirmi beş Türk lirası",
+"spoken": "yirmi beş Türk lirası",
+"chunks": [
+"yirmi beş Türk lirası"
+],
+"ids": [
+[
+30,
+14,
+23,
+18,
+14,
+2,
+4,
+8,
+25,
+2,
+26,
+28,
+23,
+16,
+2,
+17,
+14,
+23,
+3,
+24,
+13
+]
+]
+},
+{
+"text": "info et ornek nokta kom",
+"before": "info et ornek nokta kom",
+"spoken": "info et ornek nokta kom",
+"chunks": [
+"info et ornek nokta kom"
+],
+"ids": [
+[
+14,
+19,
+9,
+20,
+2,
+8,
+26,
+2,
+20,
+23,
+19,
+8,
+16,
+2,
+19,
+20,
+16,
+26,
+3,
+2,
+16,
+20,
+18
+]
+]
+},
+{
+"text": "on dört Mart iki bin yirmi altıda",
+"before": "on dört Mart iki bin yirmi altıda",
+"spoken": "on dört Mart iki bin yirmi altıda",
+"chunks": [
+"on dört Mart iki bin yirmi altıda"
+],
+"ids": [
+[
+20,
+19,
+2,
+7,
+21,
+23,
+26,
+2,
+18,
+3,
+23,
+26,
+2,
+14,
+16,
+14,
+2,
+4,
+14,
+19,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+3,
+17,
+26,
+13,
+7,
+3
+]
+]
+},
+{
+"text": " saat ",
+"before": " saat ",
+"spoken": "saat",
+"chunks": [
+"saat"
+],
+"ids": [
+[
+24,
+3,
+3,
+26
+]
+]
+},
+{
+"text": "dokuz otuzda",
+"before": "dokuz otuzda",
+"spoken": "dokuz otuzda",
+"chunks": [
+"dokuz otuzda"
+],
+"ids": [
+[
+7,
+20,
+16,
+27,
+31,
+2,
+20,
+26,
+27,
+31,
+7,
+3
+]
+]
+},
+{
+"text": " imzalanan sözleşmede ",
+"before": " imzalanan sözleşmede ",
+"spoken": "imzalanan sözleşmede",
+"chunks": [
+"imzalanan sözleşmede"
+],
+"ids": [
+[
+14,
+18,
+31,
+3,
+17,
+3,
+19,
+3,
+19,
+2,
+24,
+21,
+31,
+17,
+8,
+25,
+18,
+8,
+7,
+8
+]
+]
+},
+{
+"text": "yüzde otuz yedi virgül beşlik",
+"before": "yüzde otuz yedi virgül beşlik",
+"spoken": "yüzde otuz yedi virgül beşlik",
+"chunks": [
+"yüzde otuz yedi virgül beşlik"
+],
+"ids": [
+[
+30,
+28,
+31,
+7,
+8,
+2,
+20,
+26,
+27,
+31,
+2,
+30,
+8,
+7,
+14,
+2,
+29,
+14,
+23,
+10,
+28,
+17,
+2,
+4,
+8,
+25,
+17,
+14,
+16
+]
+]
+},
+{
+"text": " sapma ve ",
+"before": " sapma ve ",
+"spoken": "sapma ve",
+"chunks": [
+"sapma ve"
+],
+"ids": [
+[
+24,
+3,
+22,
+18,
+3,
+2,
+29,
+8
+]
+]
+},
+{
+"text": "katma değer vergisi",
+"before": "katma değer vergisi",
+"spoken": "katma değer vergisi",
+"chunks": [
+"katma değer vergisi"
+],
+"ids": [
+[
+16,
+3,
+26,
+18,
+3,
+2,
+7,
+8,
+11,
+8,
+23,
+2,
+29,
+8,
+23,
+10,
+14,
+24,
+14
+]
+]
+},
+{
+"text": " dahil ",
+"before": " dahil ",
+"spoken": "dahil",
+"chunks": [
+"dahil"
+],
+"ids": [
+[
+7,
+3,
+12,
+14,
+17
+]
+]
+},
+{
+"text": "bir milyon sekiz yüz kırk yedi bin iki yüz doksan üç Türk lirası elli kuruş",
+"before": "bir milyon sekiz yüz kırk yedi bin iki yüz doksan üç Türk lirası elli kuruş",
+"spoken": "bir milyon sekiz yüz kırk yedi bin iki yüz doksan üç Türk lirası elli kuruş",
+"chunks": [
+"bir milyon sekiz yüz kırk yedi bin iki yüz doksan üç Türk lirası elli kuruş"
+],
+"ids": [
+[
+4,
+14,
+23,
+2,
+18,
+14,
+17,
+30,
+20,
+19,
+2,
+24,
+8,
+16,
+14,
+31,
+2,
+30,
+28,
+31,
+2,
+16,
+13,
+23,
+16,
+2,
+30,
+8,
+7,
+14,
+2,
+4,
+14,
+19,
+2,
+14,
+16,
+14,
+2,
+30,
+28,
+31,
+2,
+7,
+20,
+16,
+24,
+3,
+19,
+2,
+28,
+6,
+2,
+26,
+28,
+23,
+16,
+2,
+17,
+14,
+23,
+3,
+24,
+13,
+2,
+8,
+17,
+17,
+14,
+2,
+16,
+27,
+23,
+27,
+25
+]
+]
+},
+{
+"text": " fark vardı.",
+"before": " fark vardı.",
+"spoken": "fark vardı.",
+"chunks": [
+"fark vardı."
+],
+"ids": [
+[
+9,
+3,
+23,
+16,
+2,
+29,
+3,
+23,
+7,
+13,
+38
+]
+]
+},
+{
+"text": "on dört avro beş sent",
+"before": "on dört avro beş sent",
+"spoken": "on dört avro beş sent",
+"chunks": [
+"on dört avro beş sent"
+],
+"ids": [
+[
+20,
+19,
+2,
+7,
+21,
+23,
+26,
+2,
+3,
+29,
+23,
+20,
+2,
+4,
+8,
+25,
+2,
+24,
+8,
+19,
+26
+]
+]
+},
+{
+"text": "kırk dolar",
+"before": "kırk dolar",
+"spoken": "kırk dolar",
+"chunks": [
+"kırk dolar"
+],
+"ids": [
+[
+16,
+13,
+23,
+16,
+2,
+7,
+20,
+17,
+3,
+23
+]
+]
+},
+{
+"text": "yirmi beş sterlin",
+"before": "yirmi beş sterlin",
+"spoken": "yirmi beş sterlin",
+"chunks": [
+"yirmi beş sterlin"
+],
+"ids": [
+[
+30,
+14,
+23,
+18,
+14,
+2,
+4,
+8,
+25,
+2,
+24,
+26,
+8,
+23,
+17,
+14,
+19
+]
+]
+},
+{
+"text": "eksi on iki virgül sıfır sıfır beş",
+"before": "eksi on iki virgül sıfır sıfır beş",
+"spoken": "eksi on iki virgül sıfır sıfır beş",
+"chunks": [
+"eksi on iki virgül sıfır sıfır beş"
+],
+"ids": [
+[
+8,
+16,
+24,
+14,
+2,
+20,
+19,
+2,
+14,
+16,
+14,
+2,
+29,
+14,
+23,
+10,
+28,
+17,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+4,
+8,
+25
+]
+]
+},
+{
+"text": "bin iki yüz otuz dört",
+"before": "bin iki yüz otuz dört",
+"spoken": "bin iki yüz otuz dört",
+"chunks": [
+"bin iki yüz otuz dört"
+],
+"ids": [
+[
+4,
+14,
+19,
+2,
+14,
+16,
+14,
+2,
+30,
+28,
+31,
+2,
+20,
+26,
+27,
+31,
+2,
+7,
+21,
+23,
+26
+]
+]
+},
+{
+"text": "ö ",
+"before": "ö ",
+"spoken": "ö",
+"chunks": [
+"ö"
+],
+"ids": [
+[
+21
+]
+]
+},
+{
+"text": "sıfır sıfır sıfır dört iki",
+"before": "sıfır sıfır sıfır dört iki",
+"spoken": "sıfır sıfır sıfır dört iki",
+"chunks": [
+"sıfır sıfır sıfır dört iki"
+],
+"ids": [
+[
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+7,
+21,
+23,
+26,
+2,
+14,
+16,
+14
+]
+]
+},
+{
+"text": "te re üç üç, sıfır sıfır sıfır altı, bir sıfır sıfır beş, bir dokuz yedi sekiz, altı dört beş yedi, sekiz dört bir üç, iki altı",
+"before": "te re üç üç, sıfır sıfır sıfır altı, bir sıfır sıfır beş, bir dokuz yedi sekiz, altı dört beş yedi, sekiz dört bir üç, iki altı",
+"spoken": "te re üç üç, sıfır sıfır sıfır altı, bir sıfır sıfır beş, bir dokuz yedi sekiz, altı dört beş yedi, sekiz dört bir üç, iki altı",
+"chunks": [
+"te re üç üç, sıfır sıfır sıfır altı, bir sıfır sıfır beş, bir dokuz yedi sekiz, altı dört beş yedi, sekiz dört bir üç, iki altı"
+],
+"ids": [
+[
+26,
+8,
+2,
+23,
+8,
+2,
+28,
+6,
+2,
+28,
+6,
+39,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+3,
+17,
+26,
+13,
+39,
+2,
+4,
+14,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+4,
+8,
+25,
+39,
+2,
+4,
+14,
+23,
+2,
+7,
+20,
+16,
+27,
+31,
+2,
+30,
+8,
+7,
+14,
+2,
+24,
+8,
+16,
+14,
+31,
+39,
+2,
+3,
+17,
+26,
+13,
+2,
+7,
+21,
+23,
+26,
+2,
+4,
+8,
+25,
+2,
+30,
+8,
+7,
+14,
+39,
+2,
+24,
+8,
+16,
+14,
+31,
+2,
+7,
+21,
+23,
+26,
+2,
+4,
+14,
+23,
+2,
+28,
+6,
+39,
+2,
+14,
+16,
+14,
+2,
+3,
+17,
+26,
+13
+]
+]
+},
+{
+"text": "yirmi beşinci",
+"before": "yirmi beşinci",
+"spoken": "yirmi beşinci",
+"chunks": [
+"yirmi beşinci"
+],
+"ids": [
+[
+30,
+14,
+23,
+18,
+14,
+2,
+4,
+8,
+25,
+14,
+19,
+5,
+14
+]
+]
+},
+{
+"text": "beş yüz otuz iki yüz yirmi üç kırk beş altmış yedi",
+"before": "beş yüz otuz iki yüz yirmi üç kırk beş altmış yedi",
+"spoken": "beş yüz otuz iki yüz yirmi üç kırk beş altmış yedi",
+"chunks": [
+"beş yüz otuz iki yüz yirmi üç kırk beş altmış yedi"
+],
+"ids": [
+[
+4,
+8,
+25,
+2,
+30,
+28,
+31,
+2,
+20,
+26,
+27,
+31,
+2,
+14,
+16,
+14,
+2,
+30,
+28,
+31,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+28,
+6,
+2,
+16,
+13,
+23,
+16,
+2,
+4,
+8,
+25,
+2,
+3,
+17,
+26,
+18,
+13,
+25,
+2,
+30,
+8,
+7,
+14
+]
+]
+},
+{
+"text": "on ila on beş",
+"before": "on ila on beş",
+"spoken": "on ila on beş",
+"chunks": [
+"on ila on beş"
+],
+"ids": [
+[
+20,
+19,
+2,
+14,
+17,
+3,
+2,
+20,
+19,
+2,
+4,
+8,
+25
+]
+]
+},
+{
+"text": "üç bin dokuz yüz doksan dokuz",
+"before": "üç bin dokuz yüz doksan dokuz",
+"spoken": "üç bin dokuz yüz doksan dokuz",
+"chunks": [
+"üç bin dokuz yüz doksan dokuz"
+],
+"ids": [
+[
+28,
+6,
+2,
+4,
+14,
+19,
+2,
+7,
+20,
+16,
+27,
+31,
+2,
+30,
+28,
+31,
+2,
+7,
+20,
+16,
+24,
+3,
+19,
+2,
+7,
+20,
+16,
+27,
+31
+]
+]
+},
+{
+"text": "ornek nokta kom",
+"before": "ornek nokta kom",
+"spoken": "ornek nokta kom",
+"chunks": [
+"ornek nokta kom"
+],
+"ids": [
+[
+20,
+23,
+19,
+8,
+16,
+2,
+19,
+20,
+16,
+26,
+3,
+2,
+16,
+20,
+18
+]
+]
+},
+{
+"text": "artı doksan beş yüz otuz iki yüz yirmi üç kırk beş altmış yedi",
+"before": "artı doksan beş yüz otuz iki yüz yirmi üç kırk beş altmış yedi",
+"spoken": "artı doksan beş yüz otuz iki yüz yirmi üç kırk beş altmış yedi",
+"chunks": [
+"artı doksan beş yüz otuz iki yüz yirmi üç kırk beş altmış yedi"
+],
+"ids": [
+[
+3,
+23,
+26,
+13,
+2,
+7,
+20,
+16,
+24,
+3,
+19,
+2,
+4,
+8,
+25,
+2,
+30,
+28,
+31,
+2,
+20,
+26,
+27,
+31,
+2,
+14,
+16,
+14,
+2,
+30,
+28,
+31,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+28,
+6,
+2,
+16,
+13,
+23,
+16,
+2,
+4,
+8,
+25,
+2,
+3,
+17,
+26,
+18,
+13,
+25,
+2,
+30,
+8,
+7,
+14
+]
+]
+},
+{
+"text": "3 + 4 = 7",
+"before": "3 + 4 = 7",
+"spoken": "üç artı dört = yedi",
+"chunks": [
+"üç artı dört = yedi"
+],
+"ids": [
+[
+28,
+6,
+2,
+3,
+23,
+26,
+13,
+2,
+7,
+21,
+23,
+26,
+2,
+2,
+30,
+8,
+7,
+14
+]
+]
+},
+{
+"text": "; ",
+"before": "; ",
+"spoken": ";",
+"chunks": [
+";"
+],
+"ids": [
+[
+40
+]
+]
+},
+{
+"text": "1,005 TL",
+"before": "1,005 TL",
+"spoken": "bir,sıfır sıfır beş te le",
+"chunks": [
+"bir,sıfır sıfır beş te le"
+],
+"ids": [
+[
+4,
+14,
+23,
+39,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+4,
+8,
+25,
+2,
+26,
+8,
+2,
+17,
+8
+]
+]
+},
+{
+"text": "; tarih ",
+"before": "; tarih ",
+"spoken": "; tarih",
+"chunks": [
+"; tarih"
+],
+"ids": [
+[
+40,
+2,
+26,
+3,
+23,
+14,
+12
+]
+]
+},
+{
+"text": "29.02.1900",
+"before": "yirmi dokuz Şubat bin dokuz yüz",
+"spoken": "yirmi dokuz Şubat bin dokuz yüz",
+"chunks": [
+"yirmi dokuz Şubat bin dokuz yüz"
+],
+"ids": [
+[
+30,
+14,
+23,
+18,
+14,
+2,
+7,
+20,
+16,
+27,
+31,
+2,
+25,
+27,
+4,
+3,
+26,
+2,
+4,
+14,
+19,
+2,
+7,
+20,
+16,
+27,
+31,
+2,
+30,
+28,
+31
+]
+]
+},
+{
+"text": "tarih ",
+"before": "tarih ",
+"spoken": "tarih",
+"chunks": [
+"tarih"
+],
+"ids": [
+[
+26,
+3,
+23,
+14,
+12
+]
+]
+},
+{
+"text": "on dört Mart iki bin yirmi altı",
+"before": "on dört Mart iki bin yirmi altı",
+"spoken": "on dört Mart iki bin yirmi altı",
+"chunks": [
+"on dört Mart iki bin yirmi altı"
+],
+"ids": [
+[
+20,
+19,
+2,
+7,
+21,
+23,
+26,
+2,
+18,
+3,
+23,
+26,
+2,
+14,
+16,
+14,
+2,
+4,
+14,
+19,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+3,
+17,
+26,
+13
+]
+]
+},
+{
+"text": " ve saat ",
+"before": " ve saat ",
+"spoken": "ve saat",
+"chunks": [
+"ve saat"
+],
+"ids": [
+[
+29,
+8,
+2,
+24,
+3,
+3,
+26
+]
+]
+},
+{
+"text": "dokuz otuz",
+"before": "dokuz otuz",
+"spoken": "dokuz otuz",
+"chunks": [
+"dokuz otuz"
+],
+"ids": [
+[
+7,
+20,
+16,
+27,
+31,
+2,
+20,
+26,
+27,
+31
+]
+]
+},
+{
+"text": " bugün kullanılan açık zaman örnekleridir. Geçerli takvim ve saat değerleri doğru okunurken aynı paragraf içinde tarih ",
+"before": " bugün kullanılan açık zaman örnekleridir. Geçerli takvim ve saat değerleri doğru okunurken aynı paragraf içinde tarih ",
+"spoken": "bugün kullanılan açık zaman örnekleridir. Geçerli takvim ve saat değerleri doğru okunurken aynı paragraf içinde tarih",
+"chunks": [
+"bugün kullanılan açık zaman örnekleridir. Geçerli takvim ve saat değerleri doğru okunurken aynı paragraf içinde tarih"
+],
+"ids": [
+[
+4,
+27,
+10,
+28,
+19,
+2,
+16,
+27,
+17,
+17,
+3,
+19,
+13,
+17,
+3,
+19,
+2,
+3,
+6,
+13,
+16,
+2,
+31,
+3,
+18,
+3,
+19,
+2,
+21,
+23,
+19,
+8,
+16,
+17,
+8,
+23,
+14,
+7,
+14,
+23,
+38,
+2,
+10,
+8,
+6,
+8,
+23,
+17,
+14,
+2,
+26,
+3,
+16,
+29,
+14,
+18,
+2,
+29,
+8,
+2,
+24,
+3,
+3,
+26,
+2,
+7,
+8,
+11,
+8,
+23,
+17,
+8,
+23,
+14,
+2,
+7,
+20,
+11,
+23,
+27,
+2,
+20,
+16,
+27,
+19,
+27,
+23,
+16,
+8,
+19,
+2,
+3,
+30,
+19,
+13,
+2,
+22,
+3,
+23,
+3,
+10,
+23,
+3,
+9,
+2,
+14,
+6,
+14,
+19,
+7,
+8,
+2,
+26,
+3,
+23,
+14,
+12
+]
+]
+},
+{
+"text": "31.04.2026",
+"before": "otuz bir Nisan iki bin yirmi altı",
+"spoken": "otuz bir Nisan iki bin yirmi altı",
+"chunks": [
+"otuz bir Nisan iki bin yirmi altı"
+],
+"ids": [
+[
+20,
+26,
+27,
+31,
+2,
+4,
+14,
+23,
+2,
+19,
+14,
+24,
+3,
+19,
+2,
+14,
+16,
+14,
+2,
+4,
+14,
+19,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+3,
+17,
+26,
+13
+]
+]
+},
+{
+"text": " geçersiz kalır. Bu karma metinde kısmi sonuç ile kesin hata davranışı ayrı ayrı sınanır. Eski ve yeni kimliklerin ikisi de bilinen zaman kurallarını ve kaynak aralıklarını korumalıdır.",
+"before": " geçersiz kalır. Bu karma metinde kısmi sonuç ile kesin hata davranışı ayrı ayrı sınanır. Eski ve yeni kimliklerin ikisi de bilinen zaman kurallarını ve kaynak aralıklarını korumalıdır.",
+"spoken": "geçersiz kalır. Bu karma metinde kısmi sonuç ile kesin hata davranışı ayrı ayrı sınanır. Eski ve yeni kimliklerin ikisi de bilinen zaman kurallarını ve kaynak aralıklarını korumalıdır.",
+"chunks": [
+"geçersiz kalır. Bu karma metinde kısmi sonuç ile kesin hata davranışı ayrı ayrı sınanır. Eski ve yeni kimliklerin ikisi de bilinen zaman kurallarını ve kaynak aralıklarını korumalıdır."
+],
+"ids": [
+[
+10,
+8,
+6,
+8,
+23,
+24,
+14,
+31,
+2,
+16,
+3,
+17,
+13,
+23,
+38,
+2,
+4,
+27,
+2,
+16,
+3,
+23,
+18,
+3,
+2,
+18,
+8,
+26,
+14,
+19,
+7,
+8,
+2,
+16,
+13,
+24,
+18,
+14,
+2,
+24,
+20,
+19,
+27,
+6,
+2,
+14,
+17,
+8,
+2,
+16,
+8,
+24,
+14,
+19,
+2,
+12,
+3,
+26,
+3,
+2,
+7,
+3,
+29,
+23,
+3,
+19,
+13,
+25,
+13,
+2,
+3,
+30,
+23,
+13,
+2,
+3,
+30,
+23,
+13,
+2,
+24,
+13,
+19,
+3,
+19,
+13,
+23,
+38,
+2,
+8,
+24,
+16,
+14,
+2,
+29,
+8,
+2,
+30,
+8,
+19,
+14,
+2,
+16,
+14,
+18,
+17,
+14,
+16,
+17,
+8,
+23,
+14,
+19,
+2,
+14,
+16,
+14,
+24,
+14,
+2,
+7,
+8,
+2,
+4,
+14,
+17,
+14,
+19,
+8,
+19,
+2,
+31,
+3,
+18,
+3,
+19,
+2,
+16,
+27,
+23,
+3,
+17,
+17,
+3,
+23,
+13,
+19,
+13,
+2,
+29,
+8,
+2,
+16,
+3,
+30,
+19,
+3,
+16,
+2,
+3,
+23,
+3,
+17,
+13,
+16,
+17,
+3,
+23,
+13,
+19,
+13,
+2,
+16,
+20,
+23,
+27,
+18,
+3,
+17,
+13,
+7,
+13,
+23,
+38
+]
+]
+},
+{
+"text": " örneğinin baştaki sıfırları yalnızca açık basamak ipucu sayesinde seslendirilir. Bu uzun paragrafın amacı ipucu ve metin haritalamasının orta boy girdilerde de gerçekten zamanlanmasını sağlamaktır. Sonuç yalnızca doğru metni değil, bütün kaynak aralıklarını ve tamlık bilgisini de taşır. Hiçbir kaynak karakteri sessizce silinmemelidir.",
+"before": " örneğinin baştaki sıfırları yalnızca açık basamak ipucu sayesinde seslendirilir. Bu uzun paragrafın amacı ipucu ve metin haritalamasının orta boy girdilerde de gerçekten zamanlanmasını sağlamaktır. Sonuç yalnızca doğru metni değil, bütün kaynak aralıklarını ve tamlık bilgisini de taşır. Hiçbir kaynak karakteri sessizce silinmemelidir.",
+"spoken": "örneğinin baştaki sıfırları yalnızca açık basamak ipucu sayesinde seslendirilir. Bu uzun paragrafın amacı ipucu ve metin haritalamasının orta boy girdilerde de gerçekten zamanlanmasını sağlamaktır. Sonuç yalnızca doğru metni değil, bütün kaynak aralıklarını ve tamlık bilgisini de taşır. Hiçbir kaynak karakteri sessizce silinmemelidir.",
+"chunks": [
+"örneğinin baştaki sıfırları yalnızca açık basamak ipucu sayesinde seslendirilir. Bu uzun paragrafın amacı ipucu ve metin haritalamasının orta boy girdilerde de gerçekten zamanlanmasını sağlamaktır. Sonuç yalnızca doğru metni değil, bütün kaynak aralıklarını ve tamlık bilgisini de taşır.",
+"Hiçbir kaynak karakteri sessizce silinmemelidir."
+],
+"ids": [
+[
+21,
+23,
+19,
+8,
+11,
+14,
+19,
+14,
+19,
+2,
+4,
+3,
+25,
+26,
+3,
+16,
+14,
+2,
+24,
+13,
+9,
+13,
+23,
+17,
+3,
+23,
+13,
+2,
+30,
+3,
+17,
+19,
+13,
+31,
+5,
+3,
+2,
+3,
+6,
+13,
+16,
+2,
+4,
+3,
+24,
+3,
+18,
+3,
+16,
+2,
+14,
+22,
+27,
+5,
+27,
+2,
+24,
+3,
+30,
+8,
+24,
+14,
+19,
+7,
+8,
+2,
+24,
+8,
+24,
+17,
+8,
+19,
+7,
+14,
+23,
+14,
+17,
+14,
+23,
+38,
+2,
+4,
+27,
+2,
+27,
+31,
+27,
+19,
+2,
+22,
+3,
+23,
+3,
+10,
+23,
+3,
+9,
+13,
+19,
+2,
+3,
+18,
+3,
+5,
+13,
+2,
+14,
+22,
+27,
+5,
+27,
+2,
+29,
+8,
+2,
+18,
+8,
+26,
+14,
+19,
+2,
+12,
+3,
+23,
+14,
+26,
+3,
+17,
+3,
+18,
+3,
+24,
+13,
+19,
+13,
+19,
+2,
+20,
+23,
+26,
+3,
+2,
+4,
+20,
+30,
+2,
+10,
+14,
+23,
+7,
+14,
+17,
+8,
+23,
+7,
+8,
+2,
+7,
+8,
+2,
+10,
+8,
+23,
+6,
+8,
+16,
+26,
+8,
+19,
+2,
+31,
+3,
+18,
+3,
+19,
+17,
+3,
+19,
+18,
+3,
+24,
+13,
+19,
+13,
+2,
+24,
+3,
+11,
+17,
+3,
+18,
+3,
+16,
+26,
+13,
+23,
+38,
+2,
+24,
+20,
+19,
+27,
+6,
+2,
+30,
+3,
+17,
+19,
+13,
+31,
+5,
+3,
+2,
+7,
+20,
+11,
+23,
+27,
+2,
+18,
+8,
+26,
+19,
+14,
+2,
+7,
+8,
+11,
+14,
+17,
+39,
+2,
+4,
+28,
+26,
+28,
+19,
+2,
+16,
+3,
+30,
+19,
+3,
+16,
+2,
+3,
+23,
+3,
+17,
+13,
+16,
+17,
+3,
+23,
+13,
+19,
+13,
+2,
+29,
+8,
+2,
+26,
+3,
+18,
+17,
+13,
+16,
+2,
+4,
+14,
+17,
+10,
+14,
+24,
+14,
+19,
+14,
+2,
+7,
+8,
+2,
+26,
+3,
+25,
+13,
+23,
+38
+],
+[
+12,
+14,
+6,
+4,
+14,
+23,
+2,
+16,
+3,
+30,
+19,
+3,
+16,
+2,
+16,
+3,
+23,
+3,
+16,
+26,
+8,
+23,
+14,
+2,
+24,
+8,
+24,
+24,
+14,
+31,
+5,
+8,
+2,
+24,
+14,
+17,
+14,
+19,
+18,
+8,
+18,
+8,
+17,
+14,
+7,
+14,
+23,
+38
+]
+]
+},
+{
+"text": " satırdaki sıra açık bir ipucu ile okunur. Bu paragraf çağıranın özgün bayt koordinatlarını koruyan tam ifade niyetini sınar. Sıradan sözcüklerin büyük küçük harfleri değişmez ve hiçbir çıktı önceden önbelleğe alınmaz. Sonuç metni ile bölüm metinleri birlikte sahiplenilir. Bütün doğrulama ve ipucu sınırları zamanlanan çağrının içindedir.",
+"before": " satırdaki sıra açık bir ipucu ile okunur. Bu paragraf çağıranın özgün bayt koordinatlarını koruyan tam ifade niyetini sınar. Sıradan sözcüklerin büyük küçük harfleri değişmez ve hiçbir çıktı önceden önbelleğe alınmaz. Sonuç metni ile bölüm metinleri birlikte sahiplenilir. Bütün doğrulama ve ipucu sınırları zamanlanan çağrının içindedir.",
+"spoken": "satırdaki sıra açık bir ipucu ile okunur. Bu paragraf çağıranın özgün bayt koordinatlarını koruyan tam ifade niyetini sınar. Sıradan sözcüklerin büyük küçük harfleri değişmez ve hiçbir çıktı önceden önbelleğe alınmaz. Sonuç metni ile bölüm metinleri birlikte sahiplenilir. Bütün doğrulama ve ipucu sınırları zamanlanan çağrının içindedir.",
+"chunks": [
+"satırdaki sıra açık bir ipucu ile okunur. Bu paragraf çağıranın özgün bayt koordinatlarını koruyan tam ifade niyetini sınar. Sıradan sözcüklerin büyük küçük harfleri değişmez ve hiçbir çıktı önceden önbelleğe alınmaz. Sonuç metni ile bölüm metinleri birlikte sahiplenilir.",
+"Bütün doğrulama ve ipucu sınırları zamanlanan çağrının içindedir."
+],
+"ids": [
+[
+24,
+3,
+26,
+13,
+23,
+7,
+3,
+16,
+14,
+2,
+24,
+13,
+23,
+3,
+2,
+3,
+6,
+13,
+16,
+2,
+4,
+14,
+23,
+2,
+14,
+22,
+27,
+5,
+27,
+2,
+14,
+17,
+8,
+2,
+20,
+16,
+27,
+19,
+27,
+23,
+38,
+2,
+4,
+27,
+2,
+22,
+3,
+23,
+3,
+10,
+23,
+3,
+9,
+2,
+6,
+3,
+11,
+13,
+23,
+3,
+19,
+13,
+19,
+2,
+21,
+31,
+10,
+28,
+19,
+2,
+4,
+3,
+30,
+26,
+2,
+16,
+20,
+20,
+23,
+7,
+14,
+19,
+3,
+26,
+17,
+3,
+23,
+13,
+19,
+13,
+2,
+16,
+20,
+23,
+27,
+30,
+3,
+19,
+2,
+26,
+3,
+18,
+2,
+14,
+9,
+3,
+7,
+8,
+2,
+19,
+14,
+30,
+8,
+26,
+14,
+19,
+14,
+2,
+24,
+13,
+19,
+3,
+23,
+38,
+2,
+24,
+13,
+23,
+3,
+7,
+3,
+19,
+2,
+24,
+21,
+31,
+5,
+28,
+16,
+17,
+8,
+23,
+14,
+19,
+2,
+4,
+28,
+30,
+28,
+16,
+2,
+16,
+28,
+6,
+28,
+16,
+2,
+12,
+3,
+23,
+9,
+17,
+8,
+23,
+14,
+2,
+7,
+8,
+11,
+14,
+25,
+18,
+8,
+31,
+2,
+29,
+8,
+2,
+12,
+14,
+6,
+4,
+14,
+23,
+2,
+6,
+13,
+16,
+26,
+13,
+2,
+21,
+19,
+5,
+8,
+7,
+8,
+19,
+2,
+21,
+19,
+4,
+8,
+17,
+17,
+8,
+11,
+8,
+2,
+3,
+17,
+13,
+19,
+18,
+3,
+31,
+38,
+2,
+24,
+20,
+19,
+27,
+6,
+2,
+18,
+8,
+26,
+19,
+14,
+2,
+14,
+17,
+8,
+2,
+4,
+21,
+17,
+28,
+18,
+2,
+18,
+8,
+26,
+14,
+19,
+17,
+8,
+23,
+14,
+2,
+4,
+14,
+23,
+17,
+14,
+16,
+26,
+8,
+2,
+24,
+3,
+12,
+14,
+22,
+17,
+8,
+19,
+14,
+17,
+14,
+23,
+38
+],
+[
+4,
+28,
+26,
+28,
+19,
+2,
+7,
+20,
+11,
+23,
+27,
+17,
+3,
+18,
+3,
+2,
+29,
+8,
+2,
+14,
+22,
+27,
+5,
+27,
+2,
+24,
+13,
+19,
+13,
+23,
+17,
+3,
+23,
+13,
+2,
+31,
+3,
+18,
+3,
+19,
+17,
+3,
+19,
+3,
+19,
+2,
+6,
+3,
+11,
+23,
+13,
+19,
+13,
+19,
+2,
+14,
+6,
+14,
+19,
+7,
+8,
+7,
+14,
+23,
+38
+]
+]
+},
+{
+"text": "Bu paragraf yanlış bileşiklerin tam korunmasını sınar. tarih ",
+"before": "Bu paragraf yanlış bileşiklerin tam korunmasını sınar. tarih ",
+"spoken": "Bu paragraf yanlış bileşiklerin tam korunmasını sınar. tarih",
+"chunks": [
+"Bu paragraf yanlış bileşiklerin tam korunmasını sınar. tarih"
+],
+"ids": [
+[
+4,
+27,
+2,
+22,
+3,
+23,
+3,
+10,
+23,
+3,
+9,
+2,
+30,
+3,
+19,
+17,
+13,
+25,
+2,
+4,
+14,
+17,
+8,
+25,
+14,
+16,
+17,
+8,
+23,
+14,
+19,
+2,
+26,
+3,
+18,
+2,
+16,
+20,
+23,
+27,
+19,
+18,
+3,
+24,
+13,
+19,
+13,
+2,
+24,
+13,
+19,
+3,
+23,
+38,
+2,
+26,
+3,
+23,
+14,
+12
+]
+]
+},
+{
+"text": "24:00",
+"before": "24:00",
+"spoken": "yirmi dört:sıfır sıfır",
+"chunks": [
+"yirmi dört:sıfır sıfır"
+],
+"ids": [
+[
+30,
+14,
+23,
+18,
+14,
+2,
+7,
+21,
+23,
+26,
+41,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23
+]
+]
+},
+{
+"text": " geçerli değildir. ",
+"before": " geçerli değildir. ",
+"spoken": "geçerli değildir.",
+"chunks": [
+"geçerli değildir."
+],
+"ids": [
+[
+10,
+8,
+6,
+8,
+23,
+17,
+14,
+2,
+7,
+8,
+11,
+14,
+17,
+7,
+14,
+23,
+38
+]
+]
+},
+{
+"text": " genel matematik kapsamı dışındadır. ",
+"before": " genel matematik kapsamı dışındadır. ",
+"spoken": "genel matematik kapsamı dışındadır.",
+"chunks": [
+"genel matematik kapsamı dışındadır."
+],
+"ids": [
+[
+10,
+8,
+19,
+8,
+17,
+2,
+18,
+3,
+26,
+8,
+18,
+3,
+26,
+14,
+16,
+2,
+16,
+3,
+22,
+24,
+3,
+18,
+13,
+2,
+7,
+13,
+25,
+13,
+19,
+7,
+3,
+7,
+13,
+23,
+38
+]
+]
+},
+{
+"text": "AB-12",
+"before": "AB-12",
+"spoken": "a be-on iki",
+"chunks": [
+"a be-on iki"
+],
+"ids": [
+[
+3,
+2,
+4,
+8,
+46,
+20,
+19,
+2,
+14,
+16,
+14
+]
+]
+},
+{
+"text": " bir ürün kimliğidir. ",
+"before": " bir ürün kimliğidir. ",
+"spoken": "bir ürün kimliğidir.",
+"chunks": [
+"bir ürün kimliğidir."
+],
+"ids": [
+[
+4,
+14,
+23,
+2,
+28,
+23,
+28,
+19,
+2,
+16,
+14,
+18,
+17,
+14,
+11,
+14,
+7,
+14,
+23,
+38
+]
+]
+},
+{
+"text": "TR12 0006 1005",
+"before": "TR12 0006 1005",
+"spoken": "TRon iki sıfır sıfır sıfır altı bin beş",
+"chunks": [
+"TRon iki sıfır sıfır sıfır altı bin beş"
+],
+"ids": [
+[
+26,
+23,
+20,
+19,
+2,
+14,
+16,
+14,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+3,
+17,
+26,
+13,
+2,
+4,
+14,
+19,
+2,
+4,
+8,
+25
+]
+]
+},
+{
+"text": " tam hesap numarası değildir. ",
+"before": " tam hesap numarası değildir. ",
+"spoken": "tam hesap numarası değildir.",
+"chunks": [
+"tam hesap numarası değildir."
+],
+"ids": [
+[
+26,
+3,
+18,
+2,
+12,
+8,
+24,
+3,
+22,
+2,
+19,
+27,
+18,
+3,
+23,
+3,
+24,
+13,
+2,
+7,
+8,
+11,
+14,
+17,
+7,
+14,
+23,
+38
+]
+]
+},
+{
+"text": "https://ornek.com/%ZZ",
+"before": "https://ornek.com/%ZZ",
+"spoken": "https: ornek.com %ze ze",
+"chunks": [
+"https: ornek.com %ze ze"
+],
+"ids": [
+[
+12,
+26,
+26,
+22,
+24,
+41,
+2,
+20,
+23,
+19,
+8,
+16,
+38,
+5,
+20,
+18,
+2,
+31,
+8,
+2,
+31,
+8
+]
+]
+},
+{
+"text": " yanlış kaçış içerir. ",
+"before": " yanlış kaçış içerir. ",
+"spoken": "yanlış kaçış içerir.",
+"chunks": [
+"yanlış kaçış içerir."
+],
+"ids": [
+[
+30,
+3,
+19,
+17,
+13,
+25,
+2,
+16,
+3,
+6,
+13,
+25,
+2,
+14,
+6,
+8,
+23,
+14,
+23,
+38
+]
+]
+},
+{
+"text": "25 JPY",
+"before": "25 JPY",
+"spoken": "yirmi beş je pe ye",
+"chunks": [
+"yirmi beş je pe ye"
+],
+"ids": [
+[
+30,
+14,
+23,
+18,
+14,
+2,
+4,
+8,
+25,
+2,
+15,
+8,
+2,
+22,
+8,
+2,
+30,
+8
+]
+]
+},
+{
+"text": " desteklenmeyen para birimidir. Motor bu metni uydurulmuş akıcı parçalara ayırmamalıdır.",
+"before": " desteklenmeyen para birimidir. Motor bu metni uydurulmuş akıcı parçalara ayırmamalıdır.",
+"spoken": "desteklenmeyen para birimidir. Motor bu metni uydurulmuş akıcı parçalara ayırmamalıdır.",
+"chunks": [
+"desteklenmeyen para birimidir. Motor bu metni uydurulmuş akıcı parçalara ayırmamalıdır."
+],
+"ids": [
+[
+7,
+8,
+24,
+26,
+8,
+16,
+17,
+8,
+19,
+18,
+8,
+30,
+8,
+19,
+2,
+22,
+3,
+23,
+3,
+2,
+4,
+14,
+23,
+14,
+18,
+14,
+7,
+14,
+23,
+38,
+2,
+18,
+20,
+26,
+20,
+23,
+2,
+4,
+27,
+2,
+18,
+8,
+26,
+19,
+14,
+2,
+27,
+30,
+7,
+27,
+23,
+27,
+17,
+18,
+27,
+25,
+2,
+3,
+16,
+13,
+5,
+13,
+2,
+22,
+3,
+23,
+6,
+3,
+17,
+3,
+23,
+3,
+2,
+3,
+30,
+13,
+23,
+18,
+3,
+18,
+3,
+17,
+13,
+7,
+13,
+23,
+38
+]
+]
+},
+{
+"text": "Örnek toplam ",
+"before": "Örnek toplam ",
+"spoken": "Örnek toplam",
+"chunks": [
+"Örnek toplam"
+],
+"ids": [
+[
+21,
+23,
+19,
+8,
+16,
+2,
+26,
+20,
+22,
+17,
+3,
+18
+]
+]
+},
+{
+"text": " olarak verilmiştir. Başka bir satırda ",
+"before": " olarak verilmiştir. Başka bir satırda ",
+"spoken": "olarak verilmiştir. Başka bir satırda",
+"chunks": [
+"olarak verilmiştir. Başka bir satırda"
+],
+"ids": [
+[
+20,
+17,
+3,
+23,
+3,
+16,
+2,
+29,
+8,
+23,
+14,
+17,
+18,
+14,
+25,
+26,
+14,
+23,
+38,
+2,
+4,
+3,
+25,
+16,
+3,
+2,
+4,
+14,
+23,
+2,
+24,
+3,
+26,
+13,
+23,
+7,
+3
+]
+]
+},
+{
+"text": " yazıyor. Üçüncü miktar ",
+"before": " yazıyor. Üçüncü miktar ",
+"spoken": "yazıyor. Üçüncü miktar",
+"chunks": [
+"yazıyor. Üçüncü miktar"
+],
+"ids": [
+[
+30,
+3,
+31,
+13,
+30,
+20,
+23,
+38,
+2,
+28,
+6,
+28,
+19,
+5,
+28,
+2,
+18,
+14,
+16,
+26,
+3,
+23
+]
+]
+},
+{
+"text": " değerindedir. Para birimi dönüştürülmez ve küçük birimler yuvarlanmaz. Eksi sıfırın işareti korunur. ",
+"before": " değerindedir. Para birimi dönüştürülmez ve küçük birimler yuvarlanmaz. Eksi sıfırın işareti korunur. ",
+"spoken": "değerindedir. Para birimi dönüştürülmez ve küçük birimler yuvarlanmaz. Eksi sıfırın işareti korunur.",
+"chunks": [
+"değerindedir. Para birimi dönüştürülmez ve küçük birimler yuvarlanmaz. Eksi sıfırın işareti korunur."
+],
+"ids": [
+[
+7,
+8,
+11,
+8,
+23,
+14,
+19,
+7,
+8,
+7,
+14,
+23,
+38,
+2,
+22,
+3,
+23,
+3,
+2,
+4,
+14,
+23,
+14,
+18,
+14,
+2,
+7,
+21,
+19,
+28,
+25,
+26,
+28,
+23,
+28,
+17,
+18,
+8,
+31,
+2,
+29,
+8,
+2,
+16,
+28,
+6,
+28,
+16,
+2,
+4,
+14,
+23,
+14,
+18,
+17,
+8,
+23,
+2,
+30,
+27,
+29,
+3,
+23,
+17,
+3,
+19,
+18,
+3,
+31,
+38,
+2,
+8,
+16,
+24,
+14,
+2,
+24,
+13,
+9,
+13,
+23,
+13,
+19,
+2,
+14,
+25,
+3,
+23,
+8,
+26,
+14,
+2,
+16,
+20,
+23,
+27,
+19,
+27,
+23,
+38
+]
+]
+},
+{
+"text": " gibi yanlış kesinlik içeren miktarlar tam kaynak aralığında çözülmemiş kalır. Bu veriler yalnızca açık yerel test örnekleridir.",
+"before": " gibi yanlış kesinlik içeren miktarlar tam kaynak aralığında çözülmemiş kalır. Bu veriler yalnızca açık yerel test örnekleridir.",
+"spoken": "gibi yanlış kesinlik içeren miktarlar tam kaynak aralığında çözülmemiş kalır. Bu veriler yalnızca açık yerel test örnekleridir.",
+"chunks": [
+"gibi yanlış kesinlik içeren miktarlar tam kaynak aralığında çözülmemiş kalır. Bu veriler yalnızca açık yerel test örnekleridir."
+],
+"ids": [
+[
+10,
+14,
+4,
+14,
+2,
+30,
+3,
+19,
+17,
+13,
+25,
+2,
+16,
+8,
+24,
+14,
+19,
+17,
+14,
+16,
+2,
+14,
+6,
+8,
+23,
+8,
+19,
+2,
+18,
+14,
+16,
+26,
+3,
+23,
+17,
+3,
+23,
+2,
+26,
+3,
+18,
+2,
+16,
+3,
+30,
+19,
+3,
+16,
+2,
+3,
+23,
+3,
+17,
+13,
+11,
+13,
+19,
+7,
+3,
+2,
+6,
+21,
+31,
+28,
+17,
+18,
+8,
+18,
+14,
+25,
+2,
+16,
+3,
+17,
+13,
+23,
+38,
+2,
+4,
+27,
+2,
+29,
+8,
+23,
+14,
+17,
+8,
+23,
+2,
+30,
+3,
+17,
+19,
+13,
+31,
+5,
+3,
+2,
+3,
+6,
+13,
+16,
+2,
+30,
+8,
+23,
+8,
+17,
+2,
+26,
+8,
+24,
+26,
+2,
+21,
+23,
+19,
+8,
+16,
+17,
+8,
+23,
+14,
+7,
+14,
+23,
+38
+]
+]
+},
+{
+"text": "Atölyede bugün küçük bir raf hazırlıyoruz. Önce ",
+"before": "Atölyede bugün küçük bir raf hazırlıyoruz. Önce ",
+"spoken": "Atölyede bugün küçük bir raf hazırlıyoruz. Önce",
+"chunks": [
+"Atölyede bugün küçük bir raf hazırlıyoruz. Önce"
+],
+"ids": [
+[
+3,
+26,
+21,
+17,
+30,
+8,
+7,
+8,
+2,
+4,
+27,
+10,
+28,
+19,
+2,
+16,
+28,
+6,
+28,
+16,
+2,
+4,
+14,
+23,
+2,
+23,
+3,
+9,
+2,
+12,
+3,
+31,
+13,
+23,
+17,
+13,
+30,
+20,
+23,
+27,
+31,
+38,
+2,
+21,
+19,
+5,
+8
+]
+]
+},
+{
+"text": "üçüncü",
+"before": "üçüncü",
+"spoken": "üçüncü",
+"chunks": [
+"üçüncü"
+],
+"ids": [
+[
+28,
+6,
+28,
+19,
+5,
+28
+]
+]
+},
+{
+"text": " çizimi masaya koyup parçaların sırasını kontrol ediyoruz. Her destek için ",
+"before": " çizimi masaya koyup parçaların sırasını kontrol ediyoruz. Her destek için ",
+"spoken": "çizimi masaya koyup parçaların sırasını kontrol ediyoruz. Her destek için",
+"chunks": [
+"çizimi masaya koyup parçaların sırasını kontrol ediyoruz. Her destek için"
+],
+"ids": [
+[
+6,
+14,
+31,
+14,
+18,
+14,
+2,
+18,
+3,
+24,
+3,
+30,
+3,
+2,
+16,
+20,
+30,
+27,
+22,
+2,
+22,
+3,
+23,
+6,
+3,
+17,
+3,
+23,
+13,
+19,
+2,
+24,
+13,
+23,
+3,
+24,
+13,
+19,
+13,
+2,
+16,
+20,
+19,
+26,
+23,
+20,
+17,
+2,
+8,
+7,
+14,
+30,
+20,
+23,
+27,
+31,
+38,
+2,
+12,
+8,
+23,
+2,
+7,
+8,
+24,
+26,
+8,
+16,
+2,
+14,
+6,
+14,
+19
+]
+]
+},
+{
+"text": "otuz santimetre",
+"before": "otuz santimetre",
+"spoken": "otuz santimetre",
+"chunks": [
+"otuz santimetre"
+],
+"ids": [
+[
+20,
+26,
+27,
+31,
+2,
+24,
+3,
+19,
+26,
+14,
+18,
+8,
+26,
+23,
+8
+]
+]
+},
+{
+"text": " uzunluğunda tahta seçiyoruz. Karışım kabına ",
+"before": " uzunluğunda tahta seçiyoruz. Karışım kabına ",
+"spoken": "uzunluğunda tahta seçiyoruz. Karışım kabına",
+"chunks": [
+"uzunluğunda tahta seçiyoruz. Karışım kabına"
+],
+"ids": [
+[
+27,
+31,
+27,
+19,
+17,
+27,
+11,
+27,
+19,
+7,
+3,
+2,
+26,
+3,
+12,
+26,
+3,
+2,
+24,
+8,
+6,
+14,
+30,
+20,
+23,
+27,
+31,
+38,
+2,
+16,
+3,
+23,
+13,
+25,
+13,
+18,
+2,
+16,
+3,
+4,
+13,
+19,
+3
+]
+]
+},
+{
+"text": "iki yüz elli mililitre",
+"before": "iki yüz elli mililitre",
+"spoken": "iki yüz elli mililitre",
+"chunks": [
+"iki yüz elli mililitre"
+],
+"ids": [
+[
+14,
+16,
+14,
+2,
+30,
+28,
+31,
+2,
+8,
+17,
+17,
+14,
+2,
+18,
+14,
+17,
+14,
+17,
+14,
+26,
+23,
+8
+]
+]
+},
+{
+"text": " su ekledikten sonra ",
+"before": " su ekledikten sonra ",
+"spoken": "su ekledikten sonra",
+"chunks": [
+"su ekledikten sonra"
+],
+"ids": [
+[
+24,
+27,
+2,
+8,
+16,
+17,
+8,
+7,
+14,
+16,
+26,
+8,
+19,
+2,
+24,
+20,
+19,
+23,
+3
+]
+]
+},
+{
+"text": "beş kilogram",
+"before": "beş kilogram",
+"spoken": "beş kilogram",
+"chunks": [
+"beş kilogram"
+],
+"ids": [
+[
+4,
+8,
+25,
+2,
+16,
+14,
+17,
+20,
+10,
+23,
+3,
+18
+]
+]
+},
+{
+"text": " toprağı yavaşça döküyoruz. Ölçümde görülen ",
+"before": " toprağı yavaşça döküyoruz. Ölçümde görülen ",
+"spoken": "toprağı yavaşça döküyoruz. Ölçümde görülen",
+"chunks": [
+"toprağı yavaşça döküyoruz. Ölçümde görülen"
+],
+"ids": [
+[
+26,
+20,
+22,
+23,
+3,
+11,
+13,
+2,
+30,
+3,
+29,
+3,
+25,
+6,
+3,
+2,
+7,
+21,
+16,
+28,
+30,
+20,
+23,
+27,
+31,
+38,
+2,
+21,
+17,
+6,
+28,
+18,
+7,
+8,
+2,
+10,
+21,
+23,
+28,
+17,
+8,
+19
+]
+]
+},
+{
+"text": "yüzde on iki virgül beşlik",
+"before": "yüzde on iki virgül beşlik",
+"spoken": "yüzde on iki virgül beşlik",
+"chunks": [
+"yüzde on iki virgül beşlik"
+],
+"ids": [
+[
+30,
+28,
+31,
+7,
+8,
+2,
+20,
+19,
+2,
+14,
+16,
+14,
+2,
+29,
+14,
+23,
+10,
+28,
+17,
+2,
+4,
+8,
+25,
+17,
+14,
+16
+]
+]
+},
+{
+"text": " farkı not ediyoruz. Kutudaki ",
+"before": " farkı not ediyoruz. Kutudaki ",
+"spoken": "farkı not ediyoruz. Kutudaki",
+"chunks": [
+"farkı not ediyoruz. Kutudaki"
+],
+"ids": [
+[
+9,
+3,
+23,
+16,
+13,
+2,
+19,
+20,
+26,
+2,
+8,
+7,
+14,
+30,
+20,
+23,
+27,
+31,
+38,
+2,
+16,
+27,
+26,
+27,
+7,
+3,
+16,
+14
+]
+]
+},
+{
+"text": "yirmi dört",
+"before": "yirmi dört",
+"spoken": "yirmi dört",
+"chunks": [
+"yirmi dört"
+],
+"ids": [
+[
+30,
+14,
+23,
+18,
+14,
+2,
+7,
+21,
+23,
+26
+]
+]
+},
+{
+"text": " vidayı sayıp ",
+"before": " vidayı sayıp ",
+"spoken": "vidayı sayıp",
+"chunks": [
+"vidayı sayıp"
+],
+"ids": [
+[
+29,
+14,
+7,
+3,
+30,
+13,
+2,
+24,
+3,
+30,
+13,
+22
+]
+]
+},
+{
+"text": "dörtten",
+"before": "dörtten",
+"spoken": "dörtten",
+"chunks": [
+"dörtten"
+],
+"ids": [
+[
+7,
+21,
+23,
+26,
+26,
+8,
+19
+]
+]
+},
+{
+"text": " başlayarak uygun deliklere yerleştiriyoruz.",
+"before": " başlayarak uygun deliklere yerleştiriyoruz.",
+"spoken": "başlayarak uygun deliklere yerleştiriyoruz.",
+"chunks": [
+"başlayarak uygun deliklere yerleştiriyoruz."
+],
+"ids": [
+[
+4,
+3,
+25,
+17,
+3,
+30,
+3,
+23,
+3,
+16,
+2,
+27,
+30,
+10,
+27,
+19,
+2,
+7,
+8,
+17,
+14,
+16,
+17,
+8,
+23,
+8,
+2,
+30,
+8,
+23,
+17,
+8,
+25,
+26,
+14,
+23,
+14,
+30,
+20,
+23,
+27,
+31,
+38
+]
+]
+},
+{
+"text": "Telefon ",
+"before": "Telefon ",
+"spoken": "Telefon",
+"chunks": [
+"Telefon"
+],
+"ids": [
+[
+26,
+8,
+17,
+8,
+9,
+20,
+19
+]
+]
+},
+{
+"text": "sıfır sekiz yüz elli iki yüz yirmi iki otuz üç kırk dört",
+"before": "sıfır sekiz yüz elli iki yüz yirmi iki otuz üç kırk dört",
+"spoken": "sıfır sekiz yüz elli iki yüz yirmi iki otuz üç kırk dört",
+"chunks": [
+"sıfır sekiz yüz elli iki yüz yirmi iki otuz üç kırk dört"
+],
+"ids": [
+[
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+8,
+16,
+14,
+31,
+2,
+30,
+28,
+31,
+2,
+8,
+17,
+17,
+14,
+2,
+14,
+16,
+14,
+2,
+30,
+28,
+31,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+14,
+16,
+14,
+2,
+20,
+26,
+27,
+31,
+2,
+28,
+6,
+2,
+16,
+13,
+23,
+16,
+2,
+7,
+21,
+23,
+26
+]
+]
+},
+{
+"text": " numarasını örnek olarak okuyalım. Uluslararası biçim ",
+"before": " numarasını örnek olarak okuyalım. Uluslararası biçim ",
+"spoken": "numarasını örnek olarak okuyalım. Uluslararası biçim",
+"chunks": [
+"numarasını örnek olarak okuyalım. Uluslararası biçim"
+],
+"ids": [
+[
+19,
+27,
+18,
+3,
+23,
+3,
+24,
+13,
+19,
+13,
+2,
+21,
+23,
+19,
+8,
+16,
+2,
+20,
+17,
+3,
+23,
+3,
+16,
+2,
+20,
+16,
+27,
+30,
+3,
+17,
+13,
+18,
+38,
+2,
+27,
+17,
+27,
+24,
+17,
+3,
+23,
+3,
+23,
+3,
+24,
+13,
+2,
+4,
+14,
+6,
+14,
+18
+]
+]
+},
+{
+"text": " şeklindedir. Bunlar gerçek abone doğrulaması anlamına gelmez. Hesap örneği ",
+"before": " şeklindedir. Bunlar gerçek abone doğrulaması anlamına gelmez. Hesap örneği ",
+"spoken": "şeklindedir. Bunlar gerçek abone doğrulaması anlamına gelmez. Hesap örneği",
+"chunks": [
+"şeklindedir. Bunlar gerçek abone doğrulaması anlamına gelmez. Hesap örneği"
+],
+"ids": [
+[
+25,
+8,
+16,
+17,
+14,
+19,
+7,
+8,
+7,
+14,
+23,
+38,
+2,
+4,
+27,
+19,
+17,
+3,
+23,
+2,
+10,
+8,
+23,
+6,
+8,
+16,
+2,
+3,
+4,
+20,
+19,
+8,
+2,
+7,
+20,
+11,
+23,
+27,
+17,
+3,
+18,
+3,
+24,
+13,
+2,
+3,
+19,
+17,
+3,
+18,
+13,
+19,
+3,
+2,
+10,
+8,
+17,
+18,
+8,
+31,
+38,
+2,
+12,
+8,
+24,
+3,
+22,
+2,
+21,
+23,
+19,
+8,
+11,
+14
+]
+]
+},
+{
+"text": " yalnızca denetim toplamı sınamasıdır. Bu uzun paragraf gerçek kişisel veri içermez ve bütün kaynak aralıkları özgün baytlara aittir.",
+"before": " yalnızca denetim toplamı sınamasıdır. Bu uzun paragraf gerçek kişisel veri içermez ve bütün kaynak aralıkları özgün baytlara aittir.",
+"spoken": "yalnızca denetim toplamı sınamasıdır. Bu uzun paragraf gerçek kişisel veri içermez ve bütün kaynak aralıkları özgün baytlara aittir.",
+"chunks": [
+"yalnızca denetim toplamı sınamasıdır. Bu uzun paragraf gerçek kişisel veri içermez ve bütün kaynak aralıkları özgün baytlara aittir."
+],
+"ids": [
+[
+30,
+3,
+17,
+19,
+13,
+31,
+5,
+3,
+2,
+7,
+8,
+19,
+8,
+26,
+14,
+18,
+2,
+26,
+20,
+22,
+17,
+3,
+18,
+13,
+2,
+24,
+13,
+19,
+3,
+18,
+3,
+24,
+13,
+7,
+13,
+23,
+38,
+2,
+4,
+27,
+2,
+27,
+31,
+27,
+19,
+2,
+22,
+3,
+23,
+3,
+10,
+23,
+3,
+9,
+2,
+10,
+8,
+23,
+6,
+8,
+16,
+2,
+16,
+14,
+25,
+14,
+24,
+8,
+17,
+2,
+29,
+8,
+23,
+14,
+2,
+14,
+6,
+8,
+23,
+18,
+8,
+31,
+2,
+29,
+8,
+2,
+4,
+28,
+26,
+28,
+19,
+2,
+16,
+3,
+30,
+19,
+3,
+16,
+2,
+3,
+23,
+3,
+17,
+13,
+16,
+17,
+3,
+23,
+13,
+2,
+21,
+31,
+10,
+28,
+19,
+2,
+4,
+3,
+30,
+26,
+17,
+3,
+23,
+3,
+2,
+3,
+14,
+26,
+26,
+14,
+23,
+38
+]
+]
+},
+{
+"text": "Paket üzerinde ",
+"before": "Paket üzerinde ",
+"spoken": "Paket üzerinde",
+"chunks": [
+"Paket üzerinde"
+],
+"ids": [
+[
+22,
+3,
+16,
+8,
+26,
+2,
+28,
+31,
+8,
+23,
+14,
+19,
+7,
+8
+]
+]
+},
+{
+"text": "iki miligram",
+"before": "iki miligram",
+"spoken": "iki miligram",
+"chunks": [
+"iki miligram"
+],
+"ids": [
+[
+14,
+16,
+14,
+2,
+18,
+14,
+17,
+14,
+10,
+23,
+3,
+18
+]
+]
+},
+{
+"text": "üç mikrogram",
+"before": "üç mikrogram",
+"spoken": "üç mikrogram",
+"chunks": [
+"üç mikrogram"
+],
+"ids": [
+[
+28,
+6,
+2,
+18,
+14,
+16,
+23,
+20,
+10,
+23,
+3,
+18
+]
+]
+},
+{
+"text": " miktarları bulunuyor. Alan ölçümü ",
+"before": " miktarları bulunuyor. Alan ölçümü ",
+"spoken": "miktarları bulunuyor. Alan ölçümü",
+"chunks": [
+"miktarları bulunuyor. Alan ölçümü"
+],
+"ids": [
+[
+18,
+14,
+16,
+26,
+3,
+23,
+17,
+3,
+23,
+13,
+2,
+4,
+27,
+17,
+27,
+19,
+27,
+30,
+20,
+23,
+38,
+2,
+3,
+17,
+3,
+19,
+2,
+21,
+17,
+6,
+28,
+18,
+28
+]
+]
+},
+{
+"text": "üç metrekare",
+"before": "üç metrekare",
+"spoken": "üç metrekare",
+"chunks": [
+"üç metrekare"
+],
+"ids": [
+[
+28,
+6,
+2,
+18,
+8,
+26,
+23,
+8,
+16,
+3,
+23,
+8
+]
+]
+},
+{
+"text": ", hacim ölçümü ",
+"before": ", hacim ölçümü ",
+"spoken": ", hacim ölçümü",
+"chunks": [
+", hacim ölçümü"
+],
+"ids": [
+[
+39,
+2,
+12,
+3,
+5,
+14,
+18,
+2,
+21,
+17,
+6,
+28,
+18,
+28
+]
+]
+},
+{
+"text": "beş metreküp",
+"before": "beş metreküp",
+"spoken": "beş metreküp",
+"chunks": [
+"beş metreküp"
+],
+"ids": [
+[
+4,
+8,
+25,
+2,
+18,
+8,
+26,
+23,
+8,
+16,
+28,
+22
+]
+]
+},
+{
+"text": " olarak yazılmıştır. Araç ",
+"before": " olarak yazılmıştır. Araç ",
+"spoken": "olarak yazılmıştır. Araç",
+"chunks": [
+"olarak yazılmıştır. Araç"
+],
+"ids": [
+[
+20,
+17,
+3,
+23,
+3,
+16,
+2,
+30,
+3,
+31,
+13,
+17,
+18,
+13,
+25,
+26,
+13,
+23,
+38,
+2,
+3,
+23,
+3,
+6
+]
+]
+},
+{
+"text": "saatte doksan kilometre",
+"before": "saatte doksan kilometre",
+"spoken": "saatte doksan kilometre",
+"chunks": [
+"saatte doksan kilometre"
+],
+"ids": [
+[
+24,
+3,
+3,
+26,
+26,
+8,
+2,
+7,
+20,
+16,
+24,
+3,
+19,
+2,
+16,
+14,
+17,
+20,
+18,
+8,
+26,
+23,
+8
+]
+]
+},
+{
+"text": " hızla giderken akış ",
+"before": " hızla giderken akış ",
+"spoken": "hızla giderken akış",
+"chunks": [
+"hızla giderken akış"
+],
+"ids": [
+[
+12,
+13,
+31,
+17,
+3,
+2,
+10,
+14,
+7,
+8,
+23,
+16,
+8,
+19,
+2,
+3,
+16,
+13,
+25
+]
+]
+},
+{
+"text": "saniyede beş metre",
+"before": "saniyede beş metre",
+"spoken": "saniyede beş metre",
+"chunks": [
+"saniyede beş metre"
+],
+"ids": [
+[
+24,
+3,
+19,
+14,
+30,
+8,
+7,
+8,
+2,
+4,
+8,
+25,
+2,
+18,
+8,
+26,
+23,
+8
+]
+]
+},
+{
+"text": " düzeyindedir. Görev için ",
+"before": " düzeyindedir. Görev için ",
+"spoken": "düzeyindedir. Görev için",
+"chunks": [
+"düzeyindedir. Görev için"
+],
+"ids": [
+[
+7,
+28,
+31,
+8,
+30,
+14,
+19,
+7,
+8,
+7,
+14,
+23,
+38,
+2,
+10,
+21,
+23,
+8,
+29,
+2,
+14,
+6,
+14,
+19
+]
+]
+},
+{
+"text": "on ila on beş kişi",
+"before": "on ila on beş kişi",
+"spoken": "on ila on beş kişi",
+"chunks": [
+"on ila on beş kişi"
+],
+"ids": [
+[
+20,
+19,
+2,
+14,
+17,
+3,
+2,
+20,
+19,
+2,
+4,
+8,
+25,
+2,
+16,
+14,
+25,
+14
+]
+]
+},
+{
+"text": "üç ila dört gün",
+"before": "üç ila dört gün",
+"spoken": "üç ila dört gün",
+"chunks": [
+"üç ila dört gün"
+],
+"ids": [
+[
+28,
+6,
+2,
+14,
+17,
+3,
+2,
+7,
+21,
+23,
+26,
+2,
+10,
+28,
+19
+]
+]
+},
+{
+"text": " aralığı belirtiliyor. Birimler bağlamdan çıkarılmaz, yalnızca onaylı yazımlar kullanılır. Fazladan desteklenmeyen bileşikler korunmalı ve sessizce düzeltilmemelidir.",
+"before": " aralığı belirtiliyor. Birimler bağlamdan çıkarılmaz, yalnızca onaylı yazımlar kullanılır. Fazladan desteklenmeyen bileşikler korunmalı ve sessizce düzeltilmemelidir.",
+"spoken": "aralığı belirtiliyor. Birimler bağlamdan çıkarılmaz, yalnızca onaylı yazımlar kullanılır. Fazladan desteklenmeyen bileşikler korunmalı ve sessizce düzeltilmemelidir.",
+"chunks": [
+"aralığı belirtiliyor. Birimler bağlamdan çıkarılmaz, yalnızca onaylı yazımlar kullanılır. Fazladan desteklenmeyen bileşikler korunmalı ve sessizce düzeltilmemelidir."
+],
+"ids": [
+[
+3,
+23,
+3,
+17,
+13,
+11,
+13,
+2,
+4,
+8,
+17,
+14,
+23,
+26,
+14,
+17,
+14,
+30,
+20,
+23,
+38,
+2,
+4,
+14,
+23,
+14,
+18,
+17,
+8,
+23,
+2,
+4,
+3,
+11,
+17,
+3,
+18,
+7,
+3,
+19,
+2,
+6,
+13,
+16,
+3,
+23,
+13,
+17,
+18,
+3,
+31,
+39,
+2,
+30,
+3,
+17,
+19,
+13,
+31,
+5,
+3,
+2,
+20,
+19,
+3,
+30,
+17,
+13,
+2,
+30,
+3,
+31,
+13,
+18,
+17,
+3,
+23,
+2,
+16,
+27,
+17,
+17,
+3,
+19,
+13,
+17,
+13,
+23,
+38,
+2,
+9,
+3,
+31,
+17,
+3,
+7,
+3,
+19,
+2,
+7,
+8,
+24,
+26,
+8,
+16,
+17,
+8,
+19,
+18,
+8,
+30,
+8,
+19,
+2,
+4,
+14,
+17,
+8,
+25,
+14,
+16,
+17,
+8,
+23,
+2,
+16,
+20,
+23,
+27,
+19,
+18,
+3,
+17,
+13,
+2,
+29,
+8,
+2,
+24,
+8,
+24,
+24,
+14,
+31,
+5,
+8,
+2,
+7,
+28,
+31,
+8,
+17,
+26,
+14,
+17,
+18,
+8,
+18,
+8,
+17,
+14,
+7,
+14,
+23,
+38
+]
+]
+},
+{
+"text": "ikinci",
+"before": "ikinci",
+"spoken": "ikinci",
+"chunks": [
+"ikinci"
+],
+"ids": [
+[
+14,
+16,
+14,
+19,
+5,
+14
+]
+]
+},
+{
+"text": " Dünya Savaşı ifadesi ile ",
+"before": " Dünya Savaşı ifadesi ile ",
+"spoken": "Dünya Savaşı ifadesi ile",
+"chunks": [
+"Dünya Savaşı ifadesi ile"
+],
+"ids": [
+[
+7,
+28,
+19,
+30,
+3,
+2,
+24,
+3,
+29,
+3,
+25,
+13,
+2,
+14,
+9,
+3,
+7,
+8,
+24,
+14,
+2,
+14,
+17,
+8
+]
+]
+},
+{
+"text": "yirmi birinci",
+"before": "yirmi birinci",
+"spoken": "yirmi birinci",
+"chunks": [
+"yirmi birinci"
+],
+"ids": [
+[
+30,
+14,
+23,
+18,
+14,
+2,
+4,
+14,
+23,
+14,
+19,
+5,
+14
+]
+]
+},
+{
+"text": " yüzyıl ifadesi açık sıra bağlamı sağlar. Ancak ",
+"before": " yüzyıl ifadesi açık sıra bağlamı sağlar. Ancak ",
+"spoken": "yüzyıl ifadesi açık sıra bağlamı sağlar. Ancak",
+"chunks": [
+"yüzyıl ifadesi açık sıra bağlamı sağlar. Ancak"
+],
+"ids": [
+[
+30,
+28,
+31,
+30,
+13,
+17,
+2,
+14,
+9,
+3,
+7,
+8,
+24,
+14,
+2,
+3,
+6,
+13,
+16,
+2,
+24,
+13,
+23,
+3,
+2,
+4,
+3,
+11,
+17,
+3,
+18,
+13,
+2,
+24,
+3,
+11,
+17,
+3,
+23,
+38,
+2,
+3,
+19,
+5,
+3,
+16
+]
+]
+},
+{
+"text": "IV",
+"before": "IV",
+"spoken": "ı ve",
+"chunks": [
+"ı ve"
+],
+"ids": [
+[
+13,
+2,
+29,
+8
+]
+]
+},
+{
+"text": "I.",
+"before": "I.",
+"spoken": "I.",
+"chunks": [
+"I."
+],
+"ids": [
+[
+13,
+38
+]
+]
+},
+{
+"text": " gibi tek başına duran diziler tahmin edilmez. Toplam ",
+"before": " gibi tek başına duran diziler tahmin edilmez. Toplam ",
+"spoken": "gibi tek başına duran diziler tahmin edilmez. Toplam",
+"chunks": [
+"gibi tek başına duran diziler tahmin edilmez. Toplam"
+],
+"ids": [
+[
+10,
+14,
+4,
+14,
+2,
+26,
+8,
+16,
+2,
+4,
+3,
+25,
+13,
+19,
+3,
+2,
+7,
+27,
+23,
+3,
+19,
+2,
+7,
+14,
+31,
+14,
+17,
+8,
+23,
+2,
+26,
+3,
+12,
+18,
+14,
+19,
+2,
+8,
+7,
+14,
+17,
+18,
+8,
+31,
+38,
+2,
+26,
+20,
+22,
+17,
+3,
+18
+]
+]
+},
+{
+"text": "25.",
+"before": "25.",
+"spoken": "yirmi beş.",
+"chunks": [
+"yirmi beş."
+],
+"ids": [
+[
+30,
+14,
+23,
+18,
+14,
+2,
+4,
+8,
+25,
+38
+]
+]
+},
+{
+"text": " ifadesi de belirsizliğini korur. ",
+"before": " ifadesi de belirsizliğini korur. ",
+"spoken": "ifadesi de belirsizliğini korur.",
+"chunks": [
+"ifadesi de belirsizliğini korur."
+],
+"ids": [
+[
+14,
+9,
+3,
+7,
+8,
+24,
+14,
+2,
+7,
+8,
+2,
+4,
+8,
+17,
+14,
+23,
+24,
+14,
+31,
+17,
+14,
+11,
+14,
+19,
+14,
+2,
+16,
+20,
+23,
+27,
+23,
+38
+]
+]
+},
+{
+"text": "profesör",
+"before": "profesör",
+"spoken": "profesör",
+"chunks": [
+"profesör"
+],
+"ids": [
+[
+22,
+23,
+20,
+9,
+8,
+24,
+21,
+23
+]
+]
+},
+{
+"text": " Ali, ",
+"before": " Ali, ",
+"spoken": "Ali,",
+"chunks": [
+"Ali,"
+],
+"ids": [
+[
+3,
+17,
+14,
+39
+]
+]
+},
+{
+"text": "doktor",
+"before": "doktor",
+"spoken": "doktor",
+"chunks": [
+"doktor"
+],
+"ids": [
+[
+7,
+20,
+16,
+26,
+20,
+23
+]
+]
+},
+{
+"text": " Ali ve ",
+"before": " Ali ve ",
+"spoken": "Ali ve",
+"chunks": [
+"Ali ve"
+],
+"ids": [
+[
+3,
+17,
+14,
+2,
+29,
+8
+]
+]
+},
+{
+"text": "pe te te",
+"before": "pe te te",
+"spoken": "pe te te",
+"chunks": [
+"pe te te"
+],
+"ids": [
+[
+22,
+8,
+2,
+26,
+8,
+2,
+26,
+8
+]
+]
+},
+{
+"text": " örnekleri küçük onaylı sözlükten okunur. ",
+"before": " örnekleri küçük onaylı sözlükten okunur. ",
+"spoken": "örnekleri küçük onaylı sözlükten okunur.",
+"chunks": [
+"örnekleri küçük onaylı sözlükten okunur."
+],
+"ids": [
+[
+21,
+23,
+19,
+8,
+16,
+17,
+8,
+23,
+14,
+2,
+16,
+28,
+6,
+28,
+16,
+2,
+20,
+19,
+3,
+30,
+17,
+13,
+2,
+24,
+21,
+31,
+17,
+28,
+16,
+26,
+8,
+19,
+2,
+20,
+16,
+27,
+19,
+27,
+23,
+38
+]
+]
+},
+{
+"text": "nato",
+"before": "nato",
+"spoken": "nato",
+"chunks": [
+"nato"
+],
+"ids": [
+[
+19,
+3,
+26,
+20
+]
+]
+},
+{
+"text": "iban",
+"before": "iban",
+"spoken": "iban",
+"chunks": [
+"iban"
+],
+"ids": [
+[
+14,
+4,
+3,
+19
+]
+]
+},
+{
+"text": " sözcükleri genel bir büyük harf çözümleyicisine gerek duyulmadan belirlenir.",
+"before": " sözcükleri genel bir büyük harf çözümleyicisine gerek duyulmadan belirlenir.",
+"spoken": "sözcükleri genel bir büyük harf çözümleyicisine gerek duyulmadan belirlenir.",
+"chunks": [
+"sözcükleri genel bir büyük harf çözümleyicisine gerek duyulmadan belirlenir."
+],
+"ids": [
+[
+24,
+21,
+31,
+5,
+28,
+16,
+17,
+8,
+23,
+14,
+2,
+10,
+8,
+19,
+8,
+17,
+2,
+4,
+14,
+23,
+2,
+4,
+28,
+30,
+28,
+16,
+2,
+12,
+3,
+23,
+9,
+2,
+6,
+21,
+31,
+28,
+18,
+17,
+8,
+30,
+14,
+5,
+14,
+24,
+14,
+19,
+8,
+2,
+10,
+8,
+23,
+8,
+16,
+2,
+7,
+27,
+30,
+27,
+17,
+18,
+3,
+7,
+3,
+19,
+2,
+4,
+8,
+17,
+14,
+23,
+17,
+8,
+19,
+14,
+23,
+38
+]
+]
+},
+{
+"text": "İstanbul sözcüğünün yazımı olduğu gibi kalır. Ayrışık ü harfi tanıma görünümünde birleşir ama kaynak aralıkları asıl metni gösterir. 👩‍👩‍👧‍👦 simgesi tek bir genişletilmiş grafemdir. ",
+"before": "İstanbul sözcüğünün yazımı olduğu gibi kalır. Ayrışık ü harfi tanıma görünümünde birleşir ama kaynak aralıkları asıl metni gösterir. 👩‍👩‍👧‍👦 simgesi tek bir genişletilmiş grafemdir. ",
+"spoken": "İstanbul sözcüğünün yazımı olduğu gibi kalır. Ayrışık ü harfi tanıma görünümünde birleşir ama kaynak aralıkları asıl metni gösterir. 👩‍👩‍👧‍👦 simgesi tek bir genişletilmiş grafemdir.",
+"chunks": [
+"İstanbul sözcüğünün yazımı olduğu gibi kalır. Ayrışık ü harfi tanıma görünümünde birleşir ama kaynak aralıkları asıl metni gösterir. 👩‍👩‍👧‍👦 simgesi tek bir genişletilmiş grafemdir."
+],
+"ids": [
+[
+14,
+24,
+26,
+3,
+19,
+4,
+27,
+17,
+2,
+24,
+21,
+31,
+5,
+28,
+11,
+28,
+19,
+28,
+19,
+2,
+30,
+3,
+31,
+13,
+18,
+13,
+2,
+20,
+17,
+7,
+27,
+11,
+27,
+2,
+10,
+14,
+4,
+14,
+2,
+16,
+3,
+17,
+13,
+23,
+38,
+2,
+3,
+30,
+23,
+13,
+25,
+13,
+16,
+2,
+28,
+2,
+12,
+3,
+23,
+9,
+14,
+2,
+26,
+3,
+19,
+13,
+18,
+3,
+2,
+10,
+21,
+23,
+28,
+19,
+28,
+18,
+28,
+19,
+7,
+8,
+2,
+4,
+14,
+23,
+17,
+8,
+25,
+14,
+23,
+2,
+3,
+18,
+3,
+2,
+16,
+3,
+30,
+19,
+3,
+16,
+2,
+3,
+23,
+3,
+17,
+13,
+16,
+17,
+3,
+23,
+13,
+2,
+3,
+24,
+13,
+17,
+2,
+18,
+8,
+26,
+19,
+14,
+2,
+10,
+21,
+24,
+26,
+8,
+23,
+14,
+23,
+38,
+2,
+2,
+24,
+14,
+18,
+10,
+8,
+24,
+14,
+2,
+26,
+8,
+16,
+2,
+4,
+14,
+23,
+2,
+10,
+8,
+19,
+14,
+25,
+17,
+8,
+26,
+14,
+17,
+18,
+14,
+25,
+2,
+10,
+23,
+3,
+9,
+8,
+18,
+7,
+14,
+23,
+38
+]
+]
+},
+{
+"text": " örneklerinde tam ek ve miktar birlikte işlenir. Satır sonu kümeleri ve işaretlerle birleşen karakterler yanlış bayt aralığına bölünmemelidir. Bu özellik hızlı yolda da korunur.",
+"before": " örneklerinde tam ek ve miktar birlikte işlenir. Satır sonu kümeleri ve işaretlerle birleşen karakterler yanlış bayt aralığına bölünmemelidir. Bu özellik hızlı yolda da korunur.",
+"spoken": "örneklerinde tam ek ve miktar birlikte işlenir. Satır sonu kümeleri ve işaretlerle birleşen karakterler yanlış bayt aralığına bölünmemelidir. Bu özellik hızlı yolda da korunur.",
+"chunks": [
+"örneklerinde tam ek ve miktar birlikte işlenir. Satır sonu kümeleri ve işaretlerle birleşen karakterler yanlış bayt aralığına bölünmemelidir. Bu özellik hızlı yolda da korunur."
+],
+"ids": [
+[
+21,
+23,
+19,
+8,
+16,
+17,
+8,
+23,
+14,
+19,
+7,
+8,
+2,
+26,
+3,
+18,
+2,
+8,
+16,
+2,
+29,
+8,
+2,
+18,
+14,
+16,
+26,
+3,
+23,
+2,
+4,
+14,
+23,
+17,
+14,
+16,
+26,
+8,
+2,
+14,
+25,
+17,
+8,
+19,
+14,
+23,
+38,
+2,
+24,
+3,
+26,
+13,
+23,
+2,
+24,
+20,
+19,
+27,
+2,
+16,
+28,
+18,
+8,
+17,
+8,
+23,
+14,
+2,
+29,
+8,
+2,
+14,
+25,
+3,
+23,
+8,
+26,
+17,
+8,
+23,
+17,
+8,
+2,
+4,
+14,
+23,
+17,
+8,
+25,
+8,
+19,
+2,
+16,
+3,
+23,
+3,
+16,
+26,
+8,
+23,
+17,
+8,
+23,
+2,
+30,
+3,
+19,
+17,
+13,
+25,
+2,
+4,
+3,
+30,
+26,
+2,
+3,
+23,
+3,
+17,
+13,
+11,
+13,
+19,
+3,
+2,
+4,
+21,
+17,
+28,
+19,
+18,
+8,
+18,
+8,
+17,
+14,
+7,
+14,
+23,
+38,
+2,
+4,
+27,
+2,
+21,
+31,
+8,
+17,
+17,
+14,
+16,
+2,
+12,
+13,
+31,
+17,
+13,
+2,
+30,
+20,
+17,
+7,
+3,
+2,
+7,
+3,
+2,
+16,
+20,
+23,
+27,
+19,
+27,
+23,
+38
+]
+]
+},
+{
+"text": "Başvuru bilgilerini ",
+"before": "Başvuru bilgilerini ",
+"spoken": "Başvuru bilgilerini",
+"chunks": [
+"Başvuru bilgilerini"
+],
+"ids": [
+[
+4,
+3,
+25,
+29,
+27,
+23,
+27,
+2,
+4,
+14,
+17,
+10,
+14,
+17,
+8,
+23,
+14,
+19,
+14
+]
+]
+},
+{
+"text": " adresine iletin. Ayrıntılı açıklama ",
+"before": " adresine iletin. Ayrıntılı açıklama ",
+"spoken": "adresine iletin. Ayrıntılı açıklama",
+"chunks": [
+"adresine iletin. Ayrıntılı açıklama"
+],
+"ids": [
+[
+3,
+7,
+23,
+8,
+24,
+14,
+19,
+8,
+2,
+14,
+17,
+8,
+26,
+14,
+19,
+38,
+2,
+3,
+30,
+23,
+13,
+19,
+26,
+13,
+17,
+13,
+2,
+3,
+6,
+13,
+16,
+17,
+3,
+18,
+3
+]
+]
+},
+{
+"text": "ha te te pe es iki nokta eğik çizgi eğik çizgi ornek nokta kom iki nokta sekiz sıfır sekiz sıfır eğik çizgi a sıfır bir soru işareti x eşittir iki ve y eşittir yüzde iki sıfır kare bolum",
+"before": "ha te te pe es iki nokta eğik çizgi eğik çizgi ornek nokta kom iki nokta sekiz sıfır sekiz sıfır eğik çizgi a sıfır bir soru işareti x eşittir iki ve y eşittir yüzde iki sıfır kare bolum",
+"spoken": "ha te te pe es iki nokta eğik çizgi eğik çizgi ornek nokta kom iki nokta sekiz sıfır sekiz sıfır eğik çizgi a sıfır bir soru işareti x eşittir iki ve y eşittir yüzde iki sıfır kare bolum",
+"chunks": [
+"ha te te pe es iki nokta eğik çizgi eğik çizgi ornek nokta kom iki nokta sekiz sıfır sekiz sıfır eğik çizgi a sıfır bir soru işareti x eşittir iki ve y eşittir yüzde iki sıfır kare bolum"
+],
+"ids": [
+[
+12,
+3,
+2,
+26,
+8,
+2,
+26,
+8,
+2,
+22,
+8,
+2,
+8,
+24,
+2,
+14,
+16,
+14,
+2,
+19,
+20,
+16,
+26,
+3,
+2,
+8,
+11,
+14,
+16,
+2,
+6,
+14,
+31,
+10,
+14,
+2,
+8,
+11,
+14,
+16,
+2,
+6,
+14,
+31,
+10,
+14,
+2,
+20,
+23,
+19,
+8,
+16,
+2,
+19,
+20,
+16,
+26,
+3,
+2,
+16,
+20,
+18,
+2,
+14,
+16,
+14,
+2,
+19,
+20,
+16,
+26,
+3,
+2,
+24,
+8,
+16,
+14,
+31,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+24,
+8,
+16,
+14,
+31,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+8,
+11,
+14,
+16,
+2,
+6,
+14,
+31,
+10,
+14,
+2,
+3,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+4,
+14,
+23,
+2,
+24,
+20,
+23,
+27,
+2,
+14,
+25,
+3,
+23,
+8,
+26,
+14,
+2,
+33,
+2,
+8,
+25,
+14,
+26,
+26,
+14,
+23,
+2,
+14,
+16,
+14,
+2,
+29,
+8,
+2,
+30,
+2,
+8,
+25,
+14,
+26,
+26,
+14,
+23,
+2,
+30,
+28,
+31,
+7,
+8,
+2,
+14,
+16,
+14,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+16,
+3,
+23,
+8,
+2,
+4,
+20,
+17,
+27,
+18
+]
+]
+},
+{
+"text": " sayfasında bulunuyor. Bu adreslere bağlanmadan yalnızca yazılı yapıyı okuyoruz. Sözcüklerin özgün büyük küçük harf biçimleri korunur ve sayısal karakterlerin sırası değiştirilmez. ",
+"before": " sayfasında bulunuyor. Bu adreslere bağlanmadan yalnızca yazılı yapıyı okuyoruz. Sözcüklerin özgün büyük küçük harf biçimleri korunur ve sayısal karakterlerin sırası değiştirilmez. ",
+"spoken": "sayfasında bulunuyor. Bu adreslere bağlanmadan yalnızca yazılı yapıyı okuyoruz. Sözcüklerin özgün büyük küçük harf biçimleri korunur ve sayısal karakterlerin sırası değiştirilmez.",
+"chunks": [
+"sayfasında bulunuyor. Bu adreslere bağlanmadan yalnızca yazılı yapıyı okuyoruz. Sözcüklerin özgün büyük küçük harf biçimleri korunur ve sayısal karakterlerin sırası değiştirilmez."
+],
+"ids": [
+[
+24,
+3,
+30,
+9,
+3,
+24,
+13,
+19,
+7,
+3,
+2,
+4,
+27,
+17,
+27,
+19,
+27,
+30,
+20,
+23,
+38,
+2,
+4,
+27,
+2,
+3,
+7,
+23,
+8,
+24,
+17,
+8,
+23,
+8,
+2,
+4,
+3,
+11,
+17,
+3,
+19,
+18,
+3,
+7,
+3,
+19,
+2,
+30,
+3,
+17,
+19,
+13,
+31,
+5,
+3,
+2,
+30,
+3,
+31,
+13,
+17,
+13,
+2,
+30,
+3,
+22,
+13,
+30,
+13,
+2,
+20,
+16,
+27,
+30,
+20,
+23,
+27,
+31,
+38,
+2,
+24,
+21,
+31,
+5,
+28,
+16,
+17,
+8,
+23,
+14,
+19,
+2,
+21,
+31,
+10,
+28,
+19,
+2,
+4,
+28,
+30,
+28,
+16,
+2,
+16,
+28,
+6,
+28,
+16,
+2,
+12,
+3,
+23,
+9,
+2,
+4,
+14,
+6,
+14,
+18,
+17,
+8,
+23,
+14,
+2,
+16,
+20,
+23,
+27,
+19,
+27,
+23,
+2,
+29,
+8,
+2,
+24,
+3,
+30,
+13,
+24,
+3,
+17,
+2,
+16,
+3,
+23,
+3,
+16,
+26,
+8,
+23,
+17,
+8,
+23,
+14,
+19,
+2,
+24,
+13,
+23,
+3,
+24,
+13,
+2,
+7,
+8,
+11,
+14,
+25,
+26,
+14,
+23,
+14,
+17,
+18,
+8,
+31,
+38
+]
+]
+},
+{
+"text": "hashtag yapayzeka",
+"before": "hashtag yapayzeka",
+"spoken": "hashtag yapayzeka",
+"chunks": [
+"hashtag yapayzeka"
+],
+"ids": [
+[
+12,
+3,
+24,
+12,
+26,
+3,
+10,
+2,
+30,
+3,
+22,
+3,
+30,
+31,
+8,
+16,
+3
+]
+]
+},
+{
+"text": "ve",
+"before": "ve",
+"spoken": "ve",
+"chunks": [
+"ve"
+],
+"ids": [
+[
+29,
+8
+]
+]
+},
+{
+"text": " araştırma notlarını birlikte değerlendirin.",
+"before": " araştırma notlarını birlikte değerlendirin.",
+"spoken": "araştırma notlarını birlikte değerlendirin.",
+"chunks": [
+"araştırma notlarını birlikte değerlendirin."
+],
+"ids": [
+[
+3,
+23,
+3,
+25,
+26,
+13,
+23,
+18,
+3,
+2,
+19,
+20,
+26,
+17,
+3,
+23,
+13,
+19,
+13,
+2,
+4,
+14,
+23,
+17,
+14,
+16,
+26,
+8,
+2,
+7,
+8,
+11,
+8,
+23,
+17,
+8,
+19,
+7,
+14,
+23,
+14,
+19,
+38
+]
+]
+},
+{
+"text": "birincinin",
+"before": "birincinin",
+"spoken": "birincinin",
+"chunks": [
+"birincinin"
+],
+"ids": [
+[
+4,
+14,
+23,
+14,
+19,
+5,
+14,
+19,
+14,
+19
+]
+]
+},
+{
+"text": "dördüncüye",
+"before": "dördüncüye",
+"spoken": "dördüncüye",
+"chunks": [
+"dördüncüye"
+],
+"ids": [
+[
+7,
+21,
+23,
+7,
+28,
+19,
+5,
+28,
+30,
+8
+]
+]
+},
+{
+"text": "1.234",
+"before": "1234",
+"spoken": "bin iki yüz otuz dört",
+"chunks": [
+"bin iki yüz otuz dört"
+],
+"ids": [
+[
+4,
+14,
+19,
+2,
+14,
+16,
+14,
+2,
+30,
+28,
+31,
+2,
+20,
+26,
+27,
+31,
+2,
+7,
+21,
+23,
+26
+]
+]
+},
+{
+"text": "10-15",
+"before": "10 ila 15",
+"spoken": "on ila on beş",
+"chunks": [
+"on ila on beş"
+],
+"ids": [
+[
+20,
+19,
+2,
+14,
+17,
+3,
+2,
+20,
+19,
+2,
+4,
+8,
+25
+]
+]
+},
+{
+"text": "yüzde üç virgül iki beşten",
+"before": "yüzde üç virgül iki beşten",
+"spoken": "yüzde üç virgül iki beşten",
+"chunks": [
+"yüzde üç virgül iki beşten"
+],
+"ids": [
+[
+30,
+28,
+31,
+7,
+8,
+2,
+28,
+6,
+2,
+29,
+14,
+23,
+10,
+28,
+17,
+2,
+14,
+16,
+14,
+2,
+4,
+8,
+25,
+26,
+8,
+19
+]
+]
+},
+{
+"text": "bir virgül sıfır beş ila iki virgül beş sıfır kilogram",
+"before": "bir virgül sıfır beş ila iki virgül beş sıfır kilogram",
+"spoken": "bir virgül sıfır beş ila iki virgül beş sıfır kilogram",
+"chunks": [
+"bir virgül sıfır beş ila iki virgül beş sıfır kilogram"
+],
+"ids": [
+[
+4,
+14,
+23,
+2,
+29,
+14,
+23,
+10,
+28,
+17,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+4,
+8,
+25,
+2,
+14,
+17,
+3,
+2,
+14,
+16,
+14,
+2,
+29,
+14,
+23,
+10,
+28,
+17,
+2,
+4,
+8,
+25,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+16,
+14,
+17,
+20,
+10,
+23,
+3,
+18
+]
+]
+},
+{
+"text": " Dünya Savaşı ve ",
+"before": " Dünya Savaşı ve ",
+"spoken": "Dünya Savaşı ve",
+"chunks": [
+"Dünya Savaşı ve"
+],
+"ids": [
+[
+7,
+28,
+19,
+30,
+3,
+2,
+24,
+3,
+29,
+3,
+25,
+13,
+2,
+29,
+8
+]
+]
+},
+{
+"text": " yüzyıl",
+"before": " yüzyıl",
+"spoken": "yüzyıl",
+"chunks": [
+"yüzyıl"
+],
+"ids": [
+[
+30,
+28,
+31,
+30,
+13,
+17
+]
+]
+},
+{
+"text": " Ali ",
+"before": " Ali ",
+"spoken": "Ali",
+"chunks": [
+"Ali"
+],
+"ids": [
+[
+3,
+17,
+14
+]
+]
+},
+{
+"text": "ve benzeri",
+"before": "ve benzeri",
+"spoken": "ve benzeri",
+"chunks": [
+"ve benzeri"
+],
+"ids": [
+[
+29,
+8,
+2,
+4,
+8,
+19,
+31,
+8,
+23,
+14
+]
+]
+},
+{
+"text": "beş kilogramdan",
+"before": "beş kilogramdan",
+"spoken": "beş kilogramdan",
+"chunks": [
+"beş kilogramdan"
+],
+"ids": [
+[
+4,
+8,
+25,
+2,
+16,
+14,
+17,
+20,
+10,
+23,
+3,
+18,
+7,
+3,
+19
+]
+]
+},
+{
+"text": "iki mikrogram",
+"before": "iki mikrogram",
+"spoken": "iki mikrogram",
+"chunks": [
+"iki mikrogram"
+],
+"ids": [
+[
+14,
+16,
+14,
+2,
+18,
+14,
+16,
+23,
+20,
+10,
+23,
+3,
+18
+]
+]
+},
+{
+"text": "Apple",
+"before": "Apple",
+"spoken": "epıl",
+"chunks": [
+"epıl"
+],
+"ids": [
+[
+8,
+22,
+13,
+17
+]
+]
+},
+{
+"text": "iPhone",
+"before": "iPhone",
+"spoken": "ayfon",
+"chunks": [
+"ayfon"
+],
+"ids": [
+[
+3,
+30,
+9,
+20,
+19
+]
+]
+},
+{
+"text": "iPad",
+"before": "iPad",
+"spoken": "iPad",
+"chunks": [
+"iPad"
+],
+"ids": [
+[
+14,
+22,
+3,
+7
+]
+]
+},
+{
+"text": "iOS",
+"before": "iOS",
+"spoken": "iOS",
+"chunks": [
+"iOS"
+],
+"ids": [
+[
+14,
+20,
+24
+]
+]
+},
+{
+"text": "macOS",
+"before": "macOS",
+"spoken": "macOS",
+"chunks": [
+"macOS"
+],
+"ids": [
+[
+18,
+3,
+5,
+20,
+24
+]
+]
+},
+{
+"text": "MacBook",
+"before": "MacBook",
+"spoken": "MacBook",
+"chunks": [
+"MacBook"
+],
+"ids": [
+[
+18,
+3,
+5,
+4,
+20,
+20,
+16
+]
+]
+},
+{
+"text": "iMac",
+"before": "iMac",
+"spoken": "iMac",
+"chunks": [
+"iMac"
+],
+"ids": [
+[
+14,
+18,
+3,
+5
+]
+]
+},
+{
+"text": "iCloud",
+"before": "iCloud",
+"spoken": "iCloud",
+"chunks": [
+"iCloud"
+],
+"ids": [
+[
+14,
+5,
+17,
+20,
+27,
+7
+]
+]
+},
+{
+"text": "iMessage",
+"before": "iMessage",
+"spoken": "iMessage",
+"chunks": [
+"iMessage"
+],
+"ids": [
+[
+14,
+18,
+8,
+24,
+24,
+3,
+10,
+8
+]
+]
+},
+{
+"text": "AirPods",
+"before": "AirPods",
+"spoken": "AirPods",
+"chunks": [
+"AirPods"
+],
+"ids": [
+[
+3,
+14,
+23,
+22,
+20,
+7,
+24
+]
+]
+},
+{
+"text": "AirTag",
+"before": "AirTag",
+"spoken": "AirTag",
+"chunks": [
+"AirTag"
+],
+"ids": [
+[
+3,
+14,
+23,
+26,
+3,
+10
+]
+]
+},
+{
+"text": "AirDrop",
+"before": "AirDrop",
+"spoken": "AirDrop",
+"chunks": [
+"AirDrop"
+],
+"ids": [
+[
+3,
+14,
+23,
+7,
+23,
+20,
+22
+]
+]
+},
+{
+"text": "Apple Watch",
+"before": "Apple Watch",
+"spoken": "epıl Watch",
+"chunks": [
+"epıl Watch"
+],
+"ids": [
+[
+8,
+22,
+13,
+17,
+2,
+32,
+3,
+26,
+5,
+12
+]
+]
+},
+{
+"text": "Apple Pay",
+"before": "Apple Pay",
+"spoken": "epıl Pay",
+"chunks": [
+"epıl Pay"
+],
+"ids": [
+[
+8,
+22,
+13,
+17,
+2,
+22,
+3,
+30
+]
+]
+},
+{
+"text": "App Store",
+"before": "App Store",
+"spoken": "App Store",
+"chunks": [
+"App Store"
+],
+"ids": [
+[
+3,
+22,
+22,
+2,
+24,
+26,
+20,
+23,
+8
+]
+]
+},
+{
+"text": "Face ID",
+"before": "Face ID",
+"spoken": "Face ı de",
+"chunks": [
+"Face ı de"
+],
+"ids": [
+[
+9,
+3,
+5,
+8,
+2,
+13,
+2,
+7,
+8
+]
+]
+},
+{
+"text": "Touch ID",
+"before": "Touch ID",
+"spoken": "Touch ı de",
+"chunks": [
+"Touch ı de"
+],
+"ids": [
+[
+26,
+20,
+27,
+5,
+12,
+2,
+13,
+2,
+7,
+8
+]
+]
+},
+{
+"text": "Google",
+"before": "Google",
+"spoken": "gugıl",
+"chunks": [
+"gugıl"
+],
+"ids": [
+[
+10,
+27,
+10,
+13,
+17
+]
+]
+},
+{
+"text": "Google Maps",
+"before": "Google Maps",
+"spoken": "gugıl Maps",
+"chunks": [
+"gugıl Maps"
+],
+"ids": [
+[
+10,
+27,
+10,
+13,
+17,
+2,
+18,
+3,
+22,
+24
+]
+]
+},
+{
+"text": "Google Drive",
+"before": "Google Drive",
+"spoken": "gugıl Drive",
+"chunks": [
+"gugıl Drive"
+],
+"ids": [
+[
+10,
+27,
+10,
+13,
+17,
+2,
+7,
+23,
+14,
+29,
+8
+]
+]
+},
+{
+"text": "Google Meet",
+"before": "Google Meet",
+"spoken": "gugıl Meet",
+"chunks": [
+"gugıl Meet"
+],
+"ids": [
+[
+10,
+27,
+10,
+13,
+17,
+2,
+18,
+8,
+8,
+26
+]
+]
+},
+{
+"text": "Google Play",
+"before": "Google Play",
+"spoken": "gugıl Play",
+"chunks": [
+"gugıl Play"
+],
+"ids": [
+[
+10,
+27,
+10,
+13,
+17,
+2,
+22,
+17,
+3,
+30
+]
+]
+},
+{
+"text": "Gmail",
+"before": "Gmail",
+"spoken": "Gmail",
+"chunks": [
+"Gmail"
+],
+"ids": [
+[
+10,
+18,
+3,
+14,
+17
+]
+]
+},
+{
+"text": "YouTube",
+"before": "YouTube",
+"spoken": "yu tub",
+"chunks": [
+"yu tub"
+],
+"ids": [
+[
+30,
+27,
+2,
+26,
+27,
+4
+]
+]
+},
+{
+"text": "YouTube Music",
+"before": "YouTube Music",
+"spoken": "yu tub Music",
+"chunks": [
+"yu tub Music"
+],
+"ids": [
+[
+30,
+27,
+2,
+26,
+27,
+4,
+2,
+18,
+27,
+24,
+14,
+5
+]
+]
+},
+{
+"text": "YouTube Premium",
+"before": "YouTube Premium",
+"spoken": "yu tub Premium",
+"chunks": [
+"yu tub Premium"
+],
+"ids": [
+[
+30,
+27,
+2,
+26,
+27,
+4,
+2,
+22,
+23,
+8,
+18,
+14,
+27,
+18
+]
+]
+},
+{
+"text": "WhatsApp",
+"before": "WhatsApp",
+"spoken": "vatsap",
+"chunks": [
+"vatsap"
+],
+"ids": [
+[
+29,
+3,
+26,
+24,
+3,
+22
+]
+]
+},
+{
+"text": "Facebook",
+"before": "Facebook",
+"spoken": "Facebook",
+"chunks": [
+"Facebook"
+],
+"ids": [
+[
+9,
+3,
+5,
+8,
+4,
+20,
+20,
+16
+]
+]
+},
+{
+"text": "Messenger",
+"before": "Messenger",
+"spoken": "Messenger",
+"chunks": [
+"Messenger"
+],
+"ids": [
+[
+18,
+8,
+24,
+24,
+8,
+19,
+10,
+8,
+23
+]
+]
+},
+{
+"text": "LinkedIn",
+"before": "LinkedIn",
+"spoken": "linkt in",
+"chunks": [
+"linkt in"
+],
+"ids": [
+[
+17,
+14,
+19,
+16,
+26,
+2,
+14,
+19
+]
+]
+},
+{
+"text": "Twitter",
+"before": "Twitter",
+"spoken": "Twitter",
+"chunks": [
+"Twitter"
+],
+"ids": [
+[
+26,
+32,
+14,
+26,
+26,
+8,
+23
+]
+]
+},
+{
+"text": "Snapchat",
+"before": "Snapchat",
+"spoken": "Snapchat",
+"chunks": [
+"Snapchat"
+],
+"ids": [
+[
+24,
+19,
+3,
+22,
+5,
+12,
+3,
+26
+]
+]
+},
+{
+"text": "Pinterest",
+"before": "Pinterest",
+"spoken": "Pinterest",
+"chunks": [
+"Pinterest"
+],
+"ids": [
+[
+22,
+14,
+19,
+26,
+8,
+23,
+8,
+24,
+26
+]
+]
+},
+{
+"text": "Reddit",
+"before": "Reddit",
+"spoken": "Reddit",
+"chunks": [
+"Reddit"
+],
+"ids": [
+[
+23,
+8,
+7,
+7,
+14,
+26
+]
+]
+},
+{
+"text": "Discord",
+"before": "Discord",
+"spoken": "Discord",
+"chunks": [
+"Discord"
+],
+"ids": [
+[
+7,
+14,
+24,
+5,
+20,
+23,
+7
+]
+]
+},
+{
+"text": "Twitch",
+"before": "Twitch",
+"spoken": "Twitch",
+"chunks": [
+"Twitch"
+],
+"ids": [
+[
+26,
+32,
+14,
+26,
+5,
+12
+]
+]
+},
+{
+"text": "Spotify",
+"before": "Spotify",
+"spoken": "spotıfay",
+"chunks": [
+"spotıfay"
+],
+"ids": [
+[
+24,
+22,
+20,
+26,
+13,
+9,
+3,
+30
+]
+]
+},
+{
+"text": "Netflix",
+"before": "Netflix",
+"spoken": "netfliks",
+"chunks": [
+"netfliks"
+],
+"ids": [
+[
+19,
+8,
+26,
+9,
+17,
+14,
+16,
+24
+]
+]
+},
+{
+"text": "Disney Plus",
+"before": "Disney Plus",
+"spoken": "Disney Plus",
+"chunks": [
+"Disney Plus"
+],
+"ids": [
+[
+7,
+14,
+24,
+19,
+8,
+30,
+2,
+22,
+17,
+27,
+24
+]
+]
+},
+{
+"text": "Disney+",
+"before": "Disney+",
+"spoken": "Disney artı",
+"chunks": [
+"Disney artı"
+],
+"ids": [
+[
+7,
+14,
+24,
+19,
+8,
+30,
+2,
+3,
+23,
+26,
+13
+]
+]
+},
+{
+"text": "Microsoft",
+"before": "Microsoft",
+"spoken": "maykrosoft",
+"chunks": [
+"maykrosoft"
+],
+"ids": [
+[
+18,
+3,
+30,
+16,
+23,
+20,
+24,
+20,
+9,
+26
+]
+]
+},
+{
+"text": "Windows",
+"before": "Windows",
+"spoken": "vindovz",
+"chunks": [
+"vindovz"
+],
+"ids": [
+[
+29,
+14,
+19,
+7,
+20,
+29,
+31
+]
+]
+},
+{
+"text": "Outlook",
+"before": "Outlook",
+"spoken": "Outlook",
+"chunks": [
+"Outlook"
+],
+"ids": [
+[
+20,
+27,
+26,
+17,
+20,
+20,
+16
+]
+]
+},
+{
+"text": "OneDrive",
+"before": "OneDrive",
+"spoken": "OneDrive",
+"chunks": [
+"OneDrive"
+],
+"ids": [
+[
+20,
+19,
+8,
+7,
+23,
+14,
+29,
+8
+]
+]
+},
+{
+"text": "PowerPoint",
+"before": "PowerPoint",
+"spoken": "PowerPoint",
+"chunks": [
+"PowerPoint"
+],
+"ids": [
+[
+22,
+20,
+32,
+8,
+23,
+22,
+20,
+14,
+19,
+26
+]
+]
+},
+{
+"text": "Excel",
+"before": "Excel",
+"spoken": "Excel",
+"chunks": [
+"Excel"
+],
+"ids": [
+[
+8,
+33,
+5,
+8,
+17
+]
+]
+},
+{
+"text": "Teams",
+"before": "Teams",
+"spoken": "Teams",
+"chunks": [
+"Teams"
+],
+"ids": [
+[
+26,
+8,
+3,
+18,
+24
+]
+]
+},
+{
+"text": "Word",
+"before": "Word",
+"spoken": "Word",
+"chunks": [
+"Word"
+],
+"ids": [
+[
+32,
+20,
+23,
+7
+]
+]
+},
+{
+"text": "Office",
+"before": "Office",
+"spoken": "Office",
+"chunks": [
+"Office"
+],
+"ids": [
+[
+20,
+9,
+9,
+14,
+5,
+8
+]
+]
+},
+{
+"text": "Edge",
+"before": "Edge",
+"spoken": "Edge",
+"chunks": [
+"Edge"
+],
+"ids": [
+[
+8,
+7,
+10,
+8
+]
+]
+},
+{
+"text": "Chrome",
+"before": "Chrome",
+"spoken": "Chrome",
+"chunks": [
+"Chrome"
+],
+"ids": [
+[
+5,
+12,
+23,
+20,
+18,
+8
+]
+]
+},
+{
+"text": "Firefox",
+"before": "Firefox",
+"spoken": "Firefox",
+"chunks": [
+"Firefox"
+],
+"ids": [
+[
+9,
+14,
+23,
+8,
+9,
+20,
+33
+]
+]
+},
+{
+"text": "Huawei",
+"before": "Huawei",
+"spoken": "Huawei",
+"chunks": [
+"Huawei"
+],
+"ids": [
+[
+12,
+27,
+3,
+32,
+8,
+14
+]
+]
+},
+{
+"text": "Xiaomi",
+"before": "Xiaomi",
+"spoken": "Xiaomi",
+"chunks": [
+"Xiaomi"
+],
+"ids": [
+[
+33,
+14,
+3,
+20,
+18,
+14
+]
+]
+},
+{
+"text": "OnePlus",
+"before": "OnePlus",
+"spoken": "OnePlus",
+"chunks": [
+"OnePlus"
+],
+"ids": [
+[
+20,
+19,
+8,
+22,
+17,
+27,
+24
+]
+]
+},
+{
+"text": "NVIDIA",
+"before": "NVIDIA",
+"spoken": "ne ve ı de ı a",
+"chunks": [
+"ne ve ı de ı a"
+],
+"ids": [
+[
+19,
+8,
+2,
+29,
+8,
+2,
+13,
+2,
+7,
+8,
+2,
+13,
+2,
+3
+]
+]
+},
+{
+"text": "PlayStation",
+"before": "PlayStation",
+"spoken": "PlayStation",
+"chunks": [
+"PlayStation"
+],
+"ids": [
+[
+22,
+17,
+3,
+30,
+24,
+26,
+3,
+26,
+14,
+20,
+19
+]
+]
+},
+{
+"text": "Xbox",
+"before": "Xbox",
+"spoken": "Xbox",
+"chunks": [
+"Xbox"
+],
+"ids": [
+[
+33,
+4,
+20,
+33
+]
+]
+},
+{
+"text": "Steam",
+"before": "Steam",
+"spoken": "Steam",
+"chunks": [
+"Steam"
+],
+"ids": [
+[
+24,
+26,
+8,
+3,
+18
+]
+]
+},
+{
+"text": "Epic Games",
+"before": "Epic Games",
+"spoken": "Epic Games",
+"chunks": [
+"Epic Games"
+],
+"ids": [
+[
+8,
+22,
+14,
+5,
+2,
+10,
+3,
+18,
+8,
+24
+]
+]
+},
+{
+"text": "Minecraft",
+"before": "Minecraft",
+"spoken": "Minecraft",
+"chunks": [
+"Minecraft"
+],
+"ids": [
+[
+18,
+14,
+19,
+8,
+5,
+23,
+3,
+9,
+26
+]
+]
+},
+{
+"text": "Roblox",
+"before": "Roblox",
+"spoken": "Roblox",
+"chunks": [
+"Roblox"
+],
+"ids": [
+[
+23,
+20,
+4,
+17,
+20,
+33
+]
+]
+},
+{
+"text": "Zoom",
+"before": "Zoom",
+"spoken": "zum",
+"chunks": [
+"zum"
+],
+"ids": [
+[
+31,
+27,
+18
+]
+]
+},
+{
+"text": "Skype",
+"before": "Skype",
+"spoken": "Skype",
+"chunks": [
+"Skype"
+],
+"ids": [
+[
+24,
+16,
+30,
+22,
+8
+]
+]
+},
+{
+"text": "Adobe",
+"before": "Adobe",
+"spoken": "Adobe",
+"chunks": [
+"Adobe"
+],
+"ids": [
+[
+3,
+7,
+20,
+4,
+8
+]
+]
+},
+{
+"text": "Photoshop",
+"before": "Photoshop",
+"spoken": "Photoshop",
+"chunks": [
+"Photoshop"
+],
+"ids": [
+[
+22,
+12,
+20,
+26,
+20,
+24,
+12,
+20,
+22
+]
+]
+},
+{
+"text": "Lightroom",
+"before": "Lightroom",
+"spoken": "Lightroom",
+"chunks": [
+"Lightroom"
+],
+"ids": [
+[
+17,
+14,
+10,
+12,
+26,
+23,
+20,
+20,
+18
+]
+]
+},
+{
+"text": "Canva",
+"before": "Canva",
+"spoken": "Canva",
+"chunks": [
+"Canva"
+],
+"ids": [
+[
+5,
+3,
+19,
+29,
+3
+]
+]
+},
+{
+"text": "Notion",
+"before": "Notion",
+"spoken": "Notion",
+"chunks": [
+"Notion"
+],
+"ids": [
+[
+19,
+20,
+26,
+14,
+20,
+19
+]
+]
+},
+{
+"text": "Figma",
+"before": "Figma",
+"spoken": "Figma",
+"chunks": [
+"Figma"
+],
+"ids": [
+[
+9,
+14,
+10,
+18,
+3
+]
+]
+},
+{
+"text": "Slack",
+"before": "Slack",
+"spoken": "slek",
+"chunks": [
+"slek"
+],
+"ids": [
+[
+24,
+17,
+8,
+16
+]
+]
+},
+{
+"text": "Dropbox",
+"before": "Dropbox",
+"spoken": "Dropbox",
+"chunks": [
+"Dropbox"
+],
+"ids": [
+[
+7,
+23,
+20,
+22,
+4,
+20,
+33
+]
+]
+},
+{
+"text": "Amazon",
+"before": "Amazon",
+"spoken": "emızon",
+"chunks": [
+"emızon"
+],
+"ids": [
+[
+8,
+18,
+13,
+31,
+20,
+19
+]
+]
+},
+{
+"text": "Amazon Prime",
+"before": "Amazon Prime",
+"spoken": "emızon Prime",
+"chunks": [
+"emızon Prime"
+],
+"ids": [
+[
+8,
+18,
+13,
+31,
+20,
+19,
+2,
+22,
+23,
+14,
+18,
+8
+]
+]
+},
+{
+"text": "ChatGPT",
+"before": "ChatGPT",
+"spoken": "çet ci pi ti",
+"chunks": [
+"çet ci pi ti"
+],
+"ids": [
+[
+6,
+8,
+26,
+2,
+5,
+14,
+2,
+22,
+14,
+2,
+26,
+14
+]
+]
+},
+{
+"text": "Chat GPT",
+"before": "Chat GPT",
+"spoken": "Chat ge pe te",
+"chunks": [
+"Chat ge pe te"
+],
+"ids": [
+[
+5,
+12,
+3,
+26,
+2,
+10,
+8,
+2,
+22,
+8,
+2,
+26,
+8
+]
+]
+},
+{
+"text": "GPT",
+"before": "GPT",
+"spoken": "ge pe te",
+"chunks": [
+"ge pe te"
+],
+"ids": [
+[
+10,
+8,
+2,
+22,
+8,
+2,
+26,
+8
+]
+]
+},
+{
+"text": "OpenAI",
+"before": "OpenAI",
+"spoken": "opın ey ay",
+"chunks": [
+"opın ey ay"
+],
+"ids": [
+[
+20,
+22,
+13,
+19,
+2,
+8,
+30,
+2,
+3,
+30
+]
+]
+},
+{
+"text": "Claude",
+"before": "Claude",
+"spoken": "klod",
+"chunks": [
+"klod"
+],
+"ids": [
+[
+16,
+17,
+20,
+7
+]
+]
+},
+{
+"text": "Copilot",
+"before": "Copilot",
+"spoken": "ko paylıt",
+"chunks": [
+"ko paylıt"
+],
+"ids": [
+[
+16,
+20,
+2,
+22,
+3,
+30,
+17,
+13,
+26
+]
+]
+},
+{
+"text": "Gemini",
+"before": "Gemini",
+"spoken": "ceminay",
+"chunks": [
+"ceminay"
+],
+"ids": [
+[
+5,
+8,
+18,
+14,
+19,
+3,
+30
+]
+]
+},
+{
+"text": "Midjourney",
+"before": "Midjourney",
+"spoken": "Midjourney",
+"chunks": [
+"Midjourney"
+],
+"ids": [
+[
+18,
+14,
+7,
+15,
+20,
+27,
+23,
+19,
+8,
+30
+]
+]
+},
+{
+"text": "DALL-E",
+"before": "DALL-E",
+"spoken": "de a le le-E",
+"chunks": [
+"de a le le-E"
+],
+"ids": [
+[
+7,
+8,
+2,
+3,
+2,
+17,
+8,
+2,
+17,
+8,
+46,
+8
+]
+]
+},
+{
+"text": "Hugging Face",
+"before": "Hugging Face",
+"spoken": "haging feys",
+"chunks": [
+"haging feys"
+],
+"ids": [
+[
+12,
+3,
+10,
+14,
+19,
+10,
+2,
+9,
+8,
+30,
+24
+]
+]
+},
+{
+"text": "GitHub",
+"before": "GitHub",
+"spoken": "git hab",
+"chunks": [
+"git hab"
+],
+"ids": [
+[
+10,
+14,
+26,
+2,
+12,
+3,
+4
+]
+]
+},
+{
+"text": "GitLab",
+"before": "GitLab",
+"spoken": "GitLab",
+"chunks": [
+"GitLab"
+],
+"ids": [
+[
+10,
+14,
+26,
+17,
+3,
+4
+]
+]
+},
+{
+"text": "SwiftUI",
+"before": "SwiftUI",
+"spoken": "SwiftUI",
+"chunks": [
+"SwiftUI"
+],
+"ids": [
+[
+24,
+32,
+14,
+9,
+26,
+27,
+13
+]
+]
+},
+{
+"text": "Swift",
+"before": "Swift",
+"spoken": "Swift",
+"chunks": [
+"Swift"
+],
+"ids": [
+[
+24,
+32,
+14,
+9,
+26
+]
+]
+},
+{
+"text": "Xcode",
+"before": "Xcode",
+"spoken": "Xcode",
+"chunks": [
+"Xcode"
+],
+"ids": [
+[
+33,
+5,
+20,
+7,
+8
+]
+]
+},
+{
+"text": "React Native",
+"before": "React Native",
+"spoken": "ri ekt Native",
+"chunks": [
+"ri ekt Native"
+],
+"ids": [
+[
+23,
+14,
+2,
+8,
+16,
+26,
+2,
+19,
+3,
+26,
+14,
+29,
+8
+]
+]
+},
+{
+"text": "React",
+"before": "React",
+"spoken": "ri ekt",
+"chunks": [
+"ri ekt"
+],
+"ids": [
+[
+23,
+14,
+2,
+8,
+16,
+26
+]
+]
+},
+{
+"text": "TypeScript",
+"before": "TypeScript",
+"spoken": "tayp skript",
+"chunks": [
+"tayp skript"
+],
+"ids": [
+[
+26,
+3,
+30,
+22,
+2,
+24,
+16,
+23,
+14,
+22,
+26
+]
+]
+},
+{
+"text": "Python",
+"before": "Python",
+"spoken": "paytın",
+"chunks": [
+"paytın"
+],
+"ids": [
+[
+22,
+3,
+30,
+26,
+13,
+19
+]
+]
+},
+{
+"text": "Node.js",
+"before": "Node.js",
+"spoken": "Node.js",
+"chunks": [
+"Node.js"
+],
+"ids": [
+[
+19,
+20,
+7,
+8,
+38,
+15,
+24
+]
+]
+},
+{
+"text": ".NET",
+"before": ".NET",
+"spoken": ".ne e te",
+"chunks": [
+".ne e te"
+],
+"ids": [
+[
+38,
+19,
+8,
+2,
+8,
+2,
+26,
+8
+]
+]
+},
+{
+"text": "C#",
+"before": "C#",
+"spoken": "C#",
+"chunks": [
+"C#"
+],
+"ids": [
+[
+5
+]
+]
+},
+{
+"text": "C++",
+"before": "C++",
+"spoken": "C artı artı",
+"chunks": [
+"C artı artı"
+],
+"ids": [
+[
+5,
+2,
+3,
+23,
+26,
+13,
+2,
+3,
+23,
+26,
+13
+]
+]
+},
+{
+"text": "Docker",
+"before": "Docker",
+"spoken": "dokır",
+"chunks": [
+"dokır"
+],
+"ids": [
+[
+7,
+20,
+16,
+13,
+23
+]
+]
+},
+{
+"text": "Kubernetes",
+"before": "Kubernetes",
+"spoken": "kubırnetiz",
+"chunks": [
+"kubırnetiz"
+],
+"ids": [
+[
+16,
+27,
+4,
+13,
+23,
+19,
+8,
+26,
+14,
+31
+]
+]
+},
+{
+"text": "Firebase",
+"before": "Firebase",
+"spoken": "Firebase",
+"chunks": [
+"Firebase"
+],
+"ids": [
+[
+9,
+14,
+23,
+8,
+4,
+3,
+24,
+8
+]
+]
+},
+{
+"text": "Supabase",
+"before": "Supabase",
+"spoken": "Supabase",
+"chunks": [
+"Supabase"
+],
+"ids": [
+[
+24,
+27,
+22,
+3,
+4,
+3,
+24,
+8
+]
+]
+},
+{
+"text": "PostgreSQL",
+"before": "PostgreSQL",
+"spoken": "PostgreSQL",
+"chunks": [
+"PostgreSQL"
+],
+"ids": [
+[
+22,
+20,
+24,
+26,
+10,
+23,
+8,
+24,
+34,
+17
+]
+]
+},
+{
+"text": "MySQL",
+"before": "MySQL",
+"spoken": "MySQL",
+"chunks": [
+"MySQL"
+],
+"ids": [
+[
+18,
+30,
+24,
+34,
+17
+]
+]
+},
+{
+"text": "SQLite",
+"before": "SQLite",
+"spoken": "SQLite",
+"chunks": [
+"SQLite"
+],
+"ids": [
+[
+24,
+34,
+17,
+14,
+26,
+8
+]
+]
+},
+{
+"text": "JSON",
+"before": "JSON",
+"spoken": "je se o ne",
+"chunks": [
+"je se o ne"
+],
+"ids": [
+[
+15,
+8,
+2,
+24,
+8,
+2,
+20,
+2,
+19,
+8
+]
+]
+},
+{
+"text": "Flutter",
+"before": "Flutter",
+"spoken": "Flutter",
+"chunks": [
+"Flutter"
+],
+"ids": [
+[
+9,
+17,
+27,
+26,
+26,
+8,
+23
+]
+]
+},
+{
+"text": "AI",
+"before": "AI",
+"spoken": "a ı",
+"chunks": [
+"a ı"
+],
+"ids": [
+[
+3,
+2,
+13
+]
+]
+},
+{
+"text": "UI",
+"before": "UI",
+"spoken": "u ı",
+"chunks": [
+"u ı"
+],
+"ids": [
+[
+27,
+2,
+13
+]
+]
+},
+{
+"text": "UX",
+"before": "UX",
+"spoken": "u iks",
+"chunks": [
+"u iks"
+],
+"ids": [
+[
+27,
+2,
+14,
+16,
+24
+]
+]
+},
+{
+"text": "CPU",
+"before": "CPU",
+"spoken": "ce pe u",
+"chunks": [
+"ce pe u"
+],
+"ids": [
+[
+5,
+8,
+2,
+22,
+8,
+2,
+27
+]
+]
+},
+{
+"text": "GPU",
+"before": "GPU",
+"spoken": "ge pe u",
+"chunks": [
+"ge pe u"
+],
+"ids": [
+[
+10,
+8,
+2,
+22,
+8,
+2,
+27
+]
+]
+},
+{
+"text": "AMD",
+"before": "AMD",
+"spoken": "a me de",
+"chunks": [
+"a me de"
+],
+"ids": [
+[
+3,
+2,
+18,
+8,
+2,
+7,
+8
+]
+]
+},
+{
+"text": "RAM",
+"before": "RAM",
+"spoken": "ram",
+"chunks": [
+"ram"
+],
+"ids": [
+[
+23,
+3,
+18
+]
+]
+},
+{
+"text": "SSD",
+"before": "SSD",
+"spoken": "se se de",
+"chunks": [
+"se se de"
+],
+"ids": [
+[
+24,
+8,
+2,
+24,
+8,
+2,
+7,
+8
+]
+]
+},
+{
+"text": "USB-C",
+"before": "USB-C",
+"spoken": "u se be-C",
+"chunks": [
+"u se be-C"
+],
+"ids": [
+[
+27,
+2,
+24,
+8,
+2,
+4,
+8,
+46,
+5
+]
+]
+},
+{
+"text": "WiFi",
+"before": "WiFi",
+"spoken": "vayfay",
+"chunks": [
+"vayfay"
+],
+"ids": [
+[
+29,
+3,
+30,
+9,
+3,
+30
+]
+]
+},
+{
+"text": "VPN",
+"before": "VPN",
+"spoken": "ve pe ne",
+"chunks": [
+"ve pe ne"
+],
+"ids": [
+[
+29,
+8,
+2,
+22,
+8,
+2,
+19,
+8
+]
+]
+},
+{
+"text": "GPS",
+"before": "GPS",
+"spoken": "ge pe se",
+"chunks": [
+"ge pe se"
+],
+"ids": [
+[
+10,
+8,
+2,
+22,
+8,
+2,
+24,
+8
+]
+]
+},
+{
+"text": "PDF",
+"before": "PDF",
+"spoken": "pe de fe",
+"chunks": [
+"pe de fe"
+],
+"ids": [
+[
+22,
+8,
+2,
+7,
+8,
+2,
+9,
+8
+]
+]
+},
+{
+"text": "JPEG",
+"before": "JPEG",
+"spoken": "je pe e ge",
+"chunks": [
+"je pe e ge"
+],
+"ids": [
+[
+15,
+8,
+2,
+22,
+8,
+2,
+8,
+2,
+10,
+8
+]
+]
+},
+{
+"text": "JPG",
+"before": "JPG",
+"spoken": "je pe ge",
+"chunks": [
+"je pe ge"
+],
+"ids": [
+[
+15,
+8,
+2,
+22,
+8,
+2,
+10,
+8
+]
+]
+},
+{
+"text": "PNG",
+"before": "PNG",
+"spoken": "pe ne ge",
+"chunks": [
+"pe ne ge"
+],
+"ids": [
+[
+22,
+8,
+2,
+19,
+8,
+2,
+10,
+8
+]
+]
+},
+{
+"text": "MP3",
+"before": "MP3",
+"spoken": "MPüç",
+"chunks": [
+"MPüç"
+],
+"ids": [
+[
+18,
+22,
+28,
+6
+]
+]
+},
+{
+"text": "MP4",
+"before": "MP4",
+"spoken": "MPdört",
+"chunks": [
+"MPdört"
+],
+"ids": [
+[
+18,
+22,
+7,
+21,
+23,
+26
+]
+]
+},
+{
+"text": "WAV",
+"before": "WAV",
+"spoken": "çift ve a ve",
+"chunks": [
+"çift ve a ve"
+],
+"ids": [
+[
+6,
+14,
+9,
+26,
+2,
+29,
+8,
+2,
+3,
+2,
+29,
+8
+]
+]
+},
+{
+"text": "AAC",
+"before": "AAC",
+"spoken": "a a ce",
+"chunks": [
+"a a ce"
+],
+"ids": [
+[
+3,
+2,
+3,
+2,
+5,
+8
+]
+]
+},
+{
+"text": "CSS",
+"before": "CSS",
+"spoken": "ce se se",
+"chunks": [
+"ce se se"
+],
+"ids": [
+[
+5,
+8,
+2,
+24,
+8,
+2,
+24,
+8
+]
+]
+},
+{
+"text": "SQL",
+"before": "SQL",
+"spoken": "se ku le",
+"chunks": [
+"se ku le"
+],
+"ids": [
+[
+24,
+8,
+2,
+16,
+27,
+2,
+17,
+8
+]
+]
+},
+{
+"text": "download",
+"before": "download",
+"spoken": "download",
+"chunks": [
+"download"
+],
+"ids": [
+[
+7,
+20,
+32,
+19,
+17,
+20,
+3,
+7
+]
+]
+},
+{
+"text": "upload",
+"before": "upload",
+"spoken": "upload",
+"chunks": [
+"upload"
+],
+"ids": [
+[
+27,
+22,
+17,
+20,
+3,
+7
+]
+]
+},
+{
+"text": "update",
+"before": "update",
+"spoken": "update",
+"chunks": [
+"update"
+],
+"ids": [
+[
+27,
+22,
+7,
+3,
+26,
+8
+]
+]
+},
+{
+"text": "backup",
+"before": "backup",
+"spoken": "backup",
+"chunks": [
+"backup"
+],
+"ids": [
+[
+4,
+3,
+5,
+16,
+27,
+22
+]
+]
+},
+{
+"text": "online",
+"before": "online",
+"spoken": "online",
+"chunks": [
+"online"
+],
+"ids": [
+[
+20,
+19,
+17,
+14,
+19,
+8
+]
+]
+},
+{
+"text": "offline",
+"before": "offline",
+"spoken": "offline",
+"chunks": [
+"offline"
+],
+"ids": [
+[
+20,
+9,
+9,
+17,
+14,
+19,
+8
+]
+]
+},
+{
+"text": "e-mail",
+"before": "e-mail",
+"spoken": "e-mail",
+"chunks": [
+"e-mail"
+],
+"ids": [
+[
+8,
+46,
+18,
+3,
+14,
+17
+]
+]
+},
+{
+"text": "email",
+"before": "email",
+"spoken": "email",
+"chunks": [
+"email"
+],
+"ids": [
+[
+8,
+18,
+3,
+14,
+17
+]
+]
+},
+{
+"text": "mail",
+"before": "mail",
+"spoken": "mail",
+"chunks": [
+"mail"
+],
+"ids": [
+[
+18,
+3,
+14,
+17
+]
+]
+},
+{
+"text": "podcast",
+"before": "podcast",
+"spoken": "podcast",
+"chunks": [
+"podcast"
+],
+"ids": [
+[
+22,
+20,
+7,
+5,
+3,
+24,
+26
+]
+]
+},
+{
+"text": "streaming",
+"before": "streaming",
+"spoken": "streaming",
+"chunks": [
+"streaming"
+],
+"ids": [
+[
+24,
+26,
+23,
+8,
+3,
+18,
+14,
+19,
+10
+]
+]
+},
+{
+"text": "screenshot",
+"before": "screenshot",
+"spoken": "screenshot",
+"chunks": [
+"screenshot"
+],
+"ids": [
+[
+24,
+5,
+23,
+8,
+8,
+19,
+24,
+12,
+20,
+26
+]
+]
+},
+{
+"text": "feedback",
+"before": "feedback",
+"spoken": "feedback",
+"chunks": [
+"feedback"
+],
+"ids": [
+[
+9,
+8,
+8,
+7,
+4,
+3,
+5,
+16
+]
+]
+},
+{
+"text": "startup",
+"before": "startup",
+"spoken": "startup",
+"chunks": [
+"startup"
+],
+"ids": [
+[
+24,
+26,
+3,
+23,
+26,
+27,
+22
+]
+]
+},
+{
+"text": "workshop",
+"before": "workshop",
+"spoken": "workshop",
+"chunks": [
+"workshop"
+],
+"ids": [
+[
+32,
+20,
+23,
+16,
+24,
+12,
+20,
+22
+]
+]
+},
+{
+"text": "meeting",
+"before": "meeting",
+"spoken": "meeting",
+"chunks": [
+"meeting"
+],
+"ids": [
+[
+18,
+8,
+8,
+26,
+14,
+19,
+10
+]
+]
+},
+{
+"text": "deadline",
+"before": "deadline",
+"spoken": "deadline",
+"chunks": [
+"deadline"
+],
+"ids": [
+[
+7,
+8,
+3,
+7,
+17,
+14,
+19,
+8
+]
+]
+},
+{
+"text": "freelance",
+"before": "freelance",
+"spoken": "freelance",
+"chunks": [
+"freelance"
+],
+"ids": [
+[
+9,
+23,
+8,
+8,
+17,
+3,
+19,
+5,
+8
+]
+]
+},
+{
+"text": "freelancer",
+"before": "freelancer",
+"spoken": "freelancer",
+"chunks": [
+"freelancer"
+],
+"ids": [
+[
+9,
+23,
+8,
+8,
+17,
+3,
+19,
+5,
+8,
+23
+]
+]
+},
+{
+"text": "browser",
+"before": "browser",
+"spoken": "browser",
+"chunks": [
+"browser"
+],
+"ids": [
+[
+4,
+23,
+20,
+32,
+24,
+8,
+23
+]
+]
+},
+{
+"text": "cloud",
+"before": "cloud",
+"spoken": "cloud",
+"chunks": [
+"cloud"
+],
+"ids": [
+[
+5,
+17,
+20,
+27,
+7
+]
+]
+},
+{
+"text": "server",
+"before": "server",
+"spoken": "server",
+"chunks": [
+"server"
+],
+"ids": [
+[
+24,
+8,
+23,
+29,
+8,
+23
+]
+]
+},
+{
+"text": "software",
+"before": "software",
+"spoken": "software",
+"chunks": [
+"software"
+],
+"ids": [
+[
+24,
+20,
+9,
+26,
+32,
+3,
+23,
+8
+]
+]
+},
+{
+"text": "hardware",
+"before": "hardware",
+"spoken": "hardware",
+"chunks": [
+"hardware"
+],
+"ids": [
+[
+12,
+3,
+23,
+7,
+32,
+3,
+23,
+8
+]
+]
+},
+{
+"text": "Siparişiniz 14 Ekim'de saat 15:30'da kargoya verildi. Tahmini teslimat tarihi 16 Ekim Perşembe.",
+"before": "Siparişiniz 14 Ekim'de saat on beş otuzda kargoya verildi. Tahmini teslimat tarihi 16 Ekim Perşembe.",
+"spoken": "Siparişiniz on dört Ekim'de saat on beş otuzda kargoya verildi. Tahmini teslimat tarihi on altı Ekim Perşembe.",
+"chunks": [
+"Siparişiniz on dört Ekim'de saat on beş otuzda kargoya verildi. Tahmini teslimat tarihi on altı Ekim Perşembe."
+],
+"ids": [
+[
+24,
+14,
+22,
+3,
+23,
+14,
+25,
+14,
+19,
+14,
+31,
+2,
+20,
+19,
+2,
+7,
+21,
+23,
+26,
+2,
+8,
+16,
+14,
+18,
+44,
+7,
+8,
+2,
+24,
+3,
+3,
+26,
+2,
+20,
+19,
+2,
+4,
+8,
+25,
+2,
+20,
+26,
+27,
+31,
+7,
+3,
+2,
+16,
+3,
+23,
+10,
+20,
+30,
+3,
+2,
+29,
+8,
+23,
+14,
+17,
+7,
+14,
+38,
+2,
+26,
+3,
+12,
+18,
+14,
+19,
+14,
+2,
+26,
+8,
+24,
+17,
+14,
+18,
+3,
+26,
+2,
+26,
+3,
+23,
+14,
+12,
+14,
+2,
+20,
+19,
+2,
+3,
+17,
+26,
+13,
+2,
+8,
+16,
+14,
+18,
+2,
+22,
+8,
+23,
+25,
+8,
+18,
+4,
+8,
+38
+]
+]
+},
+{
+"text": "Sepetinizdeki ürünlerin toplamı 1.299,90 TL. Üç taksit seçerseniz aylık ödemeniz 433,30 TL olacak.",
+"before": "Sepetinizdeki ürünlerin toplamı 1299,90 TL. Üç taksit seçerseniz aylık ödemeniz 433,30 TL olacak.",
+"spoken": "Sepetinizdeki ürünlerin toplamı bin iki yüz doksan dokuz Türk lirası doksan kuruş. Üç taksit seçerseniz aylık ödemeniz dört yüz otuz üç Türk lirası otuz kuruş olacak.",
+"chunks": [
+"Sepetinizdeki ürünlerin toplamı bin iki yüz doksan dokuz Türk lirası doksan kuruş. Üç taksit seçerseniz aylık ödemeniz dört yüz otuz üç Türk lirası otuz kuruş olacak."
+],
+"ids": [
+[
+24,
+8,
+22,
+8,
+26,
+14,
+19,
+14,
+31,
+7,
+8,
+16,
+14,
+2,
+28,
+23,
+28,
+19,
+17,
+8,
+23,
+14,
+19,
+2,
+26,
+20,
+22,
+17,
+3,
+18,
+13,
+2,
+4,
+14,
+19,
+2,
+14,
+16,
+14,
+2,
+30,
+28,
+31,
+2,
+7,
+20,
+16,
+24,
+3,
+19,
+2,
+7,
+20,
+16,
+27,
+31,
+2,
+26,
+28,
+23,
+16,
+2,
+17,
+14,
+23,
+3,
+24,
+13,
+2,
+7,
+20,
+16,
+24,
+3,
+19,
+2,
+16,
+27,
+23,
+27,
+25,
+38,
+2,
+28,
+6,
+2,
+26,
+3,
+16,
+24,
+14,
+26,
+2,
+24,
+8,
+6,
+8,
+23,
+24,
+8,
+19,
+14,
+31,
+2,
+3,
+30,
+17,
+13,
+16,
+2,
+21,
+7,
+8,
+18,
+8,
+19,
+14,
+31,
+2,
+7,
+21,
+23,
+26,
+2,
+30,
+28,
+31,
+2,
+20,
+26,
+27,
+31,
+2,
+28,
+6,
+2,
+26,
+28,
+23,
+16,
+2,
+17,
+14,
+23,
+3,
+24,
+13,
+2,
+20,
+26,
+27,
+31,
+2,
+16,
+27,
+23,
+27,
+25,
+2,
+20,
+17,
+3,
+5,
+3,
+16,
+38
+]
+]
+},
+{
+"text": "Siparişinizdeki 3 ürünün hepsi stokta. Yarın sabah kargoya verilecek ve size kısa bir mesaj göndereceğiz.",
+"before": "Siparişinizdeki 3 ürünün hepsi stokta. Yarın sabah kargoya verilecek ve size kısa bir mesaj göndereceğiz.",
+"spoken": "Siparişinizdeki üç ürünün hepsi stokta. Yarın sabah kargoya verilecek ve size kısa bir mesaj göndereceğiz.",
+"chunks": [
+"Siparişinizdeki üç ürünün hepsi stokta. Yarın sabah kargoya verilecek ve size kısa bir mesaj göndereceğiz."
+],
+"ids": [
+[
+24,
+14,
+22,
+3,
+23,
+14,
+25,
+14,
+19,
+14,
+31,
+7,
+8,
+16,
+14,
+2,
+28,
+6,
+2,
+28,
+23,
+28,
+19,
+28,
+19,
+2,
+12,
+8,
+22,
+24,
+14,
+2,
+24,
+26,
+20,
+16,
+26,
+3,
+38,
+2,
+30,
+3,
+23,
+13,
+19,
+2,
+24,
+3,
+4,
+3,
+12,
+2,
+16,
+3,
+23,
+10,
+20,
+30,
+3,
+2,
+29,
+8,
+23,
+14,
+17,
+8,
+5,
+8,
+16,
+2,
+29,
+8,
+2,
+24,
+14,
+31,
+8,
+2,
+16,
+13,
+24,
+3,
+2,
+4,
+14,
+23,
+2,
+18,
+8,
+24,
+3,
+15,
+2,
+10,
+21,
+19,
+7,
+8,
+23,
+8,
+5,
+8,
+11,
+14,
+31,
+38
+]
+]
+},
+{
+"text": "Teslimat adresiniz Atatürk Caddesi No: 12, Daire 5, Kadıköy, İstanbul olarak kaydedildi.",
+"before": "Teslimat adresiniz Atatürk Caddesi No: 12, Daire 5, Kadıköy, İstanbul olarak kaydedildi.",
+"spoken": "Teslimat adresiniz Atatürk Caddesi numara on iki, Daire beş, Kadıköy, İstanbul olarak kaydedildi.",
+"chunks": [
+"Teslimat adresiniz Atatürk Caddesi numara on iki, Daire beş, Kadıköy, İstanbul olarak kaydedildi."
+],
+"ids": [
+[
+26,
+8,
+24,
+17,
+14,
+18,
+3,
+26,
+2,
+3,
+7,
+23,
+8,
+24,
+14,
+19,
+14,
+31,
+2,
+3,
+26,
+3,
+26,
+28,
+23,
+16,
+2,
+5,
+3,
+7,
+7,
+8,
+24,
+14,
+2,
+19,
+27,
+18,
+3,
+23,
+3,
+2,
+20,
+19,
+2,
+14,
+16,
+14,
+39,
+2,
+7,
+3,
+14,
+23,
+8,
+2,
+4,
+8,
+25,
+39,
+2,
+16,
+3,
+7,
+13,
+16,
+21,
+30,
+39,
+2,
+14,
+24,
+26,
+3,
+19,
+4,
+27,
+17,
+2,
+20,
+17,
+3,
+23,
+3,
+16,
+2,
+16,
+3,
+30,
+7,
+8,
+7,
+14,
+17,
+7,
+14,
+38
+]
+]
+},
+{
+"text": "Bugün İstanbul'da hava parçalı bulutlu, sıcaklık 18 derece civarında. Akşam saatlerinde kuzeyden esen rüzgârın hızlanması ve gece boyunca hafif yağmur bekleniyor.",
+"before": "Bugün İstanbul'da hava parçalı bulutlu, sıcaklık 18 derece civarında. Akşam saatlerinde kuzeyden esen rüzgârın hızlanması ve gece boyunca hafif yağmur bekleniyor.",
+"spoken": "Bugün İstanbul'da hava parçalı bulutlu, sıcaklık on sekiz derece civarında. Akşam saatlerinde kuzeyden esen rüzgârın hızlanması ve gece boyunca hafif yağmur bekleniyor.",
+"chunks": [
+"Bugün İstanbul'da hava parçalı bulutlu, sıcaklık on sekiz derece civarında. Akşam saatlerinde kuzeyden esen rüzgârın hızlanması ve gece boyunca hafif yağmur bekleniyor."
+],
+"ids": [
+[
+4,
+27,
+10,
+28,
+19,
+2,
+14,
+24,
+26,
+3,
+19,
+4,
+27,
+17,
+44,
+7,
+3,
+2,
+12,
+3,
+29,
+3,
+2,
+22,
+3,
+23,
+6,
+3,
+17,
+13,
+2,
+4,
+27,
+17,
+27,
+26,
+17,
+27,
+39,
+2,
+24,
+13,
+5,
+3,
+16,
+17,
+13,
+16,
+2,
+20,
+19,
+2,
+24,
+8,
+16,
+14,
+31,
+2,
+7,
+8,
+23,
+8,
+5,
+8,
+2,
+5,
+14,
+29,
+3,
+23,
+13,
+19,
+7,
+3,
+38,
+2,
+3,
+16,
+25,
+3,
+18,
+2,
+24,
+3,
+3,
+26,
+17,
+8,
+23,
+14,
+19,
+7,
+8,
+2,
+16,
+27,
+31,
+8,
+30,
+7,
+8,
+19,
+2,
+8,
+24,
+8,
+19,
+2,
+23,
+28,
+31,
+10,
+35,
+23,
+13,
+19,
+2,
+12,
+13,
+31,
+17,
+3,
+19,
+18,
+3,
+24,
+13,
+2,
+29,
+8,
+2,
+10,
+8,
+5,
+8,
+2,
+4,
+20,
+30,
+27,
+19,
+5,
+3,
+2,
+12,
+3,
+9,
+14,
+9,
+2,
+30,
+3,
+11,
+18,
+27,
+23,
+2,
+4,
+8,
+16,
+17,
+8,
+19,
+14,
+30,
+20,
+23,
+38
+]
+]
+},
+{
+"text": "Kapadokya'ya ilk kez gidenler genellikle sabahın erken saatlerinde balonları izlemek için uyanır. Gün ağarırken yüzlerce renkli balon vadinin üzerinde yavaşça yükselir.",
+"before": "Kapadokya'ya ilk kez gidenler genellikle sabahın erken saatlerinde balonları izlemek için uyanır. Gün ağarırken yüzlerce renkli balon vadinin üzerinde yavaşça yükselir.",
+"spoken": "Kapadokya'ya ilk kez gidenler genellikle sabahın erken saatlerinde balonları izlemek için uyanır. Gün ağarırken yüzlerce renkli balon vadinin üzerinde yavaşça yükselir.",
+"chunks": [
+"Kapadokya'ya ilk kez gidenler genellikle sabahın erken saatlerinde balonları izlemek için uyanır. Gün ağarırken yüzlerce renkli balon vadinin üzerinde yavaşça yükselir."
+],
+"ids": [
+[
+16,
+3,
+22,
+3,
+7,
+20,
+16,
+30,
+3,
+44,
+30,
+3,
+2,
+14,
+17,
+16,
+2,
+16,
+8,
+31,
+2,
+10,
+14,
+7,
+8,
+19,
+17,
+8,
+23,
+2,
+10,
+8,
+19,
+8,
+17,
+17,
+14,
+16,
+17,
+8,
+2,
+24,
+3,
+4,
+3,
+12,
+13,
+19,
+2,
+8,
+23,
+16,
+8,
+19,
+2,
+24,
+3,
+3,
+26,
+17,
+8,
+23,
+14,
+19,
+7,
+8,
+2,
+4,
+3,
+17,
+20,
+19,
+17,
+3,
+23,
+13,
+2,
+14,
+31,
+17,
+8,
+18,
+8,
+16,
+2,
+14,
+6,
+14,
+19,
+2,
+27,
+30,
+3,
+19,
+13,
+23,
+38,
+2,
+10,
+28,
+19,
+2,
+3,
+11,
+3,
+23,
+13,
+23,
+16,
+8,
+19,
+2,
+30,
+28,
+31,
+17,
+8,
+23,
+5,
+8,
+2,
+23,
+8,
+19,
+16,
+17,
+14,
+2,
+4,
+3,
+17,
+20,
+19,
+2,
+29,
+3,
+7,
+14,
+19,
+14,
+19,
+2,
+28,
+31,
+8,
+23,
+14,
+19,
+7,
+8,
+2,
+30,
+3,
+29,
+3,
+25,
+6,
+3,
+2,
+30,
+28,
+16,
+24,
+8,
+17,
+14,
+23,
+38
+]
+]
+},
+{
+"text": "Türkiye'nin başkenti Ankara'dır. Cumhuriyet 29 Ekim 1923'te ilan edildi.",
+"before": "Türkiye'nin başkenti Ankara'dır. Cumhuriyet 29 Ekim 1923'te ilan edildi.",
+"spoken": "Türkiye'nin başkenti Ankara'dır. Cumhuriyet yirmi dokuz Ekim bin dokuz yüz yirmi üçte ilan edildi.",
+"chunks": [
+"Türkiye'nin başkenti Ankara'dır. Cumhuriyet yirmi dokuz Ekim bin dokuz yüz yirmi üçte ilan edildi."
+],
+"ids": [
+[
+26,
+28,
+23,
+16,
+14,
+30,
+8,
+44,
+19,
+14,
+19,
+2,
+4,
+3,
+25,
+16,
+8,
+19,
+26,
+14,
+2,
+3,
+19,
+16,
+3,
+23,
+3,
+44,
+7,
+13,
+23,
+38,
+2,
+5,
+27,
+18,
+12,
+27,
+23,
+14,
+30,
+8,
+26,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+7,
+20,
+16,
+27,
+31,
+2,
+8,
+16,
+14,
+18,
+2,
+4,
+14,
+19,
+2,
+7,
+20,
+16,
+27,
+31,
+2,
+30,
+28,
+31,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+28,
+6,
+26,
+8,
+2,
+14,
+17,
+3,
+19,
+2,
+8,
+7,
+14,
+17,
+7,
+14,
+38
+]
+]
+},
+{
+"text": "Lütfen telefonunuzu sessize alın ve yarınki toplantıya on dakika önce gelin.",
+"before": "Lütfen telefonunuzu sessize alın ve yarınki toplantıya on dakika önce gelin.",
+"spoken": "Lütfen telefonunuzu sessize alın ve yarınki toplantıya on dakika önce gelin.",
+"chunks": [
+"Lütfen telefonunuzu sessize alın ve yarınki toplantıya on dakika önce gelin."
+],
+"ids": [
+[
+17,
+28,
+26,
+9,
+8,
+19,
+2,
+26,
+8,
+17,
+8,
+9,
+20,
+19,
+27,
+19,
+27,
+31,
+27,
+2,
+24,
+8,
+24,
+24,
+14,
+31,
+8,
+2,
+3,
+17,
+13,
+19,
+2,
+29,
+8,
+2,
+30,
+3,
+23,
+13,
+19,
+16,
+14,
+2,
+26,
+20,
+22,
+17,
+3,
+19,
+26,
+13,
+30,
+3,
+2,
+20,
+19,
+2,
+7,
+3,
+16,
+14,
+16,
+3,
+2,
+21,
+19,
+5,
+8,
+2,
+10,
+8,
+17,
+14,
+19,
+38
+]
+]
+},
+{
+"text": "KVKK'ya göre 04.12.2008 tarihinde saat 14:30'da 0532 123 45 67 numarasını aradım.",
+"before": "KVKK'ya göre dört Aralık iki bin sekiz tarihinde saat on dört otuzda 0532 123 45 67 numarasını aradım.",
+"spoken": "ke ve ke kaya göre dört Aralık iki bin sekiz tarihinde saat on dört otuzda sıfır beş yüz otuz iki yüz yirmi üç kırk beş altmış yedi numarasını aradım.",
+"chunks": [
+"ke ve ke kaya göre dört Aralık iki bin sekiz tarihinde saat on dört otuzda sıfır beş yüz otuz iki yüz yirmi üç kırk beş altmış yedi numarasını aradım."
+],
+"ids": [
+[
+16,
+8,
+2,
+29,
+8,
+2,
+16,
+8,
+2,
+16,
+3,
+30,
+3,
+2,
+10,
+21,
+23,
+8,
+2,
+7,
+21,
+23,
+26,
+2,
+3,
+23,
+3,
+17,
+13,
+16,
+2,
+14,
+16,
+14,
+2,
+4,
+14,
+19,
+2,
+24,
+8,
+16,
+14,
+31,
+2,
+26,
+3,
+23,
+14,
+12,
+14,
+19,
+7,
+8,
+2,
+24,
+3,
+3,
+26,
+2,
+20,
+19,
+2,
+7,
+21,
+23,
+26,
+2,
+20,
+26,
+27,
+31,
+7,
+3,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+4,
+8,
+25,
+2,
+30,
+28,
+31,
+2,
+20,
+26,
+27,
+31,
+2,
+14,
+16,
+14,
+2,
+30,
+28,
+31,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+28,
+6,
+2,
+16,
+13,
+23,
+16,
+2,
+4,
+8,
+25,
+2,
+3,
+17,
+26,
+18,
+13,
+25,
+2,
+30,
+8,
+7,
+14,
+2,
+19,
+27,
+18,
+3,
+23,
+3,
+24,
+13,
+19,
+13,
+2,
+3,
+23,
+3,
+7,
+13,
+18,
+38
+]
+]
+},
+{
+"text": "HDMI 2.1 ve 65W şarj, 5000 mAh pil, 128 GB.",
+"before": "HDMI 2 nokta 1 ve 65 vat şarj, 5000 miliamper saat pil, 128 gigabayt.",
+"spoken": "he de me i iki nokta bir ve altmış beş vat şarj, beş bin miliamper saat pil, yüz yirmi sekiz gigabayt.",
+"chunks": [
+"he de me i iki nokta bir ve altmış beş vat şarj, beş bin miliamper saat pil, yüz yirmi sekiz gigabayt."
+],
+"ids": [
+[
+12,
+8,
+2,
+7,
+8,
+2,
+18,
+8,
+2,
+14,
+2,
+14,
+16,
+14,
+2,
+19,
+20,
+16,
+26,
+3,
+2,
+4,
+14,
+23,
+2,
+29,
+8,
+2,
+3,
+17,
+26,
+18,
+13,
+25,
+2,
+4,
+8,
+25,
+2,
+29,
+3,
+26,
+2,
+25,
+3,
+23,
+15,
+39,
+2,
+4,
+8,
+25,
+2,
+4,
+14,
+19,
+2,
+18,
+14,
+17,
+14,
+3,
+18,
+22,
+8,
+23,
+2,
+24,
+3,
+3,
+26,
+2,
+22,
+14,
+17,
+39,
+2,
+30,
+28,
+31,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+24,
+8,
+16,
+14,
+31,
+2,
+10,
+14,
+10,
+3,
+4,
+3,
+30,
+26,
+38
+]
+]
+},
+{
+"text": "L beden tişört, XL boy ceket.",
+"before": "el beden tişört, iks el boy ceket.",
+"spoken": "el beden tişört, iks el boy ceket.",
+"chunks": [
+"el beden tişört, iks el boy ceket."
+],
+"ids": [
+[
+8,
+17,
+2,
+4,
+8,
+7,
+8,
+19,
+2,
+26,
+14,
+25,
+21,
+23,
+26,
+39,
+2,
+14,
+16,
+24,
+2,
+8,
+17,
+2,
+4,
+20,
+30,
+2,
+5,
+8,
+16,
+8,
+26,
+38
+]
+]
+},
+{
+"text": "3. kat, 5-7 Mart arası, ₺1.250,50 ödendi.",
+"before": "üçüncü kat, 5 ila 7 Mart arası, 1250,50 TL ödendi.",
+"spoken": "üçüncü kat, beş ila yedi Mart arası, bin iki yüz elli Türk lirası elli kuruş ödendi.",
+"chunks": [
+"üçüncü kat, beş ila yedi Mart arası, bin iki yüz elli Türk lirası elli kuruş ödendi."
+],
+"ids": [
+[
+28,
+6,
+28,
+19,
+5,
+28,
+2,
+16,
+3,
+26,
+39,
+2,
+4,
+8,
+25,
+2,
+14,
+17,
+3,
+2,
+30,
+8,
+7,
+14,
+2,
+18,
+3,
+23,
+26,
+2,
+3,
+23,
+3,
+24,
+13,
+39,
+2,
+4,
+14,
+19,
+2,
+14,
+16,
+14,
+2,
+30,
+28,
+31,
+2,
+8,
+17,
+17,
+14,
+2,
+26,
+28,
+23,
+16,
+2,
+17,
+14,
+23,
+3,
+24,
+13,
+2,
+8,
+17,
+17,
+14,
+2,
+16,
+27,
+23,
+27,
+25,
+2,
+21,
+7,
+8,
+19,
+7,
+14,
+38
+]
+]
+},
+{
+"text": "Wi-Fi şifresi A1 B2; ODTÜ'de NATO toplantısı.",
+"before": "Wi-Fi şifresi a 1 be 2; ODTÜ'de NATO toplantısı.",
+"spoken": "vayfay şifresi a bir be iki; odtüde nato toplantısı.",
+"chunks": [
+"vayfay şifresi a bir be iki; odtüde nato toplantısı."
+],
+"ids": [
+[
+29,
+3,
+30,
+9,
+3,
+30,
+2,
+25,
+14,
+9,
+23,
+8,
+24,
+14,
+2,
+3,
+2,
+4,
+14,
+23,
+2,
+4,
+8,
+2,
+14,
+16,
+14,
+40,
+2,
+20,
+7,
+26,
+28,
+7,
+8,
+2,
+19,
+3,
+26,
+20,
+2,
+26,
+20,
+22,
+17,
+3,
+19,
+26,
+13,
+24,
+13,
+38
+]
+]
+},
+{
+"text": "12345678901234567890 numaralı kod.",
+"before": "123 456 789 012 345 678 90 numaralı kod.",
+"spoken": "yüz yirmi üç dört yüz elli altı yedi yüz seksen dokuz sıfır on iki üç yüz kırk beş altı yüz yetmiş sekiz doksan numaralı kod.",
+"chunks": [
+"yüz yirmi üç dört yüz elli altı yedi yüz seksen dokuz sıfır on iki üç yüz kırk beş altı yüz yetmiş sekiz doksan numaralı kod."
+],
+"ids": [
+[
+30,
+28,
+31,
+2,
+30,
+14,
+23,
+18,
+14,
+2,
+28,
+6,
+2,
+7,
+21,
+23,
+26,
+2,
+30,
+28,
+31,
+2,
+8,
+17,
+17,
+14,
+2,
+3,
+17,
+26,
+13,
+2,
+30,
+8,
+7,
+14,
+2,
+30,
+28,
+31,
+2,
+24,
+8,
+16,
+24,
+8,
+19,
+2,
+7,
+20,
+16,
+27,
+31,
+2,
+24,
+13,
+9,
+13,
+23,
+2,
+20,
+19,
+2,
+14,
+16,
+14,
+2,
+28,
+6,
+2,
+30,
+28,
+31,
+2,
+16,
+13,
+23,
+16,
+2,
+4,
+8,
+25,
+2,
+3,
+17,
+26,
+13,
+2,
+30,
+28,
+31,
+2,
+30,
+8,
+26,
+18,
+14,
+25,
+2,
+24,
+8,
+16,
+14,
+31,
+2,
+7,
+20,
+16,
+24,
+3,
+19,
+2,
+19,
+27,
+18,
+3,
+23,
+3,
+17,
+13,
+2,
+16,
+20,
+7,
+38
+]
+]
+},
+{
+"text": "xxxxxxxxxxxxxxxxxxxx, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, bitti.",
+"before": "xxxxxxxxxxxxxxxxxxxx, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, bitti.",
+"spoken": "xxxxxxxxxxxxxxxxxxxx, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, bitti.",
+"chunks": [
+"xxxxxxxxxxxxxxxxxxxx, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle,",
+"çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle, çok uzun bir cümle,",
+"çok uzun bir cümle, çok uzun bir cümle, bitti."
+],
+"ids": [
+[
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+33,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39
+],
+[
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39
+],
+[
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+6,
+20,
+16,
+2,
+27,
+31,
+27,
+19,
+2,
+4,
+14,
+23,
+2,
+5,
+28,
+18,
+17,
+8,
+39,
+2,
+4,
+14,
+26,
+26,
+14,
+38
+]
+]
+},
+{
+"text": "   ",
+"before": "   ",
+"spoken": "",
+"chunks": [],
+"ids": []
+},
+{
+"text": "Merhaba!  Nasılsın?\nİyiyim… Sen?",
+"before": "Merhaba!  Nasılsın?\nİyiyim… Sen?",
+"spoken": "Merhaba! Nasılsın? İyiyim… Sen?",
+"chunks": [
+"Merhaba! Nasılsın? İyiyim… Sen?"
+],
+"ids": [
+[
+18,
+8,
+23,
+12,
+3,
+4,
+3,
+42,
+2,
+19,
+3,
+24,
+13,
+17,
+24,
+13,
+19,
+43,
+2,
+14,
+30,
+14,
+30,
+14,
+18,
+2,
+24,
+8,
+19,
+43
+]
+]
+}
+],
+"after": [
+{
+"text": "KDV'si 18",
+"after": "ke de vesi on sekiz"
+},
+{
+"text": "ANKARA'da WiFi",
+"after": "a ne ke a re ada vayfay"
+},
+{
+"text": "TÜBİTAK 3'te",
+"after": "tübitak üçte"
+},
+{
+"text": "a/b & c + d",
+"after": "a b ve c artı d"
+},
+{
+"text": "ÇĞŞ ve İÜÖ",
+"after": "çe yumuşak ge şe ve i ü ö"
+}
+],
+"numbers": {
+"0": "sıfır",
+"1": "bir",
+"10": "on",
+"11": "on bir",
+"100": "yüz",
+"101": "yüz bir",
+"999": "dokuz yüz doksan dokuz",
+"1000": "bin",
+"1001": "bin bir",
+"2026": "iki bin yirmi altı",
+"10000": "on bin",
+"100000": "yüz bin",
+"1000000": "bir milyon",
+"1001001": "bir milyon bin bir",
+"999999999999": "dokuz yüz doksan dokuz milyar dokuz yüz doksan dokuz milyon dokuz yüz doksan dokuz bin dokuz yüz doksan dokuz",
+"1000000000000007": "bin trilyon yedi"
+},
+"digits": {
+"0": "sıfır",
+"00": "sıfır sıfır",
+"0850": "sıfır sekiz yüz elli",
+"05": "sıfır beş",
+"0000": "sıfır sıfır sıfır sıfır"
+}
+}

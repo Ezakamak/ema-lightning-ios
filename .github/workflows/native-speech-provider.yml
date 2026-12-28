@@ -18,8 +18,22 @@ on:
         description: Only capture App Store Connect review screenshots of the tip sheet and the three purchase sheets (local StoreKit configuration) and skip every other job.
         type: boolean
         default: false
+      focused_tests:
+        description: Run only these tests on the simulator and skip every other job, e.g. "EMAIntegrationTests/NativeEngineRouteTests SpeechUITests/DesignScreenshotTests"; "build" only compiles. For quick feedback; never a replacement for the full run.
+        type: string
+        default: ''
+      focused_devices:
+        description: JSON list of simulator device names for focused_tests (created when missing)
+        type: string
+        default: '["iPhone 17 Pro"]'
+      focused_ios:
+        description: iOS version for focused_tests. 18.6 checks the look and behaviour without Liquid Glass.
+        type: choice
+        options: ['26.5', '18.6']
+        default: '26.5'
 concurrency:
-  group: native-speech-${{ github.ref }}
+  # A focused run never cancels the full run of the same branch, or another focused run.
+  group: native-speech-${{ github.ref }}-${{ inputs.focused_tests && github.run_id || 'full' }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -27,24 +41,50 @@ defaults:
   run:
     shell: bash
 env:
-  EMA_VERSION: 1.3.0
+  EMA_VERSION: 1.4.1
 jobs:
   repository:
     name: Repository validation
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with: { persist-credentials: false }
       - run: python3 scripts/check-repository.py
+      - run: python3 scripts/check-test-results.py --coverage
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - name: Existing Studio engine regression (JS pipeline, text preparation, scale)
-        run: node --test tests/test-text-preparation.mjs tests/test-pronunciation-scale.mjs
+        run: node --test tests/test-text-preparation.mjs tests/test-pronunciation-scale.mjs tests/test-enpe-text.mjs
+
+  webkit-engines:
+    name: In-app engines in Chromium (EMA, Enpe, Antalia; WebAssembly preflight, progress watchdog)
+    if: ${{ !inputs.audit_probe && !inputs.focused_tests }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - run: python -m pip install playwright==1.58.0
+      - run: python -m playwright install --with-deps chromium
+      - name: Optional voice packs (pinned, size and SHA-256 verified)
+        run: |
+          python3 scripts/voicepack/fetch_antalia.py --samples
+          python3 scripts/voicepack/fetch_enpe.py
+      - name: Bundled EMA in the browser (dictionary, cancellation, progress events, no-WebAssembly refusal)
+        run: python tests/test_offline_engine.py
+      - name: Enpe and Antalia through the bridge and their Workers (stage order, progress events)
+        run: python tests/test_alt_voices_browser.py
+      - name: Antalia pipeline against the published reference audio
+        run: node tests/test-antalia-pipeline.mjs
 
   enpe-coreml:
     name: Enpe Core ML conversion + file manifest (runner timing only on request)
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -93,7 +133,7 @@ jobs:
 
   native-linux:
     name: Native core on Linux (real ONNX models)
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -116,14 +156,27 @@ jobs:
           node tests/test-normalizer-parity.mjs Native/EMANormalizerFFI/target/release/examples/parity build/normalizer-parity.json
       - name: ONNX Runtime (pinned, checksum verified)
         run: scripts/fetch-onnxruntime-linux.sh "$PWD/build/ort-linux"
+      - name: Yazgı-TTS-1 pack (pinned, size + SHA-256 verified)
+        run: scripts/voicepack/fetch-yazgi-pack.sh "$PWD/build/yazgi-pack"
       - name: System libraries for Swift on Linux
         run: sudo apt-get update && sudo apt-get install -y libxml2 libcurl4
       - name: Swift toolchain
         uses: SwiftyLab/setup-swift@latest
         with: { swift-version: '6.1' }
-      - name: Swift tests (parity vs recorded Studio reference, stream, SSML, snapshot)
+      - name: SpeechCore tests on Linux (engine failure advice, time budget, audiobook, pronunciation)
+        run: swift test --package-path Packages/SpeechCore 2>&1 | tee build/speechcore-test.log
+      - name: Optional voice packs (pinned, SHA-256 verified) and their JavaScript reference output
+        run: |
+          python3 scripts/voicepack/fetch_antalia.py --samples
+          python3 scripts/voicepack/fetch_enpe.py
+          npm install --prefix build/ort-node --ignore-scripts --no-audit --no-fund onnxruntime-node@1.30.0
+          node scripts/voicepack/make-parity-reference.mjs --check
+          node scripts/voicepack/make-parity-reference.mjs --audio
+      - name: Swift tests (parity vs recorded Studio reference and optional voices, Yazgı, stream, SSML, snapshot)
         env:
+          EMA_REQUIRE_PACKS: '1'
           EMA_REPO_ROOT: ${{ github.workspace }}
+          YAZGI_PACK_DIR: ${{ github.workspace }}/build/yazgi-pack
           LD_LIBRARY_PATH: ${{ github.workspace }}/build/ort-linux
         run: |
           cd Packages/EMANativeCore
@@ -153,7 +206,7 @@ jobs:
 
   ios:
     name: iOS build, extension embedding, simulator tests
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -195,8 +248,8 @@ jobs:
           path: build/*.log
 
   simulator-tests:
-    name: Simulator speech provider and accessibility tests
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    name: Simulator tests of engines, player, import and speech provider
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 60
     needs: enpe-coreml
@@ -221,7 +274,8 @@ jobs:
             scripts/fetch-onnxruntime.sh
             scripts/build-normalizer-xcframework.sh
           fi
-      - name: Provider Audio Unit and accessibility audit tests
+      # Ad hoc signing embeds the entitlements: without it the App Group (shared voices, dictionary) does not exist.
+      - name: Integration tests
         env:
           EMA_SIMULATOR_RUNTIME: iOS-26-2
           TEST_RUNNER_EMA_COREML_PACK_DIR: ${{ github.workspace }}/build/enpe-coreml-pack
@@ -230,11 +284,12 @@ jobs:
           python3 scripts/boot-sync-simulator.py 2>&1 | tee build/simulator-boot.log
           device=$(cat build/simulator-id)
           xcodebuild test -project EMALightning.xcodeproj -scheme EMALightning -destination "platform=iOS Simulator,id=$device" \
-            -only-testing:EMAIntegrationTests/AudiobookIntegrationTests -only-testing:EMAIntegrationTests/DocumentImportFixtureTests -only-testing:EMAIntegrationTests/RenderCostMeasurementTests -only-testing:EMAIntegrationTests/LongTextQuickModeTests -only-testing:EMAIntegrationTests/VoicePackStoreTests -only-testing:EMAIntegrationTests/StreamingPlaybackTests -only-testing:EMAIntegrationTests/EnpeCoreMLTests -only-testing:EMAIntegrationTests/EnpeCoreMLProductionTests -only-testing:EMAIntegrationTests/OptionalVoiceEndToEndTests -only-testing:EMAIntegrationTests/SpeechProviderTests -only-testing:EMAIntegrationTests/SystemSpeechPathTests -only-testing:EMAIntegrationTests/TipJarStoreKitTests -only-testing:SpeechUITests/AccessibilityUITests \
+            -only-testing:EMAIntegrationTests/EMAIntegrationTests -only-testing:EMAIntegrationTests/AudiobookIntegrationTests -only-testing:EMAIntegrationTests/DocumentImportFixtureTests -only-testing:EMAIntegrationTests/RenderCostMeasurementTests -only-testing:EMAIntegrationTests/LongTextQuickModeTests -only-testing:EMAIntegrationTests/VoicePackStoreTests -only-testing:EMAIntegrationTests/StreamingPlaybackTests -only-testing:EMAIntegrationTests/PlayerTests -only-testing:EMAIntegrationTests/NativeEngineRouteTests -only-testing:EMAIntegrationTests/UpgradeTests -only-testing:EMAIntegrationTests/ReadingFlowTests -only-testing:EMAIntegrationTests/EnpeCoreMLTests -only-testing:EMAIntegrationTests/EnpeCoreMLProductionTests -only-testing:EMAIntegrationTests/OptionalVoiceEndToEndTests -only-testing:EMAIntegrationTests/SpeechProviderTests -only-testing:EMAIntegrationTests/ProviderAudioUnitTests -only-testing:EMAIntegrationTests/SystemSpeechPathTests -only-testing:EMAIntegrationTests/TipJarStoreKitTests \
             -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240 -parallel-testing-enabled NO \
-            CODE_SIGNING_ALLOWED=NO -resultBundlePath build/NativeSimulator.xcresult 2>&1 | tee build/simulator-tests.log
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES -resultBundlePath build/NativeSimulator.xcresult 2>&1 | tee build/simulator-tests.log
           grep -E "Test Case .*(passed|failed|skipped)" build/simulator-tests.log || true
-          grep -E "IMPORT-FIXTURE|PDFKIT-RAW|RENDER-COST|ENPE-|STREAM-|COREML-|TIPJAR-" build/simulator-tests.log || true
+          grep -E "IMPORT-FIXTURE|PDFKIT-RAW|RENDER-COST|ENPE-|STREAM-|COREML-|TIPJAR-|NATIVE-ROUTE" build/simulator-tests.log || true
+          python3 scripts/check-test-results.py build/simulator-tests.log
           grep -q "COREML-PARITY" build/simulator-tests.log || { echo "::error::the Core ML parity test did not run (skipped or missing)"; exit 1; }
       - name: Collect provider and system speech logs
         if: always()
@@ -256,9 +311,58 @@ jobs:
             build/simulator-boot.log
             build/provider-log.txt
 
+  simulator-ui:
+    name: UI and accessibility tests (${{ matrix.device }})
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
+    runs-on: macos-26
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ['iPhone 15 Pro Max', 'iPhone SE (3rd generation)']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - run: sudo xcode-select -s /Applications/Xcode_26.5.app/Contents/Developer
+      - name: Cache native frameworks (shared key)
+        id: native-cache
+        uses: actions/cache@v4
+        with:
+          path: Packages/EMANativeCore/Vendor
+          key: native-vendor-${{ runner.os }}-${{ hashFiles('scripts/fetch-onnxruntime.sh', 'scripts/build-normalizer-xcframework.sh', 'Native/EMANormalizerFFI/Cargo.lock', 'Native/EMANormalizerFFI/Cargo.toml', 'Native/EMANormalizerFFI/src/**', 'Native/EMANormalizerFFI/rust-toolchain.toml') }}
+      - name: Native dependencies
+        run: |
+          scripts/prepare-assets.sh
+          if [ '${{ steps.native-cache.outputs.cache-hit }}' != 'true' ]; then
+            scripts/fetch-onnxruntime.sh
+            scripts/build-normalizer-xcframework.sh
+          fi
+      - name: Reading, library, voices, books and accessibility audits
+        env:
+          EMA_SIMULATOR_RUNTIME: iOS-26-5
+          EMA_SIMULATOR_DEVICE: ${{ matrix.device }}
+        run: |
+          mkdir -p build
+          python3 scripts/boot-sync-simulator.py 2>&1 | tee build/ui-boot.log
+          device=$(cat build/simulator-id)
+          xcodebuild test -project EMALightning.xcodeproj -scheme EMALightning -destination "platform=iOS Simulator,id=$device" \
+            -only-testing:SpeechUITests/SpeechUITests -only-testing:SpeechUITests/DynamicTypeLayoutUITests -only-testing:SpeechUITests/AccessibilityUITests \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 420 -parallel-testing-enabled NO \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES -resultBundlePath build/UITests.xcresult 2>&1 | tee build/ui-tests.log
+          grep -E "Test Case .*(passed|failed|skipped)" build/ui-tests.log || true
+          python3 scripts/check-test-results.py build/ui-tests.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-tests-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: |
+            build/UITests.xcresult
+            build/ui-tests.log
+            build/ui-boot.log
+
   ipad-accessibility:
     name: iPad simulator accessibility and layout tests
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -288,7 +392,7 @@ jobs:
           device=$(cat build/simulator-id)
           xcodebuild test -project EMALightning.xcodeproj -scheme EMALightning -destination "platform=iOS Simulator,id=$device" \
             -only-testing:SpeechUITests/AccessibilityUITests \
-            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 300 -parallel-testing-enabled NO \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 420 -parallel-testing-enabled NO \
             CODE_SIGNING_ALLOWED=NO -resultBundlePath build/IPadAccessibility.xcresult 2>&1 | tee build/ipad-tests.log
           grep -E "Test Case .*(passed|failed|skipped)" build/ipad-tests.log || true
       - uses: actions/upload-artifact@v4
@@ -302,7 +406,7 @@ jobs:
 
   ipa:
     name: Unsigned device IPA with embedded extension
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 60
     steps:
@@ -320,7 +424,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: unsigned-ipa-1.3.0
+          name: unsigned-ipa-${{ env.EMA_VERSION }}
           path: |
             build/*.ipa
             build/SHA256SUMS
@@ -329,7 +433,7 @@ jobs:
 
   speech-extension-probe:
     name: Apple speech extension declarations
-    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ !inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 20
     defaults:
@@ -376,7 +480,7 @@ jobs:
 
   audit-probe:
     name: Dynamic Type audit probe (diagnostic)
-    if: ${{ inputs.audit_probe && !inputs.tip_screenshots }}
+    if: ${{ inputs.audit_probe && !inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 75
     steps:
@@ -421,7 +525,7 @@ jobs:
 
   tip-screenshots:
     name: Tip jar review screenshots (simulator, local StoreKit configuration)
-    if: ${{ inputs.tip_screenshots }}
+    if: ${{ inputs.tip_screenshots && !inputs.focused_tests }}
     runs-on: macos-26
     timeout-minutes: 45
     steps:
@@ -463,3 +567,79 @@ jobs:
           path: |
             build/tip-screenshots
             build/tip-tests.log
+
+  focused:
+    name: Focused simulator tests (${{ matrix.device }}, iOS ${{ inputs.focused_ios || '26.5' }})
+    if: ${{ inputs.focused_tests }}
+    runs-on: ${{ inputs.focused_ios == '18.6' && 'macos-15' || 'macos-26' }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        device: ${{ fromJSON(inputs.focused_devices || '["iPhone 17 Pro"]') }}
+    env:
+      FOCUSED_TESTS: ${{ inputs.focused_tests }}
+      # Both toolchains have an iOS 26 SDK; only the older image still has iOS 18 simulators.
+      DEVELOPER_DIR: ${{ inputs.focused_ios == '18.6' && '/Applications/Xcode_26.3.app' || '/Applications/Xcode_26.5.app' }}/Contents/Developer
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with: { persist-credentials: false }
+      - name: Cache native frameworks (shared key)
+        id: native-cache
+        uses: actions/cache@v4
+        with:
+          path: Packages/EMANativeCore/Vendor
+          key: native-vendor-${{ runner.os }}-${{ hashFiles('scripts/fetch-onnxruntime.sh', 'scripts/build-normalizer-xcframework.sh', 'Native/EMANormalizerFFI/Cargo.lock', 'Native/EMANormalizerFFI/Cargo.toml', 'Native/EMANormalizerFFI/src/**', 'Native/EMANormalizerFFI/rust-toolchain.toml') }}
+      - name: Native dependencies
+        run: |
+          xcodebuild -version
+          scripts/prepare-assets.sh
+          if [ '${{ steps.native-cache.outputs.cache-hit }}' != 'true' ]; then
+            scripts/fetch-onnxruntime.sh
+            scripts/build-normalizer-xcframework.sh
+          fi
+      - name: Compile only
+        if: ${{ inputs.focused_tests == 'build' }}
+        run: |
+          set -o pipefail
+          mkdir -p build
+          xcodebuild build-for-testing -project EMALightning.xcodeproj -scheme EMALightning -destination 'generic/platform=iOS Simulator' \
+            -IDEBuildingContinueBuildingAfterErrors=YES ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | tee build/focused-tests.log
+      - name: Run the requested tests
+        if: ${{ inputs.focused_tests != 'build' }}
+        env:
+          EMA_SIMULATOR_RUNTIME: ${{ inputs.focused_ios == '18.6' && 'iOS-18-6' || 'iOS-26-5' }}
+          EMA_SIMULATOR_DEVICE: ${{ matrix.device }}
+          TEST_RUNNER_UI_SCREENSHOT_DIR: ${{ github.workspace }}/build/screenshots
+        run: |
+          set -o pipefail
+          mkdir -p build/screenshots
+          python3 scripts/boot-sync-simulator.py 2>&1 | tee build/focused-boot.log
+          device=$(cat build/simulator-id)
+          xcrun simctl status_bar "$device" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+          only=()
+          for name in $FOCUSED_TESTS; do
+            [[ "$name" =~ ^[A-Za-z0-9_/]+$ ]] || { echo "::error::unexpected test name $name"; exit 1; }
+            only+=("-only-testing:$name")
+          done
+          # Ad hoc simulator signing embeds the entitlements: without it the App Group (shared voices, dictionary) does not exist.
+          xcodebuild test -project EMALightning.xcodeproj -scheme EMALightning -destination "platform=iOS Simulator,id=$device" \
+            "${only[@]}" -test-timeouts-enabled YES -maximum-test-execution-time-allowance 600 -parallel-testing-enabled NO \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=YES -resultBundlePath build/Focused.xcresult 2>&1 | tee build/focused-tests.log
+      - name: Results
+        if: always()
+        run: |
+          grep -E "Test Case .*(passed|failed|skipped)|: error:|\*\* (TEST|BUILD)" build/focused-tests.log | sort -u | head -200 || true
+          device=$(cat build/simulator-id 2>/dev/null || true)
+          [ -n "$device" ] && xcrun simctl spawn "$device" log show --last 40m --info --debug --style compact \
+            --predicate 'subsystem == "net.ekatech.ema-lightning-ios.speechprovider" OR process == "EMASpeechProvider" OR eventMessage CONTAINS[c] "EMASpeechProvider"' > build/provider-log.txt 2>&1 || true
+          ls -R build/screenshots 2>/dev/null | head -100 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: focused-${{ strategy.job-index }}
+          path: |
+            build/screenshots
+            build/focused-tests.log
+            build/focused-boot.log
+            build/provider-log.txt

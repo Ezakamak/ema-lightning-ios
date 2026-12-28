@@ -170,7 +170,7 @@ final class TextDecodingEdgeCaseTests: XCTestCase {
         for error in [DocumentImportError.noText, .corruptPDF, .lockedPDF, .tooLong(ImportLimits.maximumCharacters), .tooLarge(16), .empty] {
             XCTAssertFalse((error.errorDescription ?? "").isEmpty)
         }
-        XCTAssertTrue(DocumentImportError.noText.errorDescription!.contains("OCR yok"))
+        XCTAssertTrue(DocumentImportError.noText.errorDescription!.contains("taranmış resimse uygulama onları okuyamaz"))
     }
 }
 

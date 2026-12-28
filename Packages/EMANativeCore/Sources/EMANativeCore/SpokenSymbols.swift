@@ -32,7 +32,7 @@ public enum SpokenSymbols {
     public static func reading(forSingle text: String) -> String? {
         let trimmed = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.subtracting(CharacterSet(charactersIn: " ")))
         guard trimmed.count == 1, let ch = trimmed.first else { return nil }
-        return name(for: ch)
+        return reading(for: ch)
     }
 
     public static func name(for ch: Character) -> String? {
@@ -42,25 +42,51 @@ public enum SpokenSymbols {
         return symbols[ch]
     }
 
-    /// Whether the text contains no letter or digit at all (punctuation-only requests).
-    public static func isSymbolOnly(_ text: String) -> Bool {
-        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !t.isEmpty && t.unicodeScalars.allSatisfy { !CharacterSet.alphanumerics.contains($0) }
+    private static let marks: [Unicode.Scalar: String] = [
+        "\u{0302}": "şapkalı", "\u{0301}": "aksanlı", "\u{0300}": "ters aksanlı", "\u{0303}": "tildeli", "\u{0308}": "iki noktalı",
+        "\u{0327}": "çengelli", "\u{030C}": "ters şapkalı", "\u{030A}": "halkalı", "\u{0307}": "noktalı",
+    ]
+
+    /// Never empty for a visible character: a listener who moves to it must hear something. Characters without any form
+    /// (zero-width space, direction marks) stay silent; web pages put them into labels that are meant to be empty.
+    public static func reading(for ch: Character) -> String {
+        if let known = name(for: ch) ?? SymbolNames.name(for: ch) { return known }
+        if ch.unicodeScalars.allSatisfy({ $0.properties.isDefaultIgnorableCodePoint || $0.properties.generalCategory == .control }) { return "" }
+        if ch.isWhitespace { return "boşluk" }
+        // "â" → "şapkalı a", "é" → "aksanlı e"
+        let parts = Array(String(ch).decomposedStringWithCanonicalMapping.unicodeScalars)
+        if parts.count > 1, let base = name(for: Character(parts[0])) { return (parts.dropFirst().compactMap { marks[$0] }.first ?? "işaretli") + " " + base }
+        return ch.isLetter ? "yabancı harf" : "simge"
     }
 
-    /// Spell-out of a run (SSML say-as characters / spell-out): each grapheme read separately.
+    /// Whether the text contains no letter or digit at all (punctuation-only requests). The selectors inside emoji count as
+    /// neither; a digit with a keycap is a digit.
+    public static func isSymbolOnly(_ text: String) -> Bool {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !t.isEmpty && t.unicodeScalars.allSatisfy { !CharacterSet.alphanumerics.contains($0) || $0 == "\u{FE0F}" || $0 == "\u{FE0E}" }
+    }
+
+    /// Spell-out of a run (SSML say-as characters / spell-out): each grapheme read separately, a lone space by its name.
     public static func spell(_ text: String) -> String {
-        text.compactMap { ch -> String? in
-            if ch == " " { return nil }
-            return name(for: ch)
-        }.joined(separator: ", ")
+        if text.count == 1, let only = text.first { return reading(for: only) }
+        return text.compactMap { $0.isWhitespace ? nil : reading(for: $0) }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
-    /// Digits read one by one (say-as digits).
+    /// Digits read one by one (say-as digits); text without a digit is read as it is.
     public static func digitsByDigit(_ text: String) -> String {
-        text.compactMap { digits[$0] }.joined(separator: " ")
+        let spoken = text.compactMap { digits[$0] }.joined(separator: " ")
+        return spoken.isEmpty ? text : spoken
     }
-    /// Reading for a punctuation-only request such as "..." or "?!".
+    /// Reading for a punctuation-only request such as "?!" or "👍". Long runs ("=====", "😂😂😂") are counted, not repeated.
     public static func readSymbols(_ text: String) -> String {
-        text.compactMap { name(for: $0) }.joined(separator: ", ")
+        var runs: [(name: String, count: Int)] = []
+        for ch in text where !ch.isWhitespace {
+            let name = reading(for: ch)
+            if name.isEmpty { continue }
+            if runs.last?.name == name { runs[runs.count - 1].count += 1 } else { runs.append((name, 1)) }
+        }
+        return runs.flatMap { $0.count > 2 ? ["\($0.count) \($0.name)"] : [String](repeating: $0.name, count: $0.count) }.joined(separator: ", ")
     }
+
+    /// A request that is one space and nothing else: somebody moves through a text character by character.
+    static func isSingleSpace(_ text: String) -> Bool { text == " " || text == "\u{A0}" }
 }

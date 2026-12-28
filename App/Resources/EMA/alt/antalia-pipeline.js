@@ -42,12 +42,15 @@ export async function loadAntalia(ort, get, stage = () => {}) {
 }
 
 /** Raw text -> { audio: Float32Array (48 kHz mono, EQ + de-esser + limiter applied), modelText, chunks }. */
-export async function renderAntalia({ engine, frontend }, text, { pronunciations = [], seed = 0, steps, speed } = {}) {
+export async function renderAntalia({ engine, frontend }, text, { pronunciations = [], seed = 0, steps, speed,
+                                                                  onModelText = () => {}, onChunk = () => {} } = {}) {
   const modelText = frontend.modelText(applyPronunciations(text, pronunciations));
+  onModelText(modelText);
   const parts = [];
   let length = 0, chunks = 0;
   for await (const { audio, count } of speak(engine, modelText, { seed, steps, speed })) {
     parts.push(audio); length += audio.length; chunks = count;
+    onChunk(parts.length, count);
   }
   const audio = new Float32Array(length);
   let offset = 0;

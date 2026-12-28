@@ -58,11 +58,12 @@ enum DocumentImporter {
         guard data.count <= limit else { throw DocumentImportError.tooLarge(limit / 1_048_576) }
         let decoded = try TextDecoding.decode(data)
         var text = TextCleaning.normalize(decoded.text).trimmingCharacters(in: .whitespacesAndNewlines)
-        var warnings = ["Kodlama: \(decoded.encodingName)"]
+        // Only a guess about the letters is worth a word: UTF-8 is certain.
+        var warnings = decoded.encodingName.hasPrefix("UTF") ? [] : ["Türkçe harfler bozuk görünüyorsa dosyayı UTF-8 olarak kaydedip yeniden aç."]
         let stripped = ProjectGutenberg.strip(text)
-        if stripped.removed { text = stripped.text; warnings.append("Project Gutenberg başlık ve lisans metni çıkarıldı (kitap metni korundu).") }
+        if stripped.removed { text = stripped.text; warnings.append("Baştaki ve sondaki Project Gutenberg lisans yazısı çıkarıldı.") }
         guard !text.isEmpty else { throw DocumentImportError.empty }
-        return ImportedDocument(title: fallbackTitle, chapters: [ImportedChapter(id: 0, title: "Metin", text: text)], warnings: warnings)
+        return ImportedDocument(title: fallbackTitle, chapters: [ImportedChapter(id: 0, title: "Kitabın tamamı", text: text)], warnings: warnings)
     }
 
     private static func readEPUB(url: URL, fallbackTitle: String) throws -> ImportedDocument {
@@ -106,7 +107,7 @@ enum DocumentImporter {
         let cleaned = PDFPageCleaner.clean(pages: pages)
         pages = cleaned.pages
         starts.sort { $0.1 < $1.1 }
-        if starts.isEmpty || starts[0].1 > 0 { starts.insert(("Başlangıç", 0), at: 0) }
+        if starts.isEmpty { starts = [("Kitabın tamamı", 0)] } else if starts[0].1 > 0 { starts.insert(("Başlangıç", 0), at: 0) }
         var chapters: [ImportedChapter] = []
         for (n, start) in starts.enumerated() {
             let end = n + 1 < starts.count ? starts[n + 1].1 : count
@@ -114,17 +115,18 @@ enum DocumentImporter {
             if !text.isEmpty { chapters.append(ImportedChapter(id: chapters.count, title: start.0, text: text)) }
         }
         guard !chapters.isEmpty else { throw DocumentImportError.noText }
-        var warnings = ["PDF metni sayfa düzeninden çıkarıldı: içindekiler, altbilgiler ve çok sütunlu sayfalarda okuma sırası bozulabilir. Metni dinlemeden önce gözden geçirin."]
+        var missing: [String] = []
+        var warnings = ["PDF’lerde satırların sırası karışabilir, özellikle iki sütunlu sayfalarda. Başlamadan bölümleri gözden geçir."]
         if cleaned.removedRunningLines + cleaned.removedContentsLines > 0 {
-            warnings.append("Sayfa başlığı/altbilgisi ve içindekiler satırları ayıklandı (\(cleaned.removedRunningLines + cleaned.removedContentsLines) satır).")
+            warnings.append("Sayfa numaraları, sayfa başlıkları ve içindekiler çıkarıldı.")
         }
         let empty = rawPages.filter { $0.filter(\.isLetter).count < 5 }.count
         if empty > 0 {
-            warnings.append("\(empty) sayfada metin katmanı yok (görüntü olabilir); bu sayfalar atlandı. OCR yok: görüntüden metin tanınmaz.")
-            if empty * 2 > count { warnings.append("Sayfaların yarısından fazlasında metin yok; kitabın büyük bölümü eksik olabilir. Metin katmanlı bir kopya varsa onu kullanın.") }
+            missing.append("\(empty) sayfa yalnızca resim olduğu için atlandı.")
+            if empty * 2 > count { missing.append("Sayfaların yarısından çoğu yalnızca resim, kitabın büyük bölümü eksik olabilir. Yazısı seçilebilen bir kopyası varsa onu aç.") }
         }
         let title = (pdf.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? fallbackTitle
-        return ImportedDocument(title: title, chapters: chapters, warnings: warnings)
+        return ImportedDocument(title: title, chapters: chapters, warnings: warnings, missing: missing)
     }
 }
 
@@ -138,6 +140,8 @@ final class AudiobookJob: ObservableObject {
     @Published private(set) var manifest: AudiobookManifest
     @Published private(set) var state: State = .idle
     @Published private(set) var status = ""
+    /// The last failure was a full device: another try helps only after something has been deleted.
+    private(set) var ranOutOfSpace = false
     /// 0…1 while a file is being prepared for sharing or the library, nil otherwise.
     @Published private(set) var exportProgress: Double?
     let directory: URL
@@ -147,13 +151,20 @@ final class AudiobookJob: ObservableObject {
     private var runner: Task<Void, Never>?
     private var runGeneration = 0
     private var discarded = false
+    /// Rendering goes on from here: where the listener is. Parts before it wait until everything after it exists.
+    private(set) var focus = 0
+    /// False while the job only serves a listener: then parts before `focus` are left out.
+    private(set) var isPreparingEverything = true
     /// Called on the main actor after a part file and the progress line are safely on disk (used for playback while rendering continues).
     var onPartReady: ((Int) -> Void)?
+    /// Awaited before every part; lets the player hold the renderer back while enough audio is waiting.
+    var gate: (@MainActor () async throws -> Void)?
 
     static let minimumFreeBytes: Int64 = 150 * 1_048_576
-    static var rootDirectory: URL {
+    nonisolated static var rootURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("EMA/Audiobooks", isDirectory: true)
     }
+    static var rootDirectory: URL { rootURL }
     private var manifestURL: URL { directory.appendingPathComponent("manifest.json") }
     private var progressURL: URL { directory.appendingPathComponent("progress.log") }
     func partURL(_ index: Int) -> URL { directory.appendingPathComponent(manifest.partFilename(index)) }
@@ -193,29 +204,56 @@ final class AudiobookJob: ObservableObject {
         }.sorted { $0.manifest.createdAt > $1.manifest.createdAt }
     }
 
-    func start() {
-        guard state != .running, !discarded else { return }
+    /// Renders the missing parts from `part` on, and with `everything` also the ones before it. A running job only takes over the new
+    /// aim: the part being made is finished first.
+    func start(from part: Int = 0, everything: Bool = true) {
+        focus = part
+        isPreparingEverything = everything
+        guard state != .running, !discarded, nextPart != nil else { return }
         state = .running
         status = "Başlıyor…"
         runGeneration += 1
         let generation = runGeneration
         let previous = runner
-        UIApplication.shared.isIdleTimerDisabled = true // an auto-locked screen would send the app to the background and pause the job
         runner = Task { [weak self] in
             await previous?.value
             await self?.run(generation: generation)
         }
     }
+    /// The part to render next, nil when nothing is left for the current aim.
+    private var nextPart: Int? {
+        let ahead = manifest.segments.indices.contains(focus) ? manifest.segments[focus...].firstIndex { $0.seconds == nil } : nil
+        return ahead ?? (isPreparingEverything ? manifest.nextPending : nil)
+    }
     func pause() {
         runner?.cancel()
-        engine.stop()
+        if runner != nil { engine.stop() }   // never a reading that belongs to someone else
         if state == .running { state = .paused; status = "Duraklatıldı. Tamamlanan parçalar korundu." }
     }
     /// Stops the job and deletes its folder. A run that is still winding down finishes first, so no part file is written into a deleted folder.
     func discard() {
         discarded = true
-        runner?.cancel(); engine.stop()
+        runner?.cancel()
+        if runner != nil { engine.stop() }
         if runner == nil { try? FileManager.default.removeItem(at: directory) }
+    }
+
+    func rename(_ title: String) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != manifest.title else { return }
+        manifest.title = String(trimmed.prefix(200))
+        try? saveManifest()
+    }
+    /// From `part` on another voice reads. What was rendered there is made again; the parts before it stay as they were heard.
+    func changeVoice(to voice: String?, from part: Int) {
+        guard voice != manifest.voice, state != .running else { return }
+        manifest.voice = voice
+        for index in manifest.segments.indices where index >= part && manifest.segments[index].seconds != nil {
+            manifest.segments[index].seconds = nil
+            try? FileManager.default.removeItem(at: partURL(index))
+        }
+        try? rewriteProgress(); try? saveManifest()
+        if !manifest.isComplete { state = .idle; status = "" }
     }
 
     private func saveManifest() throws {
@@ -261,9 +299,12 @@ final class AudiobookJob: ObservableObject {
         var session: EMASpeechEngine.RenderSession?
         defer { session?.close() }
         do {
-            while let index = manifest.nextPending {
+            while let index = nextPart {
                 try checkRun(generation)
                 try ensureDiskSpace()
+                try await gate?()
+                try checkRun(generation)
+                guard nextPart == index else { continue }   // the listener jumped while the renderer was held back
                 status = "Parça \(index + 1) / \(manifest.segments.count) · \(manifest.chapters[manifest.segments[index].chapter].title)"
                 let request = try SpeechRequest(text: manifest.segments[index].text)
                 if session == nil {
@@ -279,7 +320,9 @@ final class AudiobookJob: ObservableObject {
                 manifest.markDone(index, seconds: seconds)
                 onPartReady?(index)
             }
-            if generation == runGeneration { state = .completed; status = "Tüm parçalar hazır." }
+            if generation == runGeneration {
+                if manifest.isComplete { state = .completed; status = "Tüm parçalar hazır." } else { state = .paused; status = "" }
+            }
         } catch {
             if generation == runGeneration {
                 // `engine.stop()` makes the render throw something other than a CancellationError; a cancelled run is a pause, never a failure.
@@ -288,20 +331,22 @@ final class AudiobookJob: ObservableObject {
                     status = "Duraklatıldı. Tamamlanan parçalar korundu."
                 } else {
                     let message = Self.message(for: error)
+                    ranOutOfSpace = message == AudiobookError.lowDisk.errorDescription
                     state = .failed(message); status = message
                 }
             }
         }
         if generation == runGeneration {
             runner = nil
-            UIApplication.shared.isIdleTimerDisabled = false
         }
         if discarded, runner == nil { try? FileManager.default.removeItem(at: directory) }
     }
 
     private static func message(for error: Error) -> String {
         if (error as? CocoaError)?.code == .fileWriteOutOfSpace || (error as NSError).code == NSFileWriteOutOfSpaceError { return AudiobookError.lowDisk.errorDescription ?? error.localizedDescription }
-        return (error as? AudiobookError)?.errorDescription ?? error.localizedDescription
+        if let known = (error as? AudiobookError)?.errorDescription { return known }
+        // Engine failures (no WebAssembly, WebContent killed, blocked loopback, time limit) get the same advice as the Create tab.
+        return EngineFailureAdvice.userMessage(forDetail: error.localizedDescription)
     }
 
     // MARK: Output (streamed; no whole-book buffers)
@@ -327,9 +372,10 @@ final class AudiobookJob: ObservableObject {
         do { try ensureDiskSpace(needing: totalPartBytes(range) * Int64(copies)) } catch AudiobookError.lowDisk { throw AudiobookError.lowDiskExport }
     }
 
-    /// One WAV for the whole book, moved into the recording archive.
+    /// One WAV for the whole text, moved into the recording archive. `text` is what the user wrote when the job is one text; its
+    /// sentences then get their times in the file. For a book only the beginning is kept with the recording.
     @discardableResult
-    func addToLibrary(_ library: RecordingStore) async throws -> SpeechRecording {
+    func addToLibrary(_ library: RecordingStore, text: String? = nil) async throws -> SpeechRecording {
         guard manifest.isComplete else { throw AudiobookError.incomplete }
         try ensureExportSpace(0..<manifest.segments.count, copies: 1)
         let dir = try Self.exportDirectory()
@@ -337,9 +383,15 @@ final class AudiobookJob: ObservableObject {
         let file = dir.appendingPathComponent("book.wav")
         setExportProgress(0)
         let model = self
-        let duration = try await stitch(0..<manifest.segments.count, to: file) { value in Task { @MainActor in model.setExportProgress(value) } }.duration
-        let excerpt = String(manifest.segments.first?.text.prefix(900) ?? "")
-        return try await library.addFile(wavAt: file, title: manifest.title, text: excerpt, duration: duration, engine: (manifest.voice.map { "\(VoicePack.pack(forVoice: $0)?.engineName ?? "Enpe AI") (ONNX) · \($0)" } ?? "EMA Lightning (ONNX)") + " · sesli kitap")
+        let stitched = try await stitch(0..<manifest.segments.count, to: file) { value in Task { @MainActor in model.setExportProgress(value) } }
+        let voice = manifest.voice.map { "\(VoicePack.pack(forVoice: $0)?.engineName ?? "Enpe AI") (ONNX) · \($0)" } ?? "EMA Lightning (ONNX)"
+        guard let text else {
+            let excerpt = String(manifest.segments.first?.text.prefix(900) ?? "")
+            return try await library.addFile(wavAt: file, title: manifest.title, text: excerpt, duration: stitched.duration, engine: voice + " · sesli kitap")
+        }
+        let passages = PassageMap.passages(parts: manifest.segments.map(\.text), in: text) ?? []
+        return try await library.addFile(wavAt: file, title: manifest.title, text: text, duration: stitched.duration, engine: voice,
+                                         timeline: TimedPassage.timeline(passages: passages, partStarts: stitched.partStarts, total: stitched.duration))
     }
 
     enum ChapterFileFormat: Equatable { case wav, m4a, mp3 }
@@ -424,9 +476,9 @@ enum AudiobookError: LocalizedError {
     case lowDisk, lowDiskExport, incomplete
     var errorDescription: String? {
         switch self {
-        case .lowDisk: return "Depolama alanı yetersiz (150 MB altı). Alan açıp ‘Devam et’e basın; tamamlanan parçalar korundu."
-        case .lowDiskExport: return "Dosyayı hazırlamak için depolama alanı yetersiz. Biraz alan açıp tekrar deneyin; sesli kitabınız korundu."
-        case .incomplete: return "Tüm parçalar henüz hazır değil."
+        case .lowDisk: return "Boş yer bitti. Biraz yer aç, sonra hazırlamaya devam et. Hazır bölümler duruyor."
+        case .lowDiskExport: return "Dosya için boş yer yetmiyor. Biraz yer aç, sonra yeniden dene. Kitabın duruyor."
+        case .incomplete: return "Kitabın tamamı henüz hazır değil."
         }
     }
 }

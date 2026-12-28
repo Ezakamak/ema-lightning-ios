@@ -25,7 +25,7 @@ enum PronunciationSnapshotPublisher {
         guard let url = snapshotURL else { return .unavailable }
         let hints = rules.map { PronunciationHint(word: $0.word, pronunciation: $0.pronunciation) }
         return await Task.detached(priority: .utility) {
-            do { try DictionarySnapshot.write(hints, to: url); return Outcome.published(rules: hints.count) }
+            do { return Outcome.published(rules: try DictionarySnapshot.write(hints, to: url)) }
             catch { return Outcome.failed }
         }.value
     }

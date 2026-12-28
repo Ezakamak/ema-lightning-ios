@@ -95,7 +95,12 @@ ext_id = app_id + '.speechprovider'
 assert 'PRODUCT_BUNDLE_IDENTIFIER = ' + app_id + ';' in project, 'Main bundle identifier must not change'
 assert 'PRODUCT_BUNDLE_IDENTIFIER = ' + ext_id + ';' in project, 'Missing speech provider bundle identifier'
 versions = set(re.findall(r'MARKETING_VERSION = ([0-9.]+);', project))
-assert versions == {'1.3.0'}, f'App and extension versions must match 1.3.0, found {versions}'
+RELEASE = '1.4.1'
+assert versions == {RELEASE} and project.count(f'MARKETING_VERSION = {RELEASE};') == 4, f'App and extension versions must match {RELEASE}, found {versions}'
+# A workflow started with its defaults must build and upload this version, not an older one.
+for path, line in {'.github/workflows/ios.yml': f'version={RELEASE}', '.github/workflows/ios-testflight.yml': f"default: '{RELEASE}'",
+                   '.github/workflows/native-speech-provider.yml': f'EMA_VERSION: {RELEASE}', 'scripts/build-unsigned-ipa.sh': '${1:-' + RELEASE + '}'}.items():
+    assert line in (root / path).read_text(), f'{path} does not build {RELEASE}'
 assert 'IPHONEOS_DEPLOYMENT_TARGET = 17.0;' in project and 'IPHONEOS_DEPLOYMENT_TARGET = 1' not in project.replace('IPHONEOS_DEPLOYMENT_TARGET = 17.0;', ''), 'Device deployment target must stay iOS 17'
 assert 'APPLICATION_EXTENSION_API_ONLY = YES' in project and 'Embed Foundation Extensions' in project
 
@@ -115,10 +120,20 @@ for path in ['Extensions/EMASpeechProvider/EMASpeechProviderAudioUnit.swift', 'A
 assert 'primaryLanguages: ["tr-TR"]' in (ext / 'EMASpeechProviderAudioUnit.swift').read_text()
 assert 'EMA Lightning – Türkçe' in (ext / 'EMASpeechProviderAudioUnit.swift').read_text()
 
+# Optional system voices: stable identifiers, off by default, and the extension only through the published catalog.
+_catalog = (root / 'Packages/EMANativeCore/Sources/EMATextPipeline/SystemVoiceCatalog.swift').read_text()
+assert 'identifierPrefix = "net.ekatech.ema-lightning-ios.voice.tr-TR."' in _catalog, 'Optional voice identifiers must not change'
+assert 'case enpe, antalia' in _catalog, 'The engine kind is part of the voice identifier'
+_publisher = (root / 'App/Infrastructure/SystemVoicePublisher.swift').read_text()
+assert 'isEnabled = defaults.bool(forKey: Self.enabledKey)' in _publisher and 'register(defaults' not in _publisher, 'Optional system voices must stay off by default'
+_unit = (ext / 'EMASpeechProviderAudioUnit.swift').read_text()
+assert 'return [voice] + optionalVoices(' in _unit, 'The built-in EMA voice must always be offered, first'
+assert plistlib.loads((root / 'App/EMALightning.entitlements').read_bytes())['com.apple.security.application-groups'] == [group], 'App and extension share the voice folder'
+
 # The extension and native core must stay process-local, offline and UI-free.
 forbidden = ['URLSession', 'WKWebView', 'import WebKit', 'LoopbackAssetServer', 'NWListener', 'import Network', 'import UIKit', 'import SwiftUI',
              'URLRequest', 'CFNetwork', 'AVAudioPlayer', 'dlopen', 'NSClassFromString', 'UserDefaults', 'print(', 'NSLog(', 'os_log', 'privateAPI']
-for base in [ext, root / 'Packages/EMANativeCore/Sources']:
+for base in [ext, root / 'Packages/EMANativeCore/Sources', root / 'Packages/SpeechCore/Sources/SpeechCore/Enpe']:
     for source in base.rglob('*'):
         if source.suffix in ('.swift', '.c', '.h') and 'third_party' not in source.parts:
             text = source.read_text()
