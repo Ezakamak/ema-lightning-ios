@@ -1,13 +1,14 @@
-// Submit only the explicitly authorized EMA 1.2 / build 15; never rebuild or release it.
+// Submits only the version and the build named here, which the owner has authorized. Never rebuilds, never releases: approval waits for the owner.
 const {createPrivateKey,sign}=require('node:crypto');
 const fs=require('node:fs');
-const VERSION='1.2', BUILD='15', BUNDLE='net.ekatech.ema-lightning-ios.627Y9N4Q6P';
+const VERSION='1.4.1', BUILD='36.1', PREVIOUS='1.4.0', BUNDLE='net.ekatech.ema-lightning-ios.627Y9N4Q6P';
+// The texts of docs/RELEASE-NOTES.md.
 const NOTES={
- tr:'• Daha büyük telaffuz sözlükleri için destek ve daha verimli kelime eşleştirme.\n• Telaffuz sözlüğü güncellemelerinde güvenilirlik iyileştirmeleri.\n• Örnek metin artık yalnızca ilk açılışta gösteriliyor. Sonraki açılışlarda metin kutusu boş başlıyor.',
- en:'• Improved pronunciation dictionary support and more efficient word matching.\n• Added support for larger dictionaries with reliable, integrity-checked updates.\n• The sample text now appears only on first launch. Subsequent launches start with an empty text box.'
+ tr:"Uygulama baştan tasarlandı. Yazdığın sayfa aynı zamanda dinlediğin sayfa: okunan cümle öne çıkar, bir cümleye dokununca okuma oradan sürer. Düğmeler her ekranda altta, aynı yerde. Kayıtlar ve kitaplar tek bir Kitaplık'ta, kaldıkları yerden sürer. Okuma hızı, uyku zamanlayıcısı ve kilit ekranı denetimleri eklendi. Kilit Modu açıkken de EMA, Enpe AI ve Antalia uygulama içinde konuşur. Kayıtların, kitapların, sözlüğün ve ayarların güncellemede korunur.",
+ en:"The app has been designed anew. The page you write on is the page you listen to: the sentence being read stands out, and a touch on a sentence goes on from there. The controls lie at the bottom of every page, always in the same place. Recordings and books share one library and go on where you stopped. New: reading speed, sleep timer, lock screen controls. With Lockdown Mode on, EMA, Enpe AI and Antalia speak in the app as well. Recordings, books, dictionary and settings are kept."
 };
 async function main(){
- if(process.env.SUBMIT_APP_STORE_VERSION!==VERSION) throw Error('Explicit 1.2 submission input required');
+ if(process.env.SUBMIT_APP_STORE_VERSION!==VERSION) throw Error('Explicit '+VERSION+' submission input required');
  const kid=process.env.ASC_KEY_ID,iss=process.env.ASC_ISSUER_ID,pem=process.env.ASC_PRIVATE_KEY;
  if(!kid||!iss||!pem) throw Error('Missing existing Apple credentials');
  const key=createPrivateKey(pem.replace(/\r\n/g,'\n'));
@@ -29,13 +30,13 @@ async function main(){
  if(apps.length!==1||apps[0].attributes.bundleId!==BUNDLE)throw Error('Exact EMA app not found');
  const app=apps[0];
  const versions=await list('/v1/apps/'+app.id+'/appStoreVersions?filter[platform]=IOS&filter[versionString]='+VERSION);
- if(versions.length!==1)throw Error('Existing 1.2 version required; no other version will be changed');
+ if(versions.length!==1)throw Error('Existing '+VERSION+' version required; no other version will be changed');
  const version=versions[0],state=version.attributes.appStoreState;
  const builds=await list('/v1/builds?filter[app]='+app.id+'&filter[version]='+BUILD);
- if(builds.length!==1||builds[0].attributes.processingState!=='VALID')throw Error('Exactly one VALID build 15 required');
+ if(builds.length!==1||builds[0].attributes.processingState!=='VALID')throw Error('Exactly one VALID build '+BUILD+' required');
  const build=builds[0];
  const train=(await call('GET','/v1/builds/'+build.id+'/preReleaseVersion')).data;
- if(train.attributes.version!==VERSION||train.attributes.platform!=='IOS')throw Error('Build does not belong to iOS 1.2');
+ if(train.attributes.version!==VERSION||train.attributes.platform!=='IOS')throw Error('Build does not belong to iOS '+VERSION);
  const selected=(await call('GET','/v1/appStoreVersions/'+version.id+'/build')).data;
  if(selected&&selected.id!==build.id)throw Error('Another build is selected; preserving existing selection');
  if(['WAITING_FOR_REVIEW','IN_REVIEW','PENDING_DEVELOPER_RELEASE','READY_FOR_SALE'].includes(state)){
@@ -45,10 +46,15 @@ async function main(){
  if(!['PREPARE_FOR_SUBMISSION','READY_FOR_REVIEW'].includes(state))throw Error('Version is not editable: '+state);
  const locales=await list('/v1/appStoreVersions/'+version.id+'/appStoreVersionLocalizations');
  if(!locales.length)throw Error('Existing localized metadata required');
+ // App Store Connect copies the notes of the version before into a new draft. Only such a copy is replaced; what somebody wrote for this version stays.
+ const older=await list('/v1/apps/'+app.id+'/appStoreVersions?filter[platform]=IOS&filter[versionString]='+PREVIOUS);
+ const copied=new Map();
+ for(const v of older)for(const l of await list('/v1/appStoreVersions/'+v.id+'/appStoreVersionLocalizations'))copied.set(l.attributes.locale,l.attributes.whatsNew?.trim());
  for(const l of locales){
   const language=l.attributes.locale.split('-')[0],notes=NOTES[language];
   if(!l.attributes.description||!l.attributes.supportUrl)throw Error('Incomplete existing localization: '+l.attributes.locale);
-  if(!l.attributes.whatsNew?.trim()){
+  const present=l.attributes.whatsNew?.trim();
+  if(!present||present===copied.get(l.attributes.locale)){
    if(!notes)throw Error('No approved release notes for locale '+l.attributes.locale);
    await call('PATCH','/v1/appStoreVersionLocalizations/'+l.id,{data:{type:'appStoreVersionLocalizations',id:l.id,attributes:{whatsNew:notes}}});
    console.log('Release notes set for '+l.attributes.locale);
@@ -56,6 +62,7 @@ async function main(){
  }
  // Approval must not automatically publish a version that was only authorized for review.
  await call('PATCH','/v1/appStoreVersions/'+version.id,{data:{type:'appStoreVersions',id:version.id,attributes:{releaseType:'MANUAL'}}});
+ if((await call('GET','/v1/appStoreVersions/'+version.id)).data.attributes.releaseType!=='MANUAL')throw Error('Release is not manual; not submitting');
  if(!selected)await call('PATCH','/v1/appStoreVersions/'+version.id+'/relationships/build',rel('builds',build.id));
  const submissions=await list('/v1/apps/'+app.id+'/reviewSubmissions');
  let submission;
