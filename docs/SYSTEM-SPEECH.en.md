@@ -17,7 +17,8 @@ The app only reports what public APIs can observe (voice is installed/available)
 * The newest request wins. A replaced or cancelled request stops at once and leaves neither audio nor markers to the next one.
 * A long text starts with a short chunk, so the first sound does not wait for a whole sentence.
 * A downloaded voice that is deleted, damaged, locked, too large for the memory left, or was in use when iOS ended the extension is replaced by EMA: never silence, never another downloaded voice.
-* `provider-diagnostics.json` in the App Group holds numbers and states only: timings, memory, the voice used, why EMA stepped in, unexpected stops.
+* The extension keeps its crash guard and report in the first place that takes a record (`RecordStore`): App Group, its own folder, the shared keychain, its temporary folder. On an iPhone downloaded voices all sounded like EMA in 36.1; the likely cause, not yet confirmed on a phone, is that iOS lets a speech extension read the App Group but not write there (Apple forum thread 781915). The app also asks the audio unit itself for the report (`fullState`).
+* `provider-diagnostics.json` holds numbers and states only: timings, memory, the voice used, why EMA stepped in, unexpected stops.
 
 ## Maintainer requirements
 Register App Group `group.net.ekatech.ema-lightning-ios.627Y9N4Q6P` and an App ID/profile for `net.ekatech.ema-lightning-ios.627Y9N4Q6P.speechprovider` with that group. See `TESTFLIGHT.md`.

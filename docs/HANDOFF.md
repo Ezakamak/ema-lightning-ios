@@ -1,6 +1,8 @@
-# Handoff — 2026-12-27, night: 1.4.1 (36.1) (branch claude/awesome-clarke-6dhkv9)
+# Handoff — 2026-12-28: 1.4.1 (36.1) waits for App Store review
 
-* **Release number: 1.4.1 (36.1)** (owner decision, not 1.5.0). TestFlight only; **never submitted for review**.
+* **Open bug in 36.1, seen on the owner's iPhone:** in VoiceOver every downloaded voice sounds like EMA, and Tanılama has no measurement. Fix on the branch (`RecordStore`, see `SYSTEM-SPEECH.en.md`), not in any build yet. The cause is likely, not confirmed on a phone; low memory may be a second obstacle. After the next build: listen to one downloaded voice in VoiceOver, then read Ayarlar → Tanılama (record place, memory, reason).
+* **Release number: 1.4.1 (36.1)** (owner decision, not 1.5.0). Merged by PR #22 (`66e88c4`), all three runs of the PR green (52188437013, 52188437014, 52188436998). TestFlight run 52194447328, delivery 470b24d1-e438-43df-a3bf-27916cfc0395, state VALID. Whether a tester group has the build was not checked. **Submitted for review on the owner's word** (run 52337768518, submission 13c0820e-a279-4bce-aa23-51bc5bc41b0e, WAITING_FOR_REVIEW) with **manual release**: after the approval nobody gets it until the owner presses the button in App Store Connect.
+* **Owner's report from a real iPhone (36.1, 2026-12-28):** the interface works, old recordings are kept, "Oku" starts without a hang, sound goes on with the screen locked and after a phone call. Not reported yet: quick VoiceOver navigation with EMA, the place after closing and reopening. No numbers were measured. The three tips are APPROVED; the release is manual and the owner's decision. What else comes back from the phone decides the thresholds of the extension (`TASKS.md`).
 * **In the app:** one page for writing, listening and books, one control strip, one library; the native engine (EMANativeCore) in the app for Lockdown Mode, a missing WebAssembly and the background, WebAssembly stays the default where it works; drafts, corrections that keep the place, resumed downloads. The points of the design review and their state: `docs/research/design-review-2026-12-27.md`.
 * **Speech extension:** one shared engine store, newest request wins, crash guard, memory thresholds, mapped model weights, a report in Tanılama that says why EMA spoke instead of the chosen voice. Details and the open device checks: `VOICEOVER-ALT-VOICES.tr.md`, `SYSTEM-SPEECH-DEVICE-TESTING`.
 * **Measured on Linux** (not a phone), before → after: Enpe 168 → 91 MB, long sentence to first sound 2568 → 1098 ms, short item 286 → 383 ms (**slower**, the price of the memory); Antalia 105 → 74 MB, 1895 → 735 ms, 219 → 235 ms.
@@ -8,8 +10,9 @@
 * **Simulator limits:** the iOS 26 simulator does not list extension voices, so three provider tests skip there. iOS 17 and iOS 27 have not been looked at.
 * **Audit findings** of Apple's Dynamic Type check are measured: every text the audit names is looked up at the default and at the largest size and must grow by 1.4×; one that does not, or that is not found, is a failure.
 * **For a phone only:** everything in the "BEKLEYEN" lists of the two documents above: VoiceOver with a downloaded voice, memory and speed, locked screen, Lockdown Mode, sound from the lock screen.
-* **App Store pictures** of the final design: workflow "App Store pictures", run 52174482149 (`upload=false`), shown to the owner. Upload the same ones with `upload=true`, `app_version=1.4.1`, `recovery_run_id=52174482149`.
-* **For the owner to decide:** artwork and card texts of the support page (one card names "Album Gallery"), the sentence about the right to read a text in the import sheet.
+* **App Store pictures** of the final design are in the draft of 1.4.1 (run 52226718438, 5 each for iPhone 6.7", iPhone 6.1" and iPad 13"; the owner agreed). The pictures before them: artifact `previous-app-store-pictures` of that run. 1.4.0 is unchanged.
+* **Decided by the owner:** the "Album Gallery" card of the support page and the sentence about the right to read a text in the import sheet stay.
+* **Known and small:** at the largest letters, with the keyboard open and the caret at the end, the feet of the line before are seen below the bar.
 
 # Handoff — 2026-12-27, branch integration (branch claude/elegant-clarke-b8agwh)
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## Next build of 1.4.1
+
+* **Downloaded voices in VoiceOver all sounded like EMA on an iPhone** (first report from a phone), and Tanılama showed no measurement. Likely cause, not yet confirmed on a phone: iOS lets the speech extension read the shared folder but not write there, and without a place for its crash guard the extension refused every downloaded voice. It now keeps its records in the first place that takes them: the shared folder, its own folder, the keychain of the App Group. With none of them a voice is loaded only when half as much memory again is free.
+* Tanılama asks the extension itself for the last measurement, says where its records are, and looks at the list of iOS again two seconds after iOS was asked to renew it.
+
 ## 1.4.1 (36.1)
 
 ### New design

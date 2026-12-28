@@ -16,6 +16,7 @@ struct DiagnosticsPage: View {
             PageSection("Sistem sesi") {
                 Text(probe.availability == .registered ? "iOS, EMA sesini görüyor." : probe.availability == .checking ? "Kontrol ediliyor…" : "iOS, EMA sesini henüz görmüyor.").listRowSeparator(.hidden, edges: .bottom)
                 Text(ProviderReport.summary(probe.report)).font(.footnote).foregroundStyle(Palette.secondary).textSelection(.enabled).accessibilityIdentifier("systemVoiceReport").listRowSeparator(.hidden, edges: .bottom)
+                if let silence = probe.silence, probe.report == nil { Text("Eklentiye sorulamadı: \(silence).").font(.footnote).foregroundStyle(Palette.secondary).textSelection(.enabled).listRowSeparator(.hidden, edges: .bottom) }
                 Text(snapshot).font(.footnote).foregroundStyle(Palette.secondary)
                 Button { probe.refresh(); model.pronunciations.publishSnapshot() } label: {
                     HStack { Text("Yenile").frame(maxWidth: .infinity, alignment: .leading); Image(systemName: "arrow.clockwise").font(.footnote.weight(.semibold)).foregroundStyle(Palette.secondary).accessibilityHidden(true) }.contentShape(Rectangle())

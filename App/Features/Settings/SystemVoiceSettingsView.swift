@@ -2,6 +2,7 @@
 import SwiftUI
 import AVFoundation
 import UIKit
+import EMANativeCore
 
 /// Status is derived only from public APIs. Whether the user *selected* EMA in VoiceOver or Speak
 /// Screen cannot be read by an app, so it is never shown as selected.
@@ -12,6 +13,8 @@ final class SystemVoiceProbe: NSObject, ObservableObject, AVSpeechSynthesizerDel
 
     @Published private(set) var availability: Availability = .checking
     @Published private(set) var report: ProviderReport?
+    /// Why the extension could not be asked; nil = it answered, or nobody has asked yet.
+    @Published private(set) var silence: String?
     @Published private(set) var previewState: PreviewState = .idle
     enum PreviewState: Equatable { case idle, speaking, finished, voiceUnavailable }
     private let synthesizer = AVSpeechSynthesizer()
@@ -21,7 +24,7 @@ final class SystemVoiceProbe: NSObject, ObservableObject, AVSpeechSynthesizerDel
         super.init()
         synthesizer.delegate = self
         observer = NotificationCenter.default.addObserver(forName: AVSpeechSynthesizer.availableVoicesDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            Task { @MainActor in self?.refresh() }
+            Task { @MainActor in self?.look() }
         }
         refresh()
     }
@@ -30,10 +33,23 @@ final class SystemVoiceProbe: NSObject, ObservableObject, AVSpeechSynthesizerDel
     /// Asks iOS to re-read the voices the extension offers. Apple's documented call for a provider's containing app.
     static func announceVoices() { AVSpeechSynthesisProviderVoice.updateSpeechVoices() }
 
+    /// What iOS lists now. Looked at before iOS is asked to read the voices again, and once more when it has had the time: in between the
+    /// list may be without them.
     func refresh() {
+        look()
         Self.announceVoices()
+        Task { [weak self] in
+            let answer = await ProviderReport.ask()
+            guard let self else { return }
+            if let new = answer.report, new.updatedAt >= self.report?.updatedAt ?? 0 { self.report = new }
+            self.silence = answer.problem
+            try? await Task.sleep(for: .seconds(2))
+            self.look()
+        }
+    }
+    private func look() {
         availability = AVSpeechSynthesisVoice.speechVoices().contains { $0.identifier == Self.voiceIdentifier } ? .registered : .notRegistered
-        report = ProviderReport.load()
+        if let new = ProviderReport.load(), new.updatedAt >= report?.updatedAt ?? 0 { report = new }
     }
 
     /// Speaks through the *system* with EMA's provider voice, i.e. through the extension.
@@ -70,6 +86,8 @@ struct ProviderReport: Decodable {
     /// Sections that nobody could speak, and processes that iOS ended while they were speaking.
     var skippedSections: Int?, unexpectedStops: Int?, lastStop: Stop?
     struct Stop: Decodable { var at: Double, engine: String, peakFootprintMB: Double, availableMB: Double }
+    /// Where iOS lets the extension keep its records: "shared", "own", "keychain", "temporary" or "none".
+    var storage: String?
     private static func name(_ engine: String) -> String { ["enpe": "Enpe AI", "antalia": "Antalia-2 Mini"][engine] ?? "EMA Lightning" }
 
     /// Which voice spoke last and why a downloaded voice was replaced by EMA (nil when there is nothing to say).
@@ -97,11 +115,28 @@ struct ProviderReport: Decodable {
         return String(format: "Eklenti okurken \(count) kez kapandı. Son kez okuyan ses: \(Self.name(stop.engine)), bellek tepesi %.0f MB, kalan pay %.0f MB.", stop.peakFootprintMB, stop.availableMB)
     }
 
+    /// The newest report the extension could leave for the app: in the App Group, where a phone may not let it write, or in the shared keychain.
     static func load() -> ProviderReport? {
-        guard let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: PronunciationSnapshotPublisher.appGroup)?
-            .appendingPathComponent("Library/Application Support/EMA/provider-diagnostics.json"),
-              let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(ProviderReport.self, from: data)
+        let folder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: PronunciationSnapshotPublisher.appGroup)?
+            .appendingPathComponent("Library/Application Support/EMA", isDirectory: true)
+        return [folder.map { RecordStore.folder($0, name: "shared") }, .keychain(group: PronunciationSnapshotPublisher.appGroup)]
+            .compactMap { $0?.read(SpeechReport.fileName).flatMap(decode) }.max { $0.updatedAt < $1.updatedAt }
+    }
+    private static func decode(_ data: Data) -> ProviderReport? { try? JSONDecoder().decode(ProviderReport.self, from: data) }
+
+    /// Asks the audio unit of the extension. That works also where the extension may write nothing the app can read.
+    static func ask() async -> (report: ProviderReport?, problem: String?) {
+        func code(_ s: String) -> OSType { s.utf8.reduce(0) { ($0 << 8) | OSType($1) } }
+        var description = AudioComponentDescription(componentType: code("ausp"), componentSubType: code("emal"), componentManufacturer: code("EkTc"), componentFlags: 0, componentFlagsMask: 0)
+        guard AudioComponentFindNext(nil, &description) != nil else { return (nil, "iOS eklentiyi listelemiyor") }
+        let answer: (data: Data?, problem: String?) = await withCheckedContinuation { continuation in
+            AUAudioUnit.instantiate(with: description, options: .loadOutOfProcess) { unit, error in
+                let data = unit?.fullState?["net.ekatech.ema.report"] as? Data
+                let failure = error.map { ($0 as NSError).domain + " \(($0 as NSError).code)" }
+                continuation.resume(returning: (data, data == nil ? failure ?? "eklenti yanıt vermedi" : nil))
+            }
+        }
+        return (answer.data.flatMap(decode), answer.problem)
     }
 }
 
@@ -109,6 +144,9 @@ extension ProviderReport {
     /// The last reading of the system voice in numbers, for the diagnostics page.
     static func summary(_ report: ProviderReport?) -> String {
         guard let r = report else { return "Henüz ölçüm yok. Sistem sesiyle bir şey okut, sonra Yenile’ye dokun." }
+        let place = r.storage.map { "Eklentinin kayıt yeri: \(["shared": "ortak klasör", "own": "kendi klasörü", "keychain": "anahtarlık", "temporary": "geçici klasör"][$0] ?? "yok")." }
+        // It answered, but nobody has listened to it yet.
+        if r.requests == 0 { return (["Eklenti çalışıyor, henüz bir şey okumadı.", String(format: "Bellek: %.0f MB, iOS’in verdiği kalan pay: %.0f MB.", r.footprintMB, r.availableMB)] + [place].compactMap { $0 }).joined(separator: "\n") }
         let age = Int(Date().timeIntervalSince1970 - r.updatedAt)
         var lines: [String] = []
         switch r.state {
@@ -127,6 +165,7 @@ extension ProviderReport {
         lines.append(String(format: "İlk ses: %.0f ms. Üretilen ses: %.1f sn. Üretim hızı çarpanı: %.2f.", r.firstAudioMs ?? r.timeToFirstPCMMs, r.audioSeconds, r.realTimeFactor))
         lines.append(String(format: "Çalınan: %.1f sn. Kesinti (boşluk): %.1f sn. Atılan: %.1f sn.", r.renderedSeconds, r.underrunSeconds, r.droppedSeconds))
         lines.append("İstek: \(r.requests), tamam: \(r.completed), iptal: \(r.cancelled), hata: \(r.failures). Model yükleme: \(Int(r.modelInitMs)) ms.")
+        if let place { lines.append(place) }
         if let render = r.render, !render.isEmpty { lines.append("Çalma: \(render)") }
         if let events = r.events, !events.isEmpty { lines.append("iOS çağrıları: " + events.suffix(12).joined(separator: " · ")) }
         return lines.joined(separator: "\n")

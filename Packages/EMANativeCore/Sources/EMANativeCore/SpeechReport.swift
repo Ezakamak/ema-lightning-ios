@@ -38,6 +38,8 @@ public final class SpeechReport: NativeSpeechObserver, @unchecked Sendable {
         /// Audio units of this process that spoke, and how the host pulled the last request.
         public var units = 0, render = "", events: [String] = []
         public var unexpectedStops = 0, lastStop: Stop?
+        /// Name of the place that takes the records of this process, "none" if nothing does.
+        public var storage = ""
     }
     /// The same file as an older or unknown version may have written it.
     private struct Previous: Decodable {
@@ -52,7 +54,7 @@ public final class SpeechReport: NativeSpeechObserver, @unchecked Sendable {
     }
     private struct Unit { weak var source: SpeechDiagnosticsSource?; var last: NativeSpeechDiagnostics; var pulledBefore = ema_stream_stats() }
 
-    private let url: URL?, probe: SpeechProcessProbe, processID: Int32
+    private let store: RecordStore?, record: String, copy: RecordStore?, probe: SpeechProcessProbe, processID: Int32
     private let log: @Sendable (String) -> Void, isRunning: @Sendable (Int32) -> Bool
     private let queue = DispatchQueue(label: "net.ekatech.ema.speech-report", qos: .utility, autoreleaseFrequency: .workItem)
     /// Seconds between two looks at the process while something is spoken, and between two writes of an unchanged state.
@@ -66,13 +68,20 @@ public final class SpeechReport: NativeSpeechObserver, @unchecked Sendable {
     /// Every request that is open waits for its listener: nothing changes until the next event.
     private var isPaused: Bool { !open.isEmpty && open.keys.allSatisfy(paused.contains) }
     private var timer: DispatchSourceTimer?, looksAfterEnd = 0
-    private var hasReadPrevious = false, isDirty = false, writtenAt = DispatchTime(uptimeNanoseconds: 0)
+    private var hasReadPrevious = false, isDirty = false, writtenAt = DispatchTime(uptimeNanoseconds: 0), copiedAt = DispatchTime(uptimeNanoseconds: 0)
 
     public convenience init(url: URL?, probe: SpeechProcessProbe, log: @escaping @Sendable (String) -> Void = { _ in }) {
         self.init(url: url, probe: probe, processID: getpid(), interval: 0.25, heartbeat: 2, isRunning: { VoiceCrashGuard.processExists($0) }, log: log)
     }
-    init(url: URL?, probe: SpeechProcessProbe, processID: Int32, interval: Double, heartbeat: Double, isRunning: @escaping @Sendable (Int32) -> Bool, log: @escaping @Sendable (String) -> Void) {
-        self.url = url; self.probe = probe; self.processID = processID; self.interval = interval; self.heartbeat = heartbeat; self.isRunning = isRunning; self.log = log
+    /// `store` is where this process can write, `copy` a place that the app can read as well (written less often).
+    public convenience init(store: RecordStore?, copy: RecordStore?, probe: SpeechProcessProbe, log: @escaping @Sendable (String) -> Void = { _ in }) {
+        self.init(url: nil, store: store, copy: copy, probe: probe, processID: getpid(), interval: 0.25, heartbeat: 2, isRunning: { VoiceCrashGuard.processExists($0) }, log: log)
+    }
+    init(url: URL?, store: RecordStore? = nil, copy: RecordStore? = nil, probe: SpeechProcessProbe, processID: Int32, interval: Double, heartbeat: Double,
+         isRunning: @escaping @Sendable (Int32) -> Bool, log: @escaping @Sendable (String) -> Void) {
+        self.store = store ?? url.map { .folder($0.deletingLastPathComponent(), name: "file") }; record = url?.lastPathComponent ?? Self.fileName; self.copy = copy
+        contents.storage = self.store?.name ?? "none"
+        self.probe = probe; self.processID = processID; self.interval = interval; self.heartbeat = heartbeat; self.isRunning = isRunning; self.log = log
     }
 
     /// A call of the host, by name and format only: "allocate rate=48000". The last 40 stay in the report.
@@ -116,6 +125,15 @@ public final class SpeechReport: NativeSpeechObserver, @unchecked Sendable {
 
     /// Waits until everything reported so far is on file.
     func flush() { queue.sync { write() } }
+    /// The last report, for an app that asks the audio unit itself: of another process of the extension too, if that wrote it.
+    public func data() -> Data? {
+        queue.sync {
+            write()
+            if latest == nil, let kept = store?.read(record) { return kept }
+            contents.footprintMB = probe.footprintMB; contents.availableMB = probe.availableMB; contents.updatedAt = Date().timeIntervalSince1970
+            return try? JSONEncoder().encode(contents)
+        }
+    }
 
     // MARK: Queue
 
@@ -156,12 +174,13 @@ public final class SpeechReport: NativeSpeechObserver, @unchecked Sendable {
         contents.render = "calls=\(b.render_calls - a.render_calls) requested=\(b.requested_frames - a.requested_frames) real=\(b.rendered_samples - a.rendered_samples)"
             + " silent=\(b.silent_calls - a.silent_calls) short=\(b.short_calls - a.short_calls) complete=\(b.completion_calls - a.completion_calls) maxFrameCount=\(b.largest_call)"
         isDirty = false; writtenAt = .now()
-        guard let url, let data = try? JSONEncoder().encode(contents) else { return }
-        try? SharedFile.write(data, to: url)
+        guard let data = try? JSONEncoder().encode(contents) else { return }
+        _ = store?.write(data, record)
+        if let copy, open.isEmpty || isPaused || writtenAt.uptimeNanoseconds - copiedAt.uptimeNanoseconds > 5_000_000_000 { copiedAt = writtenAt; _ = copy.write(data, record) }
     }
 
     private func readPrevious() {
-        guard let url, let data = try? Data(contentsOf: url), let old = try? JSONDecoder().decode(Previous.self, from: data) else { return }
+        guard let data = store?.read(record), let old = try? JSONDecoder().decode(Previous.self, from: data) else { return }
         contents.unexpectedStops = old.unexpectedStops ?? 0; contents.lastStop = old.lastStop
         guard old.state == "running", let pid = old.pid, pid != Int(processID), !isRunning(Int32(truncatingIfNeeded: pid)) else { return }
         contents.unexpectedStops += 1

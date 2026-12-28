@@ -108,6 +108,10 @@ public final class NativeSpeechService: SpeechDiagnosticsSource, @unchecked Send
         public var availableMemory: @Sendable () -> Int = { 0 }
         /// Text-free record of optional packs that were in use when a process died, and of the last voice. Unset = no guard.
         public var voiceGuardURL: URL?
+        /// Another place for that record than the file above.
+        public var voiceGuardStore: RecordStore?
+        /// How much more than the measured memory must be free before an optional voice is loaded.
+        public var memoryMargin = 1.0
         /// App and system version: a new one gives a pack that was in use when a process died another chance.
         public var environmentSignature = ""
         /// Networks shared by every service of the process (`SpeechEngineStore.process`). Unset = this service has its own.
@@ -121,6 +125,13 @@ public final class NativeSpeechService: SpeechDiagnosticsSource, @unchecked Send
             voiceCatalogURL = folder?.appendingPathComponent(SystemVoiceCatalog.fileName)
             voicesDirectory = folder?.appendingPathComponent("Voices", isDirectory: true)
             voiceGuardURL = folder?.appendingPathComponent(VoiceCrashGuard.fileName)
+        }
+
+        /// Where this process keeps the crash guard. nil = nowhere: a voice that is killed could then be killed again and again, so it is only
+        /// loaded when there is much more memory than it needs.
+        public mutating func keepRecords(in store: RecordStore?) {
+            voiceGuardStore = store
+            if store == nil { voiceGuardURL = nil; memoryMargin = 1.5 }
         }
 
         /// The configuration of the speech extension: everything of its bundle and of the shared folder, and one set of networks for all

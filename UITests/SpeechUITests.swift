@@ -15,8 +15,9 @@ final class SpeechUITests: XCTestCase {
         XCTAssertTrue(driver.read.isHittable)
         driver.read.tap()
         // The tap is acknowledged at once: the button becomes Stop with a progress indicator. (This fault can fail faster than a test
-        // looks; `testReadingFromWritingToTheLibrary` sees the button on every run.)
-        if driver.stop.waitForExistence(timeout: 1) { XCTAssertEqual(driver.stop.value as? String, "Hazırlanıyor") }
+        // looks; `testReadingFromWritingToTheLibrary` sees the button on every run.) One snapshot: the fault may also come between
+        // seeing the button and asking for its value.
+        if driver.stop.waitForExistence(timeout: 1), let seen = try? driver.stop.snapshot() { XCTAssertEqual(seen.value as? String, "Hazırlanıyor") }
         XCTAssertTrue(driver.error.waitForExistence(timeout: 40))
         XCTAssertTrue(driver.error.label.contains("EMA_TEST_WORKER_ERROR"), driver.error.label)
         // A real Worker error proves Read was not immediately routed to Stop. The main button offers to try again now.
@@ -101,7 +102,11 @@ final class SpeechUITests: XCTestCase {
         let paused = slider.value as? String
         Thread.sleep(forTimeInterval: 1.5)
         XCTAssertEqual(slider.value as? String, paused, "the position moved while paused")
+        // Twice: the next sentence may begin within the second that is shown already (16.1 -> 16.4 s), the one after it cannot.
         app.buttons["nextButton"].tap()
+        let next = slider.value as? String
+        app.buttons["nextButton"].tap()
+        XCTAssertNotEqual(slider.value as? String, next, "the next sentence is somewhere else")
         XCTAssertNotEqual(slider.value as? String, paused, "the next sentence is somewhere else")
         app.buttons["speedButton"].tap()
         app.buttons["1,5 kat"].firstMatch.tap()
@@ -219,8 +224,9 @@ final class SpeechUITests: XCTestCase {
         driver.write(AppDriver.longText); driver.closeKeyboard()
         driver.read.tap()
         let hint = app.staticTexts["hint"]
-        XCTAssertTrue(hint.waitForExistence(timeout: 120), "no hint with the first reading")
-        XCTAssertEqual(hint.label, "Bir cümleye dokun, oradan okurum.")
+        // Looked for with its words in one go: it goes by itself after a few seconds, on a slow machine before a second look.
+        let words = app.staticTexts.matching(NSPredicate(format: "identifier == %@ AND label == %@", "hint", "Bir cümleye dokun, oradan okurum.")).firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 120), "no hint with the first reading, or with other words")
         driver.waitUntilGone(hint, timeout: 60)
         app.terminate()
         driver.launch(fresh: false, hints: true)
@@ -240,6 +246,7 @@ final class SpeechUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
         // The caret stands at the sentence that was being heard, not at the end of the text.
         driver.page.typeText("Evet. ")
+        driver.wait(driver.page, "value CONTAINS %@", "Evet. ", timeout: 10)      // a slow machine is still typing the last character
         let text = driver.page.value as? String ?? ""
         XCTAssertFalse(text.hasSuffix("Evet. ") || text.hasPrefix("Evet. "), text)
         XCTAssertTrue(text.contains("Evet. "), text)
@@ -308,11 +315,13 @@ final class AccessibilityUITests: XCTestCase {
     /// "Unsupported" and "partially unsupported" also come for ordinary text whose row the growing rows above push off the screen while the audit measures (the
     /// probe `note-low` shows it with plain rows). Such a finding is not believed and not ignored either: `reopen` starts the app with the
     /// arguments it is given and leads to the same screen, where the same text is measured at the largest size and has to have grown. A
-    /// finding that names no element is one about something on the screen: then every text on it is measured.
+    /// finding that names no element is one about something on the screen: then every text on it is measured. A button that is only a symbol
+    /// has no text: its frame is the area for the finger, the same at every size. It has to be there at the largest size and not be smaller.
     private func auditWholeScreen(_ name: String, passes: Int = 3, isAtLargestSize: Bool = false, reopen: (([String]) -> Void)? = nil, file: StaticString = #filePath, line: UInt = #line) throws {
         Thread.sleep(forTimeInterval: 1.5)      // the end of the transition
         var findings: [String] = []
-        var toMeasure: [(label: String, isWhole: Bool, height: CGFloat)] = []
+        var toMeasure: [(label: String, isWhole: Bool, height: CGFloat, isSymbol: Bool)] = []
+        func has(_ type: XCUIElement.ElementType, _ one: XCUIElementSnapshot) -> Bool { one.children.contains { $0.elementType == type || has(type, $0) } }
         /// The row or the text with these words (or, `whole` false, one that contains them), looked for in the same way at both sizes.
         func bearer(of label: String, whole: Bool, in screen: XCUIElementSnapshot) -> XCUIElementSnapshot? {
             // One point: a name for screen readers that nobody sees.
@@ -320,12 +329,12 @@ final class AccessibilityUITests: XCTestCase {
             for child in screen.children { if let found = bearer(of: label, whole: whole, in: child) { return found } }
             return nil
         }
-        func measure(_ label: String, _ height: CGFloat) {
+        func measure(_ label: String, _ height: CGFloat, isSymbol: Bool = false) {
             guard !toMeasure.contains(where: { $0.label == label }) else { return }
             let screen = try? driver.app.snapshot()
-            if let found = screen.flatMap({ bearer(of: label, whole: true, in: $0) }) { toMeasure.append((label, true, found.frame.height)) }
-            else if let found = screen.flatMap({ bearer(of: label, whole: false, in: $0) }) { toMeasure.append((label, false, found.frame.height)) }
-            else { toMeasure.append((label, true, height)) }
+            if let found = screen.flatMap({ bearer(of: label, whole: true, in: $0) }) { toMeasure.append((label, true, found.frame.height, isSymbol)) }
+            else if let found = screen.flatMap({ bearer(of: label, whole: false, in: $0) }) { toMeasure.append((label, false, found.frame.height, isSymbol)) }
+            else { toMeasure.append((label, true, height, isSymbol)) }
         }
         for pass in 0..<passes {
             let window = app.windows.firstMatch.frame
@@ -354,7 +363,7 @@ final class AccessibilityUITests: XCTestCase {
                     }
                     collect(screen)
                     if texts.isEmpty { findings.append(text) }
-                    for one in texts.sorted(by: { $0.frame.minY < $1.frame.minY }) { measure(one.label, one.frame.height) }
+                    for one in texts.sorted(by: { $0.frame.minY < $1.frame.minY }) { measure(one.label, one.frame.height, isSymbol: one.elementType == .button && has(.image, one) && !has(.staticText, one)) }
                 } else { findings.append(text) }
                 return true
             }
@@ -371,12 +380,13 @@ final class AccessibilityUITests: XCTestCase {
                 if others.count == toMeasure.count || stop == 40 { break }
                 driver.drag(up: true)
             }
-            for (label, _, here) in toMeasure {
+            for (label, _, here, isSymbol) in toMeasure {
                 let other = others[label]
                 let small = isAtLargestSize ? other : here, big = isAtLargestSize ? here : other
                 print("AUDIT-MEASURED \(name) \"\(label)\" \(small ?? 0) -> \(big ?? 0)")
                 guard let small, let big else { findings.append("\(name) \"\(label)\" was not found at the other text size"); continue }
-                if big < small * 1.4 { findings.append("\(name) \"\(label)\" does not grow with Dynamic Type: \(small) -> \(big)") }
+                if isSymbol { if big < small - 0.5 { findings.append("\(name) symbol \"\(label)\" is smaller at the largest text: \(small) -> \(big)") } }
+                else if big < small * 1.4 { findings.append("\(name) \"\(label)\" does not grow with Dynamic Type: \(small) -> \(big)") }
             }
         }
         XCTAssertTrue(findings.isEmpty, "\(findings.count) audit findings:\n" + findings.joined(separator: "\n"), file: file, line: line)
@@ -494,7 +504,7 @@ final class AccessibilityUITests: XCTestCase {
         if start.waitForExistence(timeout: 5) { start.tap() }
         // Progress is one combined element with a value, not loose digits.
         let progress = driver.element("bookProgress")
-        if progress.waitForExistence(timeout: 5) { XCTAssertTrue((progress.value as? String ?? "").hasPrefix("yüzde"), "\(String(describing: progress.value))") }
+        if progress.waitForExistence(timeout: 5), let seen = try? progress.snapshot() { XCTAssertTrue((seen.value as? String ?? "").hasPrefix("yüzde"), "\(String(describing: seen.value))") }
         XCTAssertTrue(finished.waitForExistence(timeout: 200), "the book was not finished")
         try auditWholeScreen("share-book", passes: 2)
         assertButtonsInsideWindow()

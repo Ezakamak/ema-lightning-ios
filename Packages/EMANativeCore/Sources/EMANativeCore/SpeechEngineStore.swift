@@ -130,7 +130,7 @@ public final class SpeechEngineStore: @unchecked Sendable {
         guard let (source, voice) = Self.find(identifier, config), let pack = source.pack else { return .refused("voice-not-installed") }
         if let old = refusal(of: source) { return .refused(old) }
         func no(_ reason: String, _ seconds: Int) -> Answer { locked { refuse(source, reason, seconds) }; return .refused(reason) }
-        func fits(with more: Int) -> Bool { let free = config.availableMemory(); return free <= 0 || free + more >= Self.requiredMemory(source.kind) }
+        func fits(with more: Int) -> Bool { let free = config.availableMemory(); return free <= 0 || Double(free + more) >= Double(Self.requiredMemory(source.kind)) * config.memoryMargin }
 
         let old = locked { loaded?.source }, isNew = old != source
         // Before the first unlock after a restart the files are there but closed. That is no damage: the voice comes back with the unlock.
@@ -223,8 +223,8 @@ public final class SpeechEngineStore: @unchecked Sendable {
     }
     private func guardian(_ config: NativeSpeechService.Configuration) -> VoiceCrashGuard {
         locked {
-            if let known = crashGuard, known.url == config.voiceGuardURL { return known }
-            let new = VoiceCrashGuard(url: config.voiceGuardURL)
+            if let known = crashGuard, known.url == config.voiceGuardURL, config.voiceGuardStore == nil || known.store?.name == config.voiceGuardStore?.name { return known }
+            let new = VoiceCrashGuard(url: config.voiceGuardURL, store: config.voiceGuardStore)
             crashGuard = new
             return new
         }

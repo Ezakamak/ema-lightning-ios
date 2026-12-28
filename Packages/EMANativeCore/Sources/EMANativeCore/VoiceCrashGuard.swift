@@ -31,6 +31,9 @@ final class VoiceCrashGuard: @unchecked Sendable {
     static let longestStep: Double = 3600
 
     let url: URL?
+    /// Where the record is; nil = there is no guard.
+    let store: RecordStore?
+    private let record: String
     private let process: Int32
     private let now: () -> Double
     private let isRunning: (Int32) -> Bool
@@ -41,9 +44,10 @@ final class VoiceCrashGuard: @unchecked Sendable {
     private var marked = Set<String>()
     private var rememberedVoice: String??
 
-    init(url: URL?, process: Int32 = getpid(), now: @escaping () -> Double = { Date().timeIntervalSince1970 },
+    init(url: URL?, store: RecordStore? = nil, process: Int32 = getpid(), now: @escaping () -> Double = { Date().timeIntervalSince1970 },
          isRunning: @escaping (Int32) -> Bool = VoiceCrashGuard.processExists) {
-        self.url = url; self.process = process; self.now = now; self.isRunning = isRunning
+        self.url = url; self.store = store ?? url.map { .folder($0.deletingLastPathComponent(), name: "file") }; record = url?.lastPathComponent ?? Self.fileName
+        self.process = process; self.now = now; self.isRunning = isRunning
     }
 
     /// iOS may run one extension process per host, so a marker can belong to a living one. Signal 0 only asks; "no such process"
@@ -55,20 +59,20 @@ final class VoiceCrashGuard: @unchecked Sendable {
     }
 
     private func load() -> Store {
-        guard let url, let data = try? Data(contentsOf: url), data.count < 65_536, let store = try? JSONDecoder().decode(Store.self, from: data), store.schema == 1 else { return Store() }
-        return store
+        guard let data = store?.read(record), data.count < 65_536, let known = try? JSONDecoder().decode(Store.self, from: data), known.schema == 1 else { return Store() }
+        return known
     }
     /// Atomic replace; survives a kill right after the call (the page cache belongs to the kernel).
-    private func save(_ store: Store) -> Bool {
-        guard let url, let data = try? JSONEncoder().encode(store) else { return false }
-        return (try? SharedFile.write(data, to: url)) != nil
+    private func save(_ new: Store) -> Bool {
+        guard let store, let data = try? JSONEncoder().encode(new) else { return false }
+        return store.write(data, record)
     }
 
     /// Called before the pack is loaded, and before a request longer than any that succeeded. False = let EMA speak.
     /// Also false when the marker cannot be written: without it a kill would repeat for ever.
     /// Every `true` with `armed` set has to be answered with one `leave`.
     func enter(_ pack: String, signature: String, units: Int, loading: Bool) -> (allowed: Bool, armed: Bool) {
-        guard url != nil else { return (true, false) }     // no App Group: there are no downloaded voices either
+        guard self.store != nil else { return (true, false) }     // no App Group, or no place to write: then more free memory is asked for
         lock.lock(); defer { lock.unlock() }
         var store = load(), entry = store.packs[pack] ?? Entry()
         if entry.signature != signature { entry = Entry(); entry.signature = signature }
@@ -123,7 +127,7 @@ final class VoiceCrashGuard: @unchecked Sendable {
 
     /// Notes the voice the listener uses. Writes only when it changed.
     func remember(voice: String?) {
-        guard url != nil else { return }
+        guard self.store != nil else { return }
         lock.lock(); defer { lock.unlock() }
         if let known = rememberedVoice, known == voice { return }
         var store = load()

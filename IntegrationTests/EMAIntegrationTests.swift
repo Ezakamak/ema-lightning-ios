@@ -4,6 +4,7 @@ import WebKit
 import AVFoundation
 import AudioToolbox
 import SpeechCore
+import EMANativeCore
 @testable import EMALightning
 
 final class EMAIntegrationTests: XCTestCase {
@@ -315,6 +316,20 @@ final class ProviderAudioUnitTests: XCTestCase {
         let unit = try makeUnit(); defer { unit.deallocateRenderResources() }
         XCTAssertEqual(unit.speechVoices.first?.identifier, Self.ema); XCTAssertEqual(unit.speechVoices.first?.primaryLanguages, ["tr-TR"])
         XCTAssertEqual(Set(unit.speechVoices.map(\.identifier)).count, unit.speechVoices.count)
+    }
+
+    /// The way the app gets the report of an extension that may not write where the app can read.
+    func testTheUnitAnswersWithItsReport() throws {
+        let unit = try makeUnit(); defer { unit.deallocateRenderResources() }
+        unit.synthesizeSpeechRequest(request("Merhaba."))
+        XCTAssertTrue(pull(unit.internalRenderBlock).complete)
+        let data = try XCTUnwrap(unit.fullState?[EMASpeechProviderAudioUnit.reportKey] as? Data)
+        let report = try JSONDecoder().decode(ProviderReport.self, from: data)
+        XCTAssertGreaterThan(report.requests, 0); XCTAssertEqual(report.engine, "ema"); XCTAssertNotEqual(report.storage ?? "none", "none")
+        XCTAssertTrue(ProviderReport.summary(report).contains("kayıt yeri"), ProviderReport.summary(report))
+        // The shared keychain needs a signed build, so the simulator only tells whether it works here.
+        let keychain = RecordStore.first(writable: [.keychain(group: PronunciationSnapshotPublisher.appGroup)])
+        print("PROVIDER-RECORDS storage=\(report.storage ?? "-") keychain=\(keychain != nil)")
     }
 
     func testSpeechIsTheSameWithEitherMemoryAndBlockSizeAndMarkersAreInOrder() throws {
