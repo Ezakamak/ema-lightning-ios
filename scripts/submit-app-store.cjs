@@ -1,11 +1,11 @@
 // Submits only the version and the build named here, which the owner has authorized. Never rebuilds, never releases: approval waits for the owner.
 const {createPrivateKey,sign}=require('node:crypto');
 const fs=require('node:fs');
-const VERSION='1.4.1', BUILD='36.1', PREVIOUS='1.4.0', BUNDLE='net.ekatech.ema-lightning-ios.627Y9N4Q6P';
+const VERSION='1.4.2', BUILD='38.1', PREVIOUS='1.4.1', BUNDLE='net.ekatech.ema-lightning-ios.627Y9N4Q6P';
 // The texts of docs/RELEASE-NOTES.md.
 const NOTES={
- tr:"Uygulama baştan tasarlandı. Yazdığın sayfa aynı zamanda dinlediğin sayfa: okunan cümle öne çıkar, bir cümleye dokununca okuma oradan sürer. Düğmeler her ekranda altta, aynı yerde. Kayıtlar ve kitaplar tek bir Kitaplık'ta, kaldıkları yerden sürer. Okuma hızı, uyku zamanlayıcısı ve kilit ekranı denetimleri eklendi. Kilit Modu açıkken de EMA, Enpe AI ve Antalia uygulama içinde konuşur. Kayıtların, kitapların, sözlüğün ve ayarların güncellemede korunur.",
- en:"The app has been designed anew. The page you write on is the page you listen to: the sentence being read stands out, and a touch on a sentence goes on from there. The controls lie at the bottom of every page, always in the same place. Recordings and books share one library and go on where you stopped. New: reading speed, sleep timer, lock screen controls. With Lockdown Mode on, EMA, Enpe AI and Antalia speak in the app as well. Recordings, books, dictionary and settings are kept."
+ tr:"VoiceOver'da indirilen Enpe AI ve Antalia-2 Mini sesleri artık kendi sesleriyle konuşur; önceki sürümde yerlerine EMA okuyordu. Bu sesleri uygulamada Ayarlar > VoiceOver'da kullan sayfasından açabilirsin. Bellek yetmezse cümleyi yine EMA okur.",
+ en:"The downloaded voices Enpe AI and Antalia-2 Mini now speak with their own sound in VoiceOver; in the previous version EMA read in their place. Switch them on in the app under Settings > VoiceOver’da kullan. If memory runs short, EMA still reads the sentence."
 };
 async function main(){
  if(process.env.SUBMIT_APP_STORE_VERSION!==VERSION) throw Error('Explicit '+VERSION+' submission input required');
@@ -29,14 +29,22 @@ async function main(){
  const apps=await list('/v1/apps?filter[bundleId]='+encodeURIComponent(BUNDLE));
  if(apps.length!==1||apps[0].attributes.bundleId!==BUNDLE)throw Error('Exact EMA app not found');
  const app=apps[0];
- const versions=await list('/v1/apps/'+app.id+'/appStoreVersions?filter[platform]=IOS&filter[versionString]='+VERSION);
- if(versions.length!==1)throw Error('Existing '+VERSION+' version required; no other version will be changed');
- const version=versions[0],state=version.attributes.appStoreState;
+ const all=await list('/v1/apps/'+app.id+'/appStoreVersions?filter[platform]=IOS');
+ const versions=all.filter(v=>v.attributes.versionString===VERSION);
+ if(versions.length>1)throw Error('More than one '+VERSION);
  const builds=await list('/v1/builds?filter[app]='+app.id+'&filter[version]='+BUILD);
  if(builds.length!==1||builds[0].attributes.processingState!=='VALID')throw Error('Exactly one VALID build '+BUILD+' required');
  const build=builds[0];
  const train=(await call('GET','/v1/builds/'+build.id+'/preReleaseVersion')).data;
  if(train.attributes.version!==VERSION||train.attributes.platform!=='IOS')throw Error('Build does not belong to iOS '+VERSION);
+ // The version is made only when its build is ready and the one before is on sale. Apple copies texts and pictures from that one.
+ if(!versions.length){
+  if(all.some(v=>v.attributes.appStoreState!=='READY_FOR_SALE'&&v.attributes.appStoreState!=='REPLACED_WITH_NEW_VERSION'))throw Error('Another version is not finished; leaving it unchanged');
+  if(!all.some(v=>v.attributes.versionString===PREVIOUS))throw Error(PREVIOUS+' not found');
+  versions.push((await call('POST','/v1/appStoreVersions',{data:{type:'appStoreVersions',attributes:{platform:'IOS',versionString:VERSION,releaseType:'MANUAL'},relationships:{app:rel('apps',app.id)}}})).data);
+  console.log('Version '+VERSION+' created');
+ }
+ const version=versions[0],state=version.attributes.appStoreState;
  const selected=(await call('GET','/v1/appStoreVersions/'+version.id+'/build')).data;
  if(selected&&selected.id!==build.id)throw Error('Another build is selected; preserving existing selection');
  if(['WAITING_FOR_REVIEW','IN_REVIEW','PENDING_DEVELOPER_RELEASE','READY_FOR_SALE'].includes(state)){
