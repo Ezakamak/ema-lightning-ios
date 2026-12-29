@@ -1,7 +1,7 @@
 // Submits only the version and the build named here, which the owner has authorized. Never rebuilds, never releases: approval waits for the owner.
 const {createPrivateKey,sign}=require('node:crypto');
 const fs=require('node:fs');
-const VERSION='1.4.2', BUILD='38.1', PREVIOUS='1.4.1', BUNDLE='net.ekatech.ema-lightning-ios.627Y9N4Q6P';
+const VERSION='1.5.0', BUILD='39.1', PREVIOUS='1.4.1', BUNDLE='net.ekatech.ema-lightning-ios.627Y9N4Q6P';
 // The texts of docs/RELEASE-NOTES.md.
 const NOTES={
  tr:"VoiceOver'da indirilen Enpe AI ve Antalia-2 Mini sesleri artık kendi sesleriyle konuşur; önceki sürümde yerlerine EMA okuyordu. Bu sesleri uygulamada Ayarlar > VoiceOver'da kullan sayfasından açabilirsin. Bellek yetmezse cümleyi yine EMA okur.",

@@ -4,7 +4,7 @@
 
 * The name of the speech extension has only plain letters ("EMA Lightning Ses" instead of "EMA Lightning Konuşma"): signing the app again with SideStore failed at that name. A copy that is signed again looks for the shared folder under the name of its new team.
 
-## 1.4.2 (38.1); the same code as 1.4.1 (37.1) on TestFlight
+## 1.5.0 (39.1); the same code as 1.4.1 (37.1) on TestFlight
 
 * **Downloaded voices in VoiceOver all sounded like EMA on an iPhone** (first report from a phone), and Tanılama showed no measurement. Likely cause, not yet confirmed on a phone: iOS lets the speech extension read the shared folder but not write there, and without a place for its crash guard the extension refused every downloaded voice. It now keeps its records in the first place that takes them: the shared folder, its own folder, the keychain of the App Group. With none of them a voice is loaded only when half as much memory again is free.
 * Tanılama asks the extension itself for the last measurement, says where its records are, and looks at the list of iOS again two seconds after iOS was asked to renew it.

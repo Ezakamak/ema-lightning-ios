@@ -6,7 +6,7 @@ Physical iPhone airplane-mode, listening quality and performance tests remain pe
 
 IPA is unsigned and requires your own signing/provisioning. Verify SHA256SUMS. Source installation: docs/INSTALL.tr.md and docs/INSTALL.en.md. Full dependency/license provenance: docs/DEPENDENCIES.md and the attached license archive.
 
-## 1.4.2 (38.1)
+## 1.5.0 (39.1)
 
 TR: VoiceOver'da indirilen Enpe AI ve Antalia-2 Mini sesleri artık kendi sesleriyle konuşur; önceki sürümde yerlerine EMA okuyordu. Bu sesleri uygulamada Ayarlar > VoiceOver'da kullan sayfasından açabilirsin. Bellek yetmezse cümleyi yine EMA okur.
 
