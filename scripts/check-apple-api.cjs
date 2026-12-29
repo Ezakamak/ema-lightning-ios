@@ -64,6 +64,12 @@ async function main() {
     fail('Apple returned no exact matching app / Bundle ID. Check the existing App Store Connect app record before building.'); return;
   }
   console.log('Target app and Bundle ID exist. API read access does not prove cloud signing permission or local signing identity availability.');
+  // Read-only. Every signing run makes a development certificate, and Apple allows only a few. The log is public: no names and no serial numbers.
+  const signing = await check('/v1/certificates?limit=200', jwt, 'All certificates');
+  for (const c of signing.data?.data || []) {
+    const a = c.attributes, named = (a.name || '') + ' ' + (a.displayName || '');
+    console.log('Certificate: ' + JSON.stringify({ type: a.certificateType, madeBy: /created via api/i.test(named) ? 'API' : /altstore|sidestore|sideloadly/i.test(named) ? 'sideload tool' : 'other', expires: a.expirationDate }));
+  }
   const allBuilds = [];
   let buildPath = '/v1/builds?filter[app]=' + exactApp.id + '&limit=200';
   while (buildPath) {
