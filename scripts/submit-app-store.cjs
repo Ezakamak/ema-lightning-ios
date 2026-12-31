@@ -1,11 +1,11 @@
 // Submits only the version and the build named here, which the owner has authorized. Never rebuilds, never releases: approval waits for the owner.
 const {createPrivateKey,sign}=require('node:crypto');
 const fs=require('node:fs');
-const VERSION='1.5.0', BUILD='39.1', PREVIOUS='1.4.1', BUNDLE='net.ekatech.ema-lightning-ios.627Y9N4Q6P';
+const VERSION='1.5.1', BUILD='40.1', PREVIOUS='1.5.0', BUNDLE='net.ekatech.ema-lightning-ios.627Y9N4Q6P';
 // The texts of docs/RELEASE-NOTES.md.
 const NOTES={
- tr:"VoiceOver'da indirilen Enpe AI ve Antalia-2 Mini sesleri artık kendi sesleriyle konuşur; önceki sürümde yerlerine EMA okuyordu. Bu sesleri uygulamada Ayarlar > VoiceOver'da kullan sayfasından açabilirsin. Bellek yetmezse cümleyi yine EMA okur.",
- en:"The downloaded voices Enpe AI and Antalia-2 Mini now speak with their own sound in VoiceOver; in the previous version EMA read in their place. Switch them on in the app under Settings > VoiceOver’da kullan. If memory runs short, EMA still reads the sentence."
+ tr:"VoiceOver ile gezinmek kolaylaştı. Kaydırırken artık önce üstteki Geri düğmesi, sonra sayfa, en son okuma düğmeleri gelir. Yeni bir ekran açıldığında VoiceOver Geri düğmesinden başlar. Sesler ekranında ses adının olduğu düğme artık okunmaz. Yazgı seslerinin yalnızca uygulama içinde okuduğu da indirmeden önce yazıyor.",
+ en:"Moving around with VoiceOver is easier. Swiping now begins with the Back button at the top, then the page, and the reading controls last. A new screen begins at its Back button. On the page of the voices the button with the name of the voice is no longer read. The app also says before the download that the Yazgı voices read inside the app only."
 };
 async function main(){
  if(process.env.SUBMIT_APP_STORE_VERSION!==VERSION) throw Error('Explicit '+VERSION+' submission input required');
