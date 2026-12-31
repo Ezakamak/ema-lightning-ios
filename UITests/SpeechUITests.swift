@@ -186,31 +186,37 @@ final class SpeechUITests: XCTestCase {
     func testAScreenReaderMeetsTheWayBackFirstAndTheControlsLast() {
         driver.launch(["--ema-ui-order"])
         XCTAssertTrue(app.buttons["libraryButton"].waitForExistence(timeout: 15))
-        func order(until present: String, without absent: String? = nil) -> [String] {
+        /// What is heard, in its order; the first entry is where a new page begins.
+        func order(until present: String, without absent: String? = nil) -> (start: String, names: [String]) {
             let deadline = Date().addingTimeInterval(20); var names: [String] = []
             repeat {
                 names = app.windows.firstMatch.identifier.components(separatedBy: "|")
                 if names.contains(present), !names.contains(where: { $0 == absent }) { break }
                 Thread.sleep(forTimeInterval: 0.5)
             } while Date() < deadline
-            print("READER-ORDER \(present): \(names.joined(separator: " | "))")
+            print("READER-ORDER \(present): \(names.joined(separator: " | ").replacingOccurrences(of: "\n", with: " "))")
             XCTAssertTrue(names.contains(present), "\(present) is missing: \(names)")
-            return names
+            return (names[0], Array(names.dropFirst()))
         }
-        func place(_ name: String, _ names: [String]) -> Int { names.firstIndex(of: name) ?? -1 }
-        var names = order(until: "voiceButton")
-        XCTAssertEqual(names.first, "back:libraryButton", "\(names)"); XCTAssertEqual(names.dropFirst().first, "libraryButton", "\(names)")
-        XCTAssertGreaterThan(place("voiceButton", names), place("speechInput", names), "\(names)")
+        func assertStripIsLast(_ order: [String], after words: String, file: StaticString = #filePath, line: UInt = #line) {
+            guard let strip = order.firstIndex(of: "Ses"), let page = order.firstIndex(of: words) else { return XCTFail("\(order)", file: file, line: line) }
+            XCTAssertGreaterThan(strip, page, "\(order)", file: file, line: line)
+        }
+        let first = order(until: "Ses")
+        XCTAssertEqual(first.names.first, "Kitaplık", "\(first)"); XCTAssertEqual(first.start, "back:Kitaplık")
+        assertStripIsLast(first.names, after: "Yeni metin")
         driver.voice.tap()
         XCTAssertTrue(app.navigationBars["Sesler"].waitForExistence(timeout: 5))
-        names = order(until: "voice-ema", without: "voiceButton")
-        XCTAssertEqual(names.first, "back:BackButton", "\(names)"); XCTAssertEqual(names.dropFirst().first, "BackButton", "\(names)")
-        XCTAssertFalse(names.contains("voiceButton"), "\(names)")
+        var back = app.navigationBars["Sesler"].buttons.element(boundBy: 0).label
+        let voices = order(until: "Sesler", without: "Ses")
+        XCTAssertEqual(voices.names.first, back, "\(voices)"); XCTAssertEqual(voices.start, "back:" + back)
+        XCTAssertFalse(voices.names.contains("Ses"), "\(voices)")
         app.navigationBars["Sesler"].buttons.element(boundBy: 0).tap()
         driver.goToSettings()
-        names = order(until: "readsOnPasteToggle")
-        XCTAssertEqual(names.first, "back:BackButton", "\(names)"); XCTAssertEqual(names.dropFirst().first, "BackButton", "\(names)")
-        XCTAssertGreaterThan(place("voiceButton", names), place("readsOnPasteToggle", names), "\(names)")
+        back = app.navigationBars["Ayarlar"].buttons.element(boundBy: 0).label
+        let settings = order(until: "Yapıştırınca hemen oku")
+        XCTAssertEqual(settings.names.first, back, "\(settings)"); XCTAssertEqual(settings.start, "back:" + back)
+        assertStripIsLast(settings.names, after: "Yapıştırınca hemen oku")
     }
 
     // MARK: Nothing gets lost
