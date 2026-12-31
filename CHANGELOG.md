@@ -2,6 +2,9 @@
 
 ## Next build
 
+* **VoiceOver, reported by a blind listener:** swiping begins with the bar at the top, so the way back comes first on every page; then the page, and the strip of controls last. Until now the strip came first, and the app opened with "Ses, EMA". A new page begins at its way back.
+* On the page of the voices VoiceOver no longer stops at the button "Ses, seçili". It stays on the screen, and Voice Control and Switch Control still have it.
+* Yazgı is named as a voice for the app only, before its download and under "VoiceOver’da kullan".
 * The name of the speech extension has only plain letters ("EMA Lightning Ses" instead of "EMA Lightning Konuşma"): signing the app again with SideStore failed at that name. A copy that is signed again looks for the shared folder under the name of its new team.
 
 ## 1.5.0 (39.1); the same code as 1.4.1 (37.1) on TestFlight

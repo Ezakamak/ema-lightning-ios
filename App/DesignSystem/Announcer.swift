@@ -108,8 +108,8 @@ enum ScreenReaderOrder {
         }
     }
     private static func name(_ object: NSObject) -> String {
-        let identifier = (object as? UIAccessibilityIdentification)?.accessibilityIdentifier ?? ""
-        return identifier.isEmpty ? object.accessibilityLabel ?? "?" : identifier
+        if let label = object.accessibilityLabel, !label.isEmpty { return label }
+        return (object as? UIAccessibilityIdentification)?.accessibilityIdentifier ?? "?"
     }
     #endif
 }
