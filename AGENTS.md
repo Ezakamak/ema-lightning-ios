@@ -2,7 +2,9 @@
 
 ## CI policy (this repository is public)
 
-- The repository is public, so GitHub Actions minutes are not a constraint here. Run the relevant workflows
+- No check starts by itself: the owner turned the push and pull request triggers off on 2026-12-31. Only a `v*`
+  tag still builds a release. Do not add automatic triggers back.
+- The repository is public, so GitHub Actions minutes are not a constraint here. Start the relevant workflows by hand
   (`native-speech-provider.yml`, `ios.yml`, `pronunciation.yml`) for changes that touch native code, the Xcode
   project, models or release packaging, and read the logs before declaring a fix.
 - Never use `[skip ci]`, never weaken, delete or skip a test to get green, and diagnose a failure before

@@ -7,7 +7,7 @@ Read [installation](docs/INSTALL.en.md), [mimari](docs/ARCHITECTURE.md) and the 
 2. Keep changes focused and explain the user-visible behavior. Discuss large model/runtime changes in an Issue first.
 3. Run `swift test --package-path Packages/SpeechCore`, `python3 scripts/check-repository.py` and an unsigned build on macOS. For UI/audio changes, check a simulator and an actual iPhone when available. Describe what you could and could not test.
 4. Update both installation guides if setup changes, CHANGELOG.md for user-facing changes, and the dependency audit/notices for any new code, model, binary or font.
-5. Open a Pull Request against `main`. CI must pass. Maintainers review and merge; release tags are created from main after review.
+5. Open a Pull Request against `main`. The checks are started by hand and must pass. Maintainers review and merge; release tags are created from main after review.
 
 ## Honest authorship / Gerçek yazar bilgileri
 

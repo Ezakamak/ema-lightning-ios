@@ -1,6 +1,5 @@
 name: Native engine and system speech provider
 on:
-  pull_request:
   workflow_dispatch:
     inputs:
       runner_coreml_benchmark:
