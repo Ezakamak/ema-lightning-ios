@@ -199,17 +199,17 @@ final class SpeechUITests: XCTestCase {
         }
         func place(_ name: String, _ names: [String]) -> Int { names.firstIndex(of: name) ?? -1 }
         var names = order(until: "voiceButton")
-        XCTAssertEqual(names.first, "libraryButton", "\(names)")
+        XCTAssertEqual(names.first, "back:libraryButton", "\(names)"); XCTAssertEqual(names.dropFirst().first, "libraryButton", "\(names)")
         XCTAssertGreaterThan(place("voiceButton", names), place("speechInput", names), "\(names)")
         driver.voice.tap()
         XCTAssertTrue(app.navigationBars["Sesler"].waitForExistence(timeout: 5))
         names = order(until: "voice-ema", without: "voiceButton")
-        XCTAssertEqual(names.first, "BackButton", "\(names)")
+        XCTAssertEqual(names.first, "back:BackButton", "\(names)"); XCTAssertEqual(names.dropFirst().first, "BackButton", "\(names)")
         XCTAssertFalse(names.contains("voiceButton"), "\(names)")
         app.navigationBars["Sesler"].buttons.element(boundBy: 0).tap()
         driver.goToSettings()
         names = order(until: "readsOnPasteToggle")
-        XCTAssertEqual(names.first, "BackButton", "\(names)")
+        XCTAssertEqual(names.first, "back:BackButton", "\(names)"); XCTAssertEqual(names.dropFirst().first, "BackButton", "\(names)")
         XCTAssertGreaterThan(place("voiceButton", names), place("readsOnPasteToggle", names), "\(names)")
     }
 

@@ -83,14 +83,26 @@ enum ScreenReaderOrder {
         return collect(root, 0)
     }
 
+    /// A new page is open: the screen reader begins at the way back, as in the apps of the system. Without this it could stay on a control
+    /// of the strip, which is there on every page.
+    static func beginAtWayBack() {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first, let back = wayBack(in: window) else { return }
+        UIAccessibility.post(notification: .screenChanged, argument: back)
+    }
+    static func wayBack(in window: UIWindow) -> NSObject? {
+        func bars(_ view: UIView) -> [UINavigationBar] { view.isHidden ? [] : (view as? UINavigationBar).map { [$0] } ?? view.subviews.flatMap(bars) }
+        return bars(window).last.flatMap { elements(in: $0).first { $0.accessibilityTraits.contains(.button) } }
+    }
+
     #if DEBUG
+    /// The tests see what a listener with VoiceOver gets.
     static let isTested = ProcessInfo.processInfo.arguments.contains("--ema-ui-order")
     /// For the UI tests, which see a tree but not its order: the window carries the names of its elements in their order.
     static func publishForTests() async {
         while isTested, !Task.isCancelled {
             for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
                 guard let window = scene.keyWindow else { continue }
-                window.accessibilityIdentifier = elements(in: window).prefix(60).map(name).joined(separator: "|")
+                window.accessibilityIdentifier = (["back:" + (wayBack(in: window).map(name) ?? "")] + elements(in: window).prefix(60).map(name)).joined(separator: "|")
             }
             try? await Task.sleep(for: .milliseconds(700))
         }

@@ -306,6 +306,8 @@ final class VoicePackStoreTests: XCTestCase {
             XCTAssertTrue(consent.contains(pack.remoteFolder.host ?? ""), pack.id)   // the consent names the real download host
             XCTAssertTrue(consent.contains("yapay zekâ"), pack.id)
             XCTAssertTrue(consent.contains("hiçbir yere gönderilmez"), pack.id)
+            // Whoever wants a voice for VoiceOver hears before the download that this one is not for it.
+            XCTAssertEqual(consent.contains("VoiceOver’da kullanılamaz"), pack.systemEntry == nil, pack.id)
             XCTAssertEqual(pack.voices.isEmpty, false)
         }
         XCTAssertEqual(VoicePack.pack(forVoice: "erkek_3")?.id, "enpe-turbo6")
