@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import Foundation
+import EMANativeCore
 import EMATextPipeline
 import SpeechCore
 
@@ -8,7 +9,7 @@ import SpeechCore
 /// The extension only reads this file; it never contacts the sync service. Personal data is never
 /// deleted or reset here: this writes a derived copy only.
 enum PronunciationSnapshotPublisher {
-    static let appGroup = "group.net.ekatech.ema-lightning-ios.627Y9N4Q6P"
+    static let appGroup = SharedGroup.identifier("group.net.ekatech.ema-lightning-ios.627Y9N4Q6P")
 
     enum Outcome: Equatable {
         case unavailable                    // App Group not provisioned for this build

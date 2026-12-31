@@ -138,6 +138,7 @@ extension VoicePack {
         consentLines: [
             "Bu sesler yapay zekâ ile üretildi. Başkasını taklit etmek, aldatmak ya da dolandırmak için kullanmak yasaktır. Paylaştığın kayıtlarda sesin yapay olduğunu belirt.",
             "İndirdikten sonra internetsiz çalışır. Yazdığın metin hiçbir yere gönderilmez.",
+            "Bu sesler yalnızca uygulamanın içinde okur, VoiceOver’da kullanılamaz.",
             "Diğer seslerden ağırdır: hazırlarken birkaç yüz MB bellek kullanır, eski cihazlarda okumaya yetişemeyebilir.",
             "Kaynak: Yazgı-TTS-1, Erkam Kavak (Apache-2.0). Ağırlıklar ONNX biçimine çevrilip küçültüldü (INT8); değişiklikler Bildirim’de, eğitim verisi atıfları (CC BY 4.0 / CC BY 3.0) Model kartı’nda yazar. models.ekatech.net (Cloudflare) adresinden indirilir ve doğrulanır.",
         ],

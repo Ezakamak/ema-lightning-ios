@@ -242,6 +242,7 @@ struct SystemVoiceSettingsView: View {
             } else {
                 note("Enpe AI ya da Antalia-2 Mini seslerini indirirsen VoiceOver’da da kullanabilirsin.")
             }
+            note("Yazgı sesleri yalnızca uygulamanın içinde okur, VoiceOver’da kullanılamaz.").accessibilityIdentifier("yazgiInAppOnly")
         }
     }
 

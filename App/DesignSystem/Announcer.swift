@@ -61,3 +61,55 @@ final class Announcer {
         post(message)
     }
 }
+
+/// The elements of a screen one after the other, as a screen reader reaches them by swiping: containers give their own order (SwiftUI and
+/// lists do), everything else goes from top to bottom and from left to right.
+@MainActor
+enum ScreenReaderOrder {
+    static func elements(in root: NSObject) -> [NSObject] {
+        var count = 0
+        func collect(_ object: NSObject, _ depth: Int) -> [NSObject] {
+            guard depth < 100, count < 300, !object.accessibilityElementsHidden else { return [] }
+            if let view = object as? UIView, view.isHidden || view.alpha < 0.01 { return [] }
+            if object.isAccessibilityElement { count += 1; return [object] }
+            if let listed = object.accessibilityElements { return listed.compactMap { $0 as? NSObject }.flatMap { collect($0, depth + 1) } }
+            guard let view = object as? UIView else { return [] }
+            return view.subviews.map { collect($0, depth + 1) }.filter { !$0.isEmpty }.enumerated().sorted { one, two in
+                let a = one.element[0].accessibilityFrame, b = two.element[0].accessibilityFrame
+                if abs(a.midY - b.midY) > 12 { return a.midY < b.midY }
+                return abs(a.minX - b.minX) > 1 ? a.minX < b.minX : one.offset < two.offset
+            }.flatMap(\.element)
+        }
+        return collect(root, 0)
+    }
+
+    /// A new page is open: the screen reader begins at the way back, as in the apps of the system. Without this it could stay on a control
+    /// of the strip, which is there on every page.
+    static func beginAtWayBack() {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first, let back = wayBack(in: window) else { return }
+        UIAccessibility.post(notification: .screenChanged, argument: back)
+    }
+    static func wayBack(in window: UIWindow) -> NSObject? {
+        func bars(_ view: UIView) -> [UINavigationBar] { view.isHidden ? [] : (view as? UINavigationBar).map { [$0] } ?? view.subviews.flatMap(bars) }
+        return bars(window).last.flatMap { elements(in: $0).first { $0.accessibilityTraits.contains(.button) } }
+    }
+
+    #if DEBUG
+    /// The tests see what a listener with VoiceOver gets.
+    static let isTested = ProcessInfo.processInfo.arguments.contains("--ema-ui-order")
+    /// For the UI tests, which see a tree but not its order: the window carries the names of its elements in their order.
+    static func publishForTests() async {
+        while isTested, !Task.isCancelled {
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                guard let window = scene.keyWindow else { continue }
+                window.accessibilityIdentifier = (["back:" + (wayBack(in: window).map(name) ?? "")] + elements(in: window).prefix(60).map(name)).joined(separator: "|")
+            }
+            try? await Task.sleep(for: .milliseconds(700))
+        }
+    }
+    private static func name(_ object: NSObject) -> String {
+        if let label = object.accessibilityLabel, !label.isEmpty { return label }
+        return (object as? UIAccessibilityIdentification)?.accessibilityIdentifier ?? "?"
+    }
+    #endif
+}

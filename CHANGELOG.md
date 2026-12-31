@@ -1,6 +1,13 @@
 # Changelog
 
-## Next build of 1.4.1
+## 1.5.1 (40.1)
+
+* **VoiceOver, reported by a blind listener:** swiping begins with the bar at the top, so the way back comes first on every page; then the page, and the strip of controls last. Until now the strip came first, and the app opened with "Ses, EMA". A new page begins at its way back.
+* On the page of the voices VoiceOver no longer stops at the button "Ses, seçili". It stays on the screen, and Voice Control and Switch Control still have it.
+* Yazgı is named as a voice for the app only, before its download and under "VoiceOver’da kullan".
+* A copy that is signed again (SideStore) looks for the shared folder under the name of its new team. The extension keeps its name "EMA Lightning Konuşma", as the owner decided for the store; only the ad hoc IPA 37.3 was called "EMA Lightning Ses".
+
+## 1.5.0 (39.1); the same code as 1.4.1 (37.1) on TestFlight
 
 * **Downloaded voices in VoiceOver all sounded like EMA on an iPhone** (first report from a phone), and Tanılama showed no measurement. Likely cause, not yet confirmed on a phone: iOS lets the speech extension read the shared folder but not write there, and without a place for its crash guard the extension refused every downloaded voice. It now keeps its records in the first place that takes them: the shared folder, its own folder, the keychain of the App Group. With none of them a voice is loaded only when half as much memory again is free.
 * Tanılama asks the extension itself for the last measurement, says where its records are, and looks at the list of iOS again two seconds after iOS was asked to renew it.

@@ -40,12 +40,15 @@ struct RootView: View {
             let room = min(proxy.size.width - 2 * Metrics.margin, 560) - 16
             navigation
                 .environment(\.dockInset, dockHeight - sink)
+                // A screen reader meets the bar with the way back first, then the page, and the strip last.
+                .accessibilityElement(children: .contain).accessibilitySortPriority(1)
                 .overlay(alignment: .bottom) { PageFade(strip: dockHeight - sink, below: safe) }
                 .overlay(alignment: .bottom) {
                     DockArea(model: model, player: player, page: page, settings: settings, paste: paste) { page.dropUnfinished(); page.openPage(showingTrack: true); player.play() }
                         .environment(\.dockWidth, room)
                         .background(GeometryReader { Color.clear.preference(key: DockHeight.self, value: $0.size.height) })
                         .offset(y: sink)
+                        .accessibilityElement(children: .contain).accessibilitySortPriority(-1)
                 }
                 .onPreferenceChange(DockHeight.self) { height in MainActor.assumeIsolated { if abs(height - dockHeight) > 0.5 { dockHeight = height } } }
         }
@@ -83,6 +86,11 @@ struct RootView: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in page.lookAtClipboard(fromOutside: false) }
+        .onChange(of: page.path) { old, path in
+            // The page of the text names itself (`PageView`); every other page begins at its way back.
+            guard path.count > old.count, path.last != .page, UIAccessibility.isVoiceOverRunning else { return }
+            Task { try? await Task.sleep(for: .milliseconds(700)); if page.path == path, page.sheet == nil { ScreenReaderOrder.beginAtWayBack() } }
+        }
         .onChange(of: player.phase) { old, phase in changed(from: old, to: phase) }
         .onChange(of: preview.playing) { _, voice in Announcer.shared.set(.sample, audible: voice != nil) }
         .onChange(of: model.isSpeakingWithApple) { _, speaks in Announcer.shared.set(.system, audible: speaks) }

@@ -233,5 +233,8 @@ struct EMALightningApp: App {
         }.onChange(of: scenePhase) { _, phase in
             if phase == .active { SystemVoiceProbe.announceVoices(); Task { await model.pronunciations.sync.check() } }
         }
+        #if DEBUG
+        .task { await ScreenReaderOrder.publishForTests() }
+        #endif
     }
 }

@@ -6,6 +6,18 @@ Physical iPhone airplane-mode, listening quality and performance tests remain pe
 
 IPA is unsigned and requires your own signing/provisioning. Verify SHA256SUMS. Source installation: docs/INSTALL.tr.md and docs/INSTALL.en.md. Full dependency/license provenance: docs/DEPENDENCIES.md and the attached license archive.
 
+## 1.5.1 (40.1)
+
+TR: VoiceOver ile gezinmek kolaylaştı. Kaydırırken artık önce üstteki Geri düğmesi, sonra sayfa, en son okuma düğmeleri gelir. Yeni bir ekran açıldığında VoiceOver Geri düğmesinden başlar. Sesler ekranında ses adının olduğu düğme artık okunmaz. Yazgı seslerinin yalnızca uygulama içinde okuduğu da indirmeden önce yazıyor.
+
+EN: Moving around with VoiceOver is easier. Swiping now begins with the Back button at the top, then the page, and the reading controls last. A new screen begins at its Back button. On the page of the voices the button with the name of the voice is no longer read. The app also says before the download that the Yazgı voices read inside the app only.
+
+## 1.5.0 (39.1)
+
+TR: VoiceOver'da indirilen Enpe AI ve Antalia-2 Mini sesleri artık kendi sesleriyle konuşur; önceki sürümde yerlerine EMA okuyordu. Bu sesleri uygulamada Ayarlar > VoiceOver'da kullan sayfasından açabilirsin. Bellek yetmezse cümleyi yine EMA okur.
+
+EN: The downloaded voices Enpe AI and Antalia-2 Mini now speak with their own sound in VoiceOver; in the previous version EMA read in their place. Switch them on in the app under Settings > VoiceOver’da kullan. If memory runs short, EMA still reads the sentence.
+
 ## 1.4.1 (36.1)
 
 TR: Uygulama baştan tasarlandı. Yazdığın sayfa aynı zamanda dinlediğin sayfa: okunan cümle öne çıkar, bir cümleye dokununca okuma oradan sürer. Düğmeler her ekranda altta, aynı yerde. Kayıtlar ve kitaplar tek bir Kitaplık'ta, kaldıkları yerden sürer. Okuma hızı, uyku zamanlayıcısı ve kilit ekranı denetimleri eklendi. Kilit Modu açıkken de EMA, Enpe AI ve Antalia uygulama içinde konuşur. Kayıtların, kitapların, sözlüğün ve ayarların güncellemede korunur.

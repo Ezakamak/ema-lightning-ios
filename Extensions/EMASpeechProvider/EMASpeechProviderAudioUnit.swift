@@ -175,7 +175,7 @@ private final class ScratchBuffer: @unchecked Sendable {
 
 /// What all audio units of the extension process have in common.
 private enum ProviderProcess {
-    static let appGroup = "group.net.ekatech.ema-lightning-ios.627Y9N4Q6P"
+    static let appGroup = SharedGroup.identifier("group.net.ekatech.ema-lightning-ios.627Y9N4Q6P")
     static let sharedFolder = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)?
         .appendingPathComponent("Library/Application Support/EMA", isDirectory: true)
     private static let keychain = RecordStore.keychain(group: appGroup)

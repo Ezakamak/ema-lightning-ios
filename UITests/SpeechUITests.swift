@@ -181,6 +181,46 @@ final class SpeechUITests: XCTestCase {
         XCTAssertFalse(app.buttons["libraryButton"].exists)
     }
 
+    /// Swiping with VoiceOver begins with the bar: the way back comes first, then the page, and the strip of controls last. On the page of
+    /// the voices the button that led there is not a stop of its own. (The order of the app's own elements; VoiceOver itself does not run here.)
+    func testAScreenReaderMeetsTheWayBackFirstAndTheControlsLast() {
+        driver.launch(["--ema-ui-order"])
+        XCTAssertTrue(app.buttons["libraryButton"].waitForExistence(timeout: 15))
+        /// What is heard, in its order; the first entry is where a new page begins.
+        func order(until present: String, without absent: String? = nil) -> (start: String, names: [String]) {
+            let deadline = Date().addingTimeInterval(20); var names: [String] = []
+            repeat {
+                names = app.windows.firstMatch.identifier.components(separatedBy: "|")
+                if names.contains(present), !names.contains(where: { $0 == absent }) { break }
+                Thread.sleep(forTimeInterval: 0.5)
+            } while Date() < deadline
+            print("READER-ORDER \(present): \(names.joined(separator: " | ").replacingOccurrences(of: "\n", with: " "))")
+            XCTAssertTrue(names.contains(present), "\(present) is missing: \(names)")
+            return (names[0], Array(names.dropFirst()))
+        }
+        func assertStripIsLast(_ order: [String], after words: String, file: StaticString = #filePath, line: UInt = #line) {
+            // The settings have a row "Ses" of their own: the button of the strip is the last one.
+            guard let strip = order.lastIndex(of: "Ses"), let page = order.firstIndex(of: words) else { return XCTFail("\(order)", file: file, line: line) }
+            XCTAssertGreaterThan(strip, page, "\(order)", file: file, line: line)
+            XCTAssertGreaterThanOrEqual(strip, order.count - 5, "the page goes on after the strip: \(order)", file: file, line: line)
+        }
+        let first = order(until: "Ses")
+        XCTAssertEqual(first.names.first, "Kitaplık", "\(first)"); XCTAssertEqual(first.start, "back:Kitaplık")
+        assertStripIsLast(first.names, after: "Yeni metin")
+        driver.voice.tap()
+        XCTAssertTrue(app.navigationBars["Sesler"].waitForExistence(timeout: 5))
+        var back = app.navigationBars["Sesler"].buttons.element(boundBy: 0).label
+        let voices = order(until: "Sesler", without: "Ses")
+        XCTAssertEqual(voices.names.first, back, "\(voices)"); XCTAssertEqual(voices.start, "back:" + back)
+        XCTAssertFalse(voices.names.contains("Ses"), "\(voices)")
+        app.navigationBars["Sesler"].buttons.element(boundBy: 0).tap()
+        driver.goToSettings()
+        back = app.navigationBars["Ayarlar"].buttons.element(boundBy: 0).label
+        let settings = order(until: "Yapıştırınca hemen oku")
+        XCTAssertEqual(settings.names.first, back, "\(settings)"); XCTAssertEqual(settings.start, "back:" + back)
+        assertStripIsLast(settings.names, after: "Yapıştırınca hemen oku")
+    }
+
     // MARK: Nothing gets lost
 
     func testTheDraftSurvivesALaunchAndClearingCanBeUndone() {

@@ -483,12 +483,21 @@ private struct VoiceSlot: View {
     let isOpen: Bool
     let action: () -> Void
     @Environment(\.dockWidth) private var width
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    /// On the page of the voices VoiceOver has the way back in the bar; a second one that says "Ses, seçili" was taken for the old page.
+    /// Voice Control and Switch Control keep the button that everybody can see.
+    private var isSilent: Bool {
+        #if DEBUG
+        if ScreenReaderOrder.isTested { return isOpen }
+        #endif
+        return isOpen && voiceOver
+    }
     var body: some View {
         Button(action: action) { SlotLabel(title: "Ses", edge: .leading, keepsTitle: true) { Color.clear.frame(width: 32, height: 26) } }
         .buttonStyle(PlainPressStyle())
         .accessibilityLabel("Ses").accessibilityValue(model.voice.spokenName).accessibilityHint(isOpen ? "Önceki sayfaya döner" : "Sesleri açar")
         .accessibilityInputLabels(["Ses", model.voice.shortName]).accessibilityAddTraits(isOpen ? .isSelected : [])
-        .accessibilityIdentifier("voiceButton")
+        .accessibilityIdentifier("voiceButton").accessibilityHidden(isSilent)
         .accessibilityShowsLargeContentViewer { Label(model.voice.name, systemImage: "waveform") }
         // On top of the button and not in it: whatever a button does with its label, the web view keeps its place in the window.
         .overlay(alignment: Alignment(horizontal: .leading, vertical: .dockSymbol)) {
