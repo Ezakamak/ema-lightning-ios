@@ -181,6 +181,38 @@ final class SpeechUITests: XCTestCase {
         XCTAssertFalse(app.buttons["libraryButton"].exists)
     }
 
+    /// Swiping with VoiceOver begins with the bar: the way back comes first, then the page, and the strip of controls last. On the page of
+    /// the voices the button that led there is not a stop of its own. (The order of the app's own elements; VoiceOver itself does not run here.)
+    func testAScreenReaderMeetsTheWayBackFirstAndTheControlsLast() {
+        driver.launch(["--ema-ui-order"])
+        XCTAssertTrue(app.buttons["libraryButton"].waitForExistence(timeout: 15))
+        func order(until present: String, without absent: String? = nil) -> [String] {
+            let deadline = Date().addingTimeInterval(20); var names: [String] = []
+            repeat {
+                names = app.windows.firstMatch.identifier.components(separatedBy: "|")
+                if names.contains(present), !names.contains(where: { $0 == absent }) { break }
+                Thread.sleep(forTimeInterval: 0.5)
+            } while Date() < deadline
+            print("READER-ORDER \(present): \(names.joined(separator: " | "))")
+            XCTAssertTrue(names.contains(present), "\(present) is missing: \(names)")
+            return names
+        }
+        func place(_ name: String, _ names: [String]) -> Int { names.firstIndex(of: name) ?? -1 }
+        var names = order(until: "voiceButton")
+        XCTAssertEqual(names.first, "libraryButton", "\(names)")
+        XCTAssertGreaterThan(place("voiceButton", names), place("speechInput", names), "\(names)")
+        driver.voice.tap()
+        XCTAssertTrue(app.navigationBars["Sesler"].waitForExistence(timeout: 5))
+        names = order(until: "voice-ema", without: "voiceButton")
+        XCTAssertEqual(names.first, "BackButton", "\(names)")
+        XCTAssertFalse(names.contains("voiceButton"), "\(names)")
+        app.navigationBars["Sesler"].buttons.element(boundBy: 0).tap()
+        driver.goToSettings()
+        names = order(until: "readsOnPasteToggle")
+        XCTAssertEqual(names.first, "BackButton", "\(names)")
+        XCTAssertGreaterThan(place("voiceButton", names), place("readsOnPasteToggle", names), "\(names)")
+    }
+
     // MARK: Nothing gets lost
 
     func testTheDraftSurvivesALaunchAndClearingCanBeUndone() {
