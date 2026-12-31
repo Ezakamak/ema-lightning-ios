@@ -199,8 +199,10 @@ final class SpeechUITests: XCTestCase {
             return (names[0], Array(names.dropFirst()))
         }
         func assertStripIsLast(_ order: [String], after words: String, file: StaticString = #filePath, line: UInt = #line) {
-            guard let strip = order.firstIndex(of: "Ses"), let page = order.firstIndex(of: words) else { return XCTFail("\(order)", file: file, line: line) }
+            // The settings have a row "Ses" of their own: the button of the strip is the last one.
+            guard let strip = order.lastIndex(of: "Ses"), let page = order.firstIndex(of: words) else { return XCTFail("\(order)", file: file, line: line) }
             XCTAssertGreaterThan(strip, page, "\(order)", file: file, line: line)
+            XCTAssertGreaterThanOrEqual(strip, order.count - 5, "the page goes on after the strip: \(order)", file: file, line: line)
         }
         let first = order(until: "Ses")
         XCTAssertEqual(first.names.first, "Kitaplık", "\(first)"); XCTAssertEqual(first.start, "back:Kitaplık")
