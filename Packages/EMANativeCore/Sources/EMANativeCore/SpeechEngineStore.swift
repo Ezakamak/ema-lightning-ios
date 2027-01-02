@@ -46,7 +46,7 @@ public final class SpeechEngineStore: @unchecked Sendable {
     /// Linux with the options and chunk limits of the speech service, large blocks going back to the system at once
     /// (BenchmarkTests.testMemoryOfEachVoice). The weights of the downloaded voices are mapped files and not part of it. Not measured on an iPhone.
     static let measuredMemory: [String: (rest: Int, peak: Int)] = [builtInKind: (64, 92), "enpe": (25, 95), "antalia": (40, 78),
-                                                                    "okur": (29, 60), "ahenk": (13, 42), "seda": (18, 46), "neo": (14, 28)]
+                                                                    "okur": (56, 88), "ahenk": (15, 46), "seda": (18, 46), "neo": (30, 44)]
     /// What the process must still be allowed to use before a voice is loaded: the peak and a fifth more.
     static func requiredMemory(_ kind: String) -> Int { (measuredMemory[kind]?.peak ?? 0) * 1_048_576 * 6 / 5 }
     /// The same before each section of a voice that is loaded already.

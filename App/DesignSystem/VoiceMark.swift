@@ -24,7 +24,11 @@ struct VoiceMark: View {
         "yazgi-male-02": [83, 49, 66, 100, 57],
         "yazgi-male-03": [49, 57, 100, 83, 40],
         "yazgi-male-04": [100, 40, 40, 40, 66],
-        "antalia_erkek": [40, 80, 90, 70, 70],
+        "antalia_erkek": [40, 80, 80, 70, 70],
+        "neo": [90, 60, 70, 50, 60],
+        "seda": [60, 80, 80, 90, 80],
+        "ahenk": [50, 80, 80, 90, 60],
+        "okur": [80, 70, 80, 70, 80],
     ]
     static func bars(_ voice: ReadingVoice) -> [Int] {
         switch voice {

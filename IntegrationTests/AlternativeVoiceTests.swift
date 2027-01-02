@@ -181,12 +181,12 @@ final class VoicePackStoreTests: XCTestCase {
         publisher.isEnabled = true
         let prefix = "net.ekatech.ema-lightning-ios.voice.tr-TR."
         XCTAssertEqual(offered(), ["enpe.kadin_1", "enpe.kadin_2", "enpe.kadin_3", "enpe.kadin_4", "enpe.erkek_1", "enpe.erkek_2", "enpe.erkek_3",
-                                   "enpe.erkek_4", "enpe.erkek_5", "antalia.antalia_erkek"].map { prefix + $0 }, "identifiers must never change")
-        XCTAssertEqual(publisher.offeredVoices, 10); XCTAssertEqual(announced, 1)
+                                   "enpe.erkek_4", "enpe.erkek_5", "neo.neo", "seda.seda", "ahenk.ahenk", "okur.okur", "antalia.antalia_erkek"].map { prefix + $0 }, "identifiers must never change")
+        XCTAssertEqual(publisher.offeredVoices, 14); XCTAssertEqual(announced, 1)
 
         catalog.store(for: .enpeTurbo6).delete()
         try await settle()
-        XCTAssertEqual(offered(), [prefix + "antalia.antalia_erkek"]); XCTAssertEqual(announced, 2)
+        XCTAssertEqual(offered(), ["neo.neo", "seda.seda", "ahenk.ahenk", "okur.okur", "antalia.antalia_erkek"].map { prefix + $0 }, "Studio does not take the place of Turbo6"); XCTAssertEqual(announced, 2)
         XCTAssertTrue(SystemVoicePublisher(folder: folder, packs: catalog, defaults: defaults, announce: {}).isEnabled, "the choice is remembered")
 
         publisher.isEnabled = false
@@ -280,10 +280,12 @@ final class VoicePackStoreTests: XCTestCase {
 
     func testEveryPackIsPinnedHashedAndConsistent() throws {
         let packs = VoicePack.all
-        XCTAssertEqual(packs.map(\.id), ["enpe-turbo6", "antalia-mini", "yazgi-tts-1-int8"])
+        XCTAssertEqual(packs.map(\.id), ["enpe-turbo6", "enpe-studio", "neo-axion-nano", "seda-tts", "ahenk-cep", "okur-tts", "antalia-mini", "yazgi-tts-1-int8"])
         XCTAssertEqual(Set(packs.map(\.id)).count, packs.count)
         XCTAssertEqual(Set(packs.map(\.serverDirectory)).count, packs.count, "each pack has its own loopback directory")
-        let voiceIDs = packs.flatMap { $0.voices.map(\.id) }
+        // Enpe's high quality has the same nine voices and is never listed by itself.
+        XCTAssertEqual(packs.filter(\.isVariant).map(\.id), ["enpe-studio"]); XCTAssertEqual(VoicePack.enpeStudio.voices, VoicePack.enpeTurbo6.voices)
+        let voiceIDs = packs.filter { !$0.isVariant }.flatMap { $0.voices.map(\.id) }
         XCTAssertEqual(Set(voiceIDs).count, voiceIDs.count, "voice ids are unique across packs")
         for pack in packs {
             let url = pack.remoteFolder.absoluteString
@@ -302,7 +304,13 @@ final class VoicePackStoreTests: XCTestCase {
             }
             // The rights holder's consent text: model + licence, no text leaves the device, AI-generated speech notice.
             let consent = pack.consentLines.joined(separator: " ")
-            XCTAssertTrue(consent.contains("Apache-2.0"), pack.id)
+            XCTAssertTrue(["Apache-2.0", "CC BY 4.0", "OpenRAIL-M 1.0"].contains { consent.contains($0) }, pack.id)
+            // Hugging Face first; a mirror on the project's bucket is pinned to the same revision and named as well.
+            for mirror in pack.fallbackFolders.map(\.absoluteString) {
+                XCTAssertTrue(onHuggingFace, pack.id); XCTAssertTrue(mirror.hasPrefix("https://models.ekatech.net/"), mirror); XCTAssertTrue(consent.contains("models.ekatech.net"), pack.id)
+                let revision = try XCTUnwrap(url.range(of: "[0-9a-f]{40}", options: .regularExpression).map { String(url[$0]) })
+                XCTAssertTrue(mirror.contains(revision), mirror)
+            }
             XCTAssertTrue(consent.contains(pack.remoteFolder.host ?? ""), pack.id)   // the consent names the real download host
             XCTAssertTrue(consent.contains("yapay zekâ"), pack.id)
             XCTAssertTrue(consent.contains("hiçbir yere gönderilmez"), pack.id)
@@ -330,6 +338,14 @@ final class VoicePackStoreTests: XCTestCase {
         XCTAssertFalse(VoicePack.enpeTurbo6.isNativeOnly || VoicePack.antalia2Mini.isNativeOnly)
         XCTAssertEqual(Set(VoicePack.yazgiTTS1.files.map(\.name)), ["manifest.json", "voices.f32", "prefix_embed.onnx", "talker.onnx", "tail.onnx", "codec_decoder.onnx"])
         XCTAssertEqual(EMASpeechEngine.modelVoice("yazgi-male-03"), "male-03")
+        // One vocoder for both qualities of Enpe.
+        let shared = try XCTUnwrap(VoicePack.enpeTurbo6.files.first { $0.name == "vocos_spec.onnx" })
+        XCTAssertEqual(VoicePack.enpeStudio.file(like: shared)?.name, "vocos_spec.onnx")
+        // Neo's licence: the attribution is shown before the download and with everything that is shared; its text and the attribution file come along.
+        XCTAssertEqual(VoicePack.neoAxionNano.sharingCredit, "Neo Axion Nano — Northeasterly One")
+        XCTAssertTrue(VoicePack.neoAxionNano.consentLines.joined().contains("Neo Axion Nano — Northeasterly One"))
+        XCTAssertTrue(VoicePack.neoAxionNano.allowedFileNames.isSuperset(of: ["LICENSE", "ATIF.md", "NOTICE"]))
+        XCTAssertTrue(VoicePack.ahenkCep.consentLines.joined().contains("Özgür Güler")); XCTAssertTrue(VoicePack.sedaTTS.consentLines.joined().contains("Ahenk TTS"))
     }
 
     /// The Worker, engine files and licence texts every pack refers to are really in the app bundle.

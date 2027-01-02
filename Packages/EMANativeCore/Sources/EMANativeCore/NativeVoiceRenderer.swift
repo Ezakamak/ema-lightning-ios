@@ -183,11 +183,11 @@ public final class NativeVoiceRenderer: @unchecked Sendable {
         case .enpe: return 200 * 1_048_576
         case .antalia: return 330 * 1_048_576
         case .yazgi: return 345 * 1_048_576
-        case .studio: return 300 * 1_048_576
-        case .okur: return 200 * 1_048_576
-        case .ahenk: return 200 * 1_048_576
-        case .seda: return 250 * 1_048_576
-        case .neo: return 100 * 1_048_576
+        case .studio: return 235 * 1_048_576
+        case .okur: return 95 * 1_048_576
+        case .ahenk: return 85 * 1_048_576
+        case .seda: return 225 * 1_048_576
+        case .neo: return 50 * 1_048_576
         }
     }
 

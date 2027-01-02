@@ -36,7 +36,21 @@ This distribution includes works by others:
   synthetic speech.
 
 - App/Resources/VoiceSamples: short AI-generated speech samples, rendered by this project with EMA Lightning, Enpe AI TTS,
-  Antalia-2 Mini and Yazgı-TTS-1 (all Apache-2.0; Vocos vocoder MIT). See the README in that folder.
+  Antalia-2 Mini and Yazgı-TTS-1 (all Apache-2.0; Vocos vocoder MIT), Seda TTS (Apache-2.0), Ahenk Cep and okur (CC BY 4.0)
+  and "Neo Axion Nano — Northeasterly One" (Neo Axion OpenRAIL-M 1.0). See the README in that folder.
+
+- More optional, user-downloaded voices (unchanged files from huggingface.co, mirrored on models.ekatech.net, SHA-256 pinned):
+  * Enpeai/enpe-ai-tts "Studio", Apache-2.0 (Vocos vocoder MIT).
+  * Neo Axion Nano — Northeasterly One. Weights: Neo Axion OpenRAIL-M 1.0, whose use restrictions (Annex A) apply to every user of this
+    app; source code MIT, Copyright (c) 2026 Northeasterly One. Modifications: the text rules are ported to Swift; two ONNX files that
+    describe the network are made by this project and bundled, the weights stay in the publisher's file.
+  * Seda TTS v0.1, Furkan Atasoglu, Apache-2.0. Training speech partly from Ahenk TTS by Özgür Güler, CC BY 4.0; text encoder from
+    ytu-ce-cosmos/turkish-small-bert-uncased, MIT. Modifications: pipeline ported to Swift; normalizer-tr 0.8.0 (Apache-2.0) linked.
+  * Ahenk Cep, Ahenk (https://github.com/ozguradmin/ahenk-turkish-tts), CC BY 4.0, Özgür Güler. Uses Alania Turkish Synthetic Speech by
+    PatientDesk AI, CC BY 4.0, and the EMA Lightning architecture. Modifications: trnorm and the sampling loop (Apache-2.0) ported to Swift.
+  * okur, Copyright 2026 Ahmet Hakan Beşel, weights CC BY 4.0, code Apache-2.0. Modifications: its Rust text front end is compiled into
+    Native/EMANormalizerFFI, the loop is ported to Swift.
+  All of these voices are AI-generated synthetic speech. Their notices and licence texts are bundled in EMA/licenses/.
 - scripts/store/fonts: Source Serif 4, Copyright 2014 The Source Serif 4 Project Authors, SIL Open Font License 1.1.
   Sets the captions of the App Store pictures; not part of the app.
 
