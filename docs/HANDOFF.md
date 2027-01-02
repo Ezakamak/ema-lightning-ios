@@ -1,3 +1,17 @@
+# Handoff — 2027-01-02: five more optional voices (branch claude/magical-feynman-4rramd)
+
+**Not merged, no PR, nothing sent to the App Store or TestFlight.** Nothing has run on an iPhone and nobody has listened to the voices. Measurements, variants, decisions, licences and the open device checks: [NEW-VOICES-2027-01.tr.md](NEW-VOICES-2027-01.tr.md).
+
+* **What:** Neo Axion Nano, Seda, Ahenk Cep, Okur (one voice each) and Enpe Studio (the nine Enpe voices in high quality). Native engine only (`SpeechVoiceFamily.isNativeOnly`), so they work in Lockdown Mode and never open the web view.
+* **Files:** the publishers' own, unchanged. Hugging Face first, then the byte-identical copy on R2 (`models.ekatech.net/<pack>/<revision>/`), on the owner's word. `scripts/voicepack/voices-pack.json` pins them, `fetch_voices.py` loads them for tests, `mirror_to_r2.py` copies and reads back (needs a Cloudflare token with R2 write).
+* **Neo** is published for PyTorch only. `App/Resources/EMA/alt/neo/*.onnx` hold the structure and point into the downloaded `model.safetensors`. A new revision of the model needs `build_neo_graphs.py` again.
+* **Code:** engines `EMANativeCore/Voices/{Neo,Seda,Ahenk,Okur}Engine.swift` with `VoiceSteps.swift`; front ends `EMATextPipeline/{Neo,Seda,Ahenk,Okur}Frontend.swift`, `AhenkNormalizer.swift`, generated `*Lexicon.swift`; Okur's Rust front end and normalizer-tr 0.8.0 (Seda) in `Native/EMANormalizerFFI`. Studio is `EnpeEngine` with other files.
+* **The way a voice reads is part of its name** (`VoiceManner.swift`): `seda@whisper/sad`, `kadin_1@studio`. Books and recordings store that name. Names without "@" mean what they always meant.
+* **Downloads:** `VoicePackStore.pause()`; a paused download survives a restart. A file another complete pack has too is hard-linked, not loaded (Enpe's vocoder).
+* **VoiceOver:** the four single voices are in the extension behind the existing switch (off by default). Studio and Yazgı are not. Old identifiers are unchanged.
+* **Found by the simulator run 53291765602:** the system voice catalog refused file names with capitals, so Neo's `LICENSE` would have removed *every* downloaded voice from VoiceOver. Fixed, with a test on Linux too.
+* **Commits** are by Emir Aksu as `AGENTS.md` demands; GitHub shows them as unverified because this environment has no key for that identity.
+
 # Handoff — 2026-12-31: 1.5.1 (40.1) waits for review, 1.5.0 (39.1) is on sale, the owner pauses for school
 
 * **1.5.0 (39.1)** is `main` (`66a4808`, PR #23) built again under a new number, because 1.4.1 (36.1) was approved and is on sale: downloaded voices in VoiceOver sounded like EMA (`RecordStore`, see `SYSTEM-SPEECH.en.md`). The owner reported on 2026-12-29 that it is fixed on the phone; no report of Tanılama yet, so the cause and the free memory are not measured. Submitted on the owner's word: submission `5976e291-2edd-4941-a63e-95b74159f199`, approved and on sale since (checked 2026-12-31), new "What's New" text (run 52469512864). Every signed build leaves a development certificate "Created via API" at Apple; after about ten the archive step fails with "maximum number of certificates" and the owner revokes only those.
