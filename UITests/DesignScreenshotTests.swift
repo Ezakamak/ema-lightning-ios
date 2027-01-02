@@ -165,6 +165,37 @@ final class DesignScreenshotTests: XCTestCase {
         shot("25-ses-yuklu")
     }
 
+    /// A voice that reads in several ways, a download that is paused and goes on, and Enpe's two qualities.
+    func testVoiceManners() {
+        driver.launch(speed: nil)
+        XCTAssertTrue(driver.voice.waitForExistence(timeout: 30))
+        driver.voice.tap(); pause(1)
+        func load(_ id: String) {
+            let button = app.buttons["downloadVoicesButton-\(id)"]
+            driver.reveal(button); button.tap(); pause(1)
+            XCTAssertTrue(app.buttons["consentAcceptButton"].waitForExistence(timeout: 10)); shot("26-onay-\(id)")
+            app.buttons["consentAcceptButton"].tap()
+        }
+        load("seda-tts")
+        let pauseButton = app.buttons["pauseDownload-seda-tts"]
+        XCTAssertTrue(pauseButton.waitForExistence(timeout: 5), "no way to pause a download"); pauseButton.tap()
+        let goOn = app.buttons["resumeDownload-seda-tts"]
+        XCTAssertTrue(goOn.waitForExistence(timeout: 20), "the download did not pause"); shot("27-duraklatildi")
+        goOn.tap()
+        XCTAssertTrue(app.buttons["packMenu-seda-tts"].waitForExistence(timeout: 240), "voice pack did not install")
+        let voice = driver.element("voice-seda")
+        driver.reveal(voice); voice.tap(); pause(1)
+        let emotion = app.buttons["manner-emotion"]
+        driver.reveal(emotion); XCTAssertTrue(emotion.exists, "no choice of emotion"); shot("28-soyleyis")
+        emotion.tap(); pause(1); shot("29-duygular")
+        app.buttons["Üzgün"].firstMatch.tap(); pause(1); shot("29b-uzgun")
+        XCTAssertTrue(driver.voice.value as? String == "Seda, Kadın, üzgün", "\(String(describing: driver.voice.value))")
+        load("enpe-studio")
+        let high = app.buttons["quality-high"]
+        let isReady = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: high)
+        wait(for: [isReady], timeout: 240); pause(1); shot("29c-yuksek-kalite")
+    }
+
     func testSettings() {
         driver.launch(speed: nil)
         XCTAssertTrue(driver.page.waitForExistence(timeout: 30))

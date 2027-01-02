@@ -32,8 +32,11 @@ public struct SystemVoiceCatalog: Codable, Equatable, Sendable {
             }
         }
         var isValid: Bool {
-            func plain(_ s: String) -> Bool { !s.isEmpty && !s.hasPrefix(".") && s.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 122) || $0 == 45 || $0 == 46 || $0 == 95 } }
-            return plain(id) && files.allSatisfy { plain($0.name) && $0.bytes > 0 } && voices.allSatisfy { plain($0.id) }
+            func plain(_ s: String, capitals: Bool = false) -> Bool {
+                !s.isEmpty && !s.hasPrefix(".") && s.utf8.allSatisfy { ($0 >= 48 && $0 <= 57) || ($0 >= 97 && $0 <= 122) || $0 == 45 || $0 == 46 || $0 == 95 || (capitals && $0 >= 65 && $0 <= 90) }
+            }
+            // A pack may bring its licence ("LICENSE"); identifiers stay in small letters.
+            return plain(id) && files.allSatisfy { plain($0.name, capitals: true) && $0.bytes > 0 } && voices.allSatisfy { plain($0.id) }
         }
     }
 

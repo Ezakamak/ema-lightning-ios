@@ -64,7 +64,7 @@ final class FiveVoicesTests: XCTestCase {
             let source = try Self.pack(name), target = voices.appendingPathComponent(name)
             try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
             var files: [SystemVoiceCatalog.File] = []
-            for file in try FileManager.default.contentsOfDirectory(atPath: source.path) where file != "LICENSE" && file != "NOTICE" && file != "ATIF.md" {
+            for file in try FileManager.default.contentsOfDirectory(atPath: source.path) {
                 try FileManager.default.linkItem(at: source.appendingPathComponent(file), to: target.appendingPathComponent(file))
                 files.append(.init(name: file, bytes: (try FileManager.default.attributesOfItem(atPath: target.appendingPathComponent(file).path)[.size] as! NSNumber).int64Value))
             }

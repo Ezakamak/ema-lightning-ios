@@ -131,6 +131,10 @@ final class OptionalVoiceServiceTests: XCTestCase {
         try Data("{".utf8).write(to: url); XCTAssertEqual(SystemVoiceCatalog.read(from: url).packs, [])
         let good = SystemVoiceCatalog.Pack(id: "p", kind: .enpe, files: [.init(name: "a.onnx", bytes: 1)], voices: [.init(id: "kadin_1", title: "Kadın 1", isFemale: true)])
         try SystemVoiceCatalog(packs: [good]).write(to: url); XCTAssertEqual(SystemVoiceCatalog.read(from: url).packs, [good])
+        // A licence that has to travel with the weights must not cost the listener every downloaded voice.
+        var licensed = good; licensed.files.append(.init(name: "LICENSE", bytes: 1)); licensed.files.append(.init(name: "ATIF.md", bytes: 1))
+        try SystemVoiceCatalog(packs: [good, licensed]).write(to: url); XCTAssertEqual(SystemVoiceCatalog.read(from: url).packs, [good, licensed])
+        for name in ["../LICENSE", "A/B", ".HIDDEN", "Ş"] { var bad = good; bad.files[0].name = name; try SystemVoiceCatalog(packs: [bad]).write(to: url); XCTAssertEqual(SystemVoiceCatalog.read(from: url).packs, [], name) }
         var newer = SystemVoiceCatalog(packs: [good]); newer.schemaVersion = 2
         try newer.write(to: url); XCTAssertEqual(SystemVoiceCatalog.read(from: url).packs, [])
         for id in ["../x", "a/b", "", "..", "."] {
