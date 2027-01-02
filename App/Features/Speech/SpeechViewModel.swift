@@ -65,6 +65,7 @@ enum ReadingVoice: Hashable {
         }
     }
     static func spoken(_ name: String) -> String { name.replacingOccurrences(of: " · ", with: ", ") }
+    var base: ReadingVoice { if case .downloaded(let key) = self { return .downloaded(VoiceKey.base(key)) } else { return self } }
 }
 
 /// Why a text could not be read, in words that lead somewhere.
@@ -142,13 +143,14 @@ final class SpeechViewModel: ObservableObject {
     var compiledCacheBytes: Int { EnpeCoreMLEngine.compiledCacheBytes() }
     /// True when Core ML will carry the next Enpe request: voice chosen, packages present and not left to ONNX.
     private var nativePathActive: Bool {
-        choice == .alternative && acceleration != .onnx && accelerationAvailable && voicePacks.isInstalled && VoicePack.pack(forVoice: alternativeVoiceID)?.supportsCoreML == true && ema.nativeSuspendedReason == nil
+        choice == .alternative && acceleration != .onnx && accelerationAvailable && voicePacks.isInstalled && voiceUsesCoreML && ema.nativeSuspendedReason == nil
     }
+    private var voiceUsesCoreML: Bool { currentAlternativeVoice.flatMap(VoicePack.pack(forVoice:))?.supportsCoreML == true }
     private let defaults: UserDefaults
     let voicePacks: VoicePackStore
     private var packObservation: AnyCancellable?
-    /// The optional voice a new request would use; nil for EMA and for the Apple preview.
-    var currentAlternativeVoice: String? { choice == .alternative ? alternativeVoiceID : nil }
+    /// The optional voice a new request would use, with the way it was asked to read; nil for EMA and for the Apple preview.
+    var currentAlternativeVoice: String? { choice == .alternative ? VoiceManners.shared.key(for: alternativeVoiceID, in: .shared) : nil }
     /// The full message of the last failure (diagnostics, Developer Mode). Users see `problem`.
     @Published var errorMessage: String? { didSet { if errorMessage == nil, problem != nil { problem = nil } } }
     @Published private(set) var problem: SpeechProblem?
@@ -221,8 +223,9 @@ final class SpeechViewModel: ObservableObject {
             if change.state == .notInstalled { self?.ema.packWasRemoved(change.packID) }
             // The event comes before the change; a download keeps the screen on.
             DispatchQueue.main.async { self?.updateIdleTimer() }
-            guard let self, self.choice == .alternative, change.state != .installed,
-                  change.packID == VoicePack.pack(forVoice: self.alternativeVoiceID)?.id else { return }
+            let packs = self.map { VoicePack.packs(withVoice: $0.alternativeVoiceID) } ?? []
+            guard let self, self.choice == .alternative, change.state != .installed, packs.contains(where: { $0.id == change.packID }),
+                  !packs.contains(where: { $0.id != change.packID && VoicePackCatalog.shared.store(for: $0).isInstalled }) else { return }
             self.choice = .ema
         }
         if let saved = draft.saved { text = saved }
@@ -236,17 +239,26 @@ final class SpeechViewModel: ObservableObject {
     // MARK: Voice
 
     var voice: ReadingVoice {
-        switch choice { case .ema: return .ema; case .alternative: return .downloaded(alternativeVoiceID); case .system: return .apple }
+        switch choice { case .ema: return .ema; case .alternative: return .downloaded(currentAlternativeVoice ?? alternativeVoiceID); case .system: return .apple }
     }
+    /// The voice without the way it reads: what stands on the page of the voices.
+    var selectedVoice: ReadingVoice { voice.base }
     /// The voice from now on: of the next reading, and of what is open, which goes on in it as soon as it is played again.
     func select(_ voice: ReadingVoice) {
-        guard voice != self.voice else { return }
+        guard voice.base != selectedVoice else { return }
         voiceChosenFor = player.track?.source
-        switch voice {
+        switch voice.base {
         case .ema: choice = .ema
         case .downloaded(let id): alternativeVoiceID = id; choice = .alternative
         case .apple: choice = .system
         }
+    }
+    /// Another emotion or quality of a voice. What is open goes on that way as soon as it is played again.
+    func setManner(_ manner: String, of voice: String) {
+        let before = currentAlternativeVoice
+        VoiceManners.shared.set(manner, for: voice)
+        objectWillChange.send()
+        if before != currentAlternativeVoice { voiceChosenFor = player.track?.source; prepareEngine() }
     }
     /// What was open when the user chose another voice. Something opened later is played as it is.
     private var voiceChosenFor: Player.Source?
@@ -914,7 +926,7 @@ final class SpeechViewModel: ObservableObject {
     /// Only after the user chose an Enpe voice (never at app launch), only when the setting is on, never while a request is running,
     /// and the engine itself skips it when the device is warm, in low-power mode or in the background.
     func warmUpIfWanted() {
-        guard warmupEnabled, choice == .alternative, acceleration != .onnx, accelerationAvailable, voicePacks.isInstalled,
+        guard warmupEnabled, choice == .alternative, voiceUsesCoreML, acceleration != .onnx, accelerationAvailable, voicePacks.isInstalled,
               !isGenerating, !benchmarking, warmupTask == nil, ema.nativeSuspendedReason == nil else { return }
         let voice = alternativeVoiceID, requested = ema.nativeChoice
         streaming.prepare()
@@ -964,7 +976,7 @@ final class SpeechViewModel: ObservableObject {
     /// The result is stored for this OS build and these model files; "Otomatik" then uses the winner. A request, low power, heat or the
     /// background cancel it (nothing is stored then and it is tried again later). Numbers are the device's own; none are assumed.
     func calibrateIfNeeded() {
-        guard autoCalibrationEnabled, acceleration == .automatic, choice == .alternative, accelerationAvailable, voicePacks.isInstalled,
+        guard autoCalibrationEnabled, acceleration == .automatic, choice == .alternative, voiceUsesCoreML, accelerationAvailable, voicePacks.isInstalled,
               !isGenerating, !benchmarking, calibrationTask == nil, !ema.isBusy, ema.nativeSuspendedReason == nil,
               let directory = EnpeCoreMLEngine.installedModels()?.directory else { return }
         let fingerprint = EnpeCoreMLEngine.fingerprint(of: directory)

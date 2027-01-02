@@ -38,6 +38,7 @@ struct ShareSheet: View {
 
     @ViewBuilder private func recordingFormats(_ recording: SpeechRecording) -> some View {
         ShareTitle(text: recording.name)
+        ShareCredit(voice: recording.voiceKey)
         let formats = [ExportFormat.mp3, .m4a, .wav, .mp4].filter { $0 != .mp4 || !recording.textIsExcerpt }
         ForEach(formats) { format in
             if format != formats.first { Divider() }
@@ -62,6 +63,16 @@ private struct ShareTitle: View {
     var body: some View {
         Text(text).font(.system(.title3, design: .serif).weight(.semibold)).modifier(TitleLines()).frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
             .padding(.top, 8).padding(.bottom, 6)
+    }
+}
+/// Where the licence of a voice wants to be named with the audio, this says so before it leaves the app.
+private struct ShareCredit: View {
+    let voice: String?
+    var body: some View {
+        if let credit = voice.flatMap(VoicePack.pack(forVoice:))?.sharingCredit {
+            Text("Yayımlarsan “\(credit)” yaz ve sesin yapay zekâ ile üretildiğini belirt.").font(.footnote).foregroundStyle(Palette.secondary)
+                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled).padding(.bottom, 8).accessibilityIdentifier("shareCredit")
+        }
     }
 }
 private struct ShareRow: View {
@@ -124,6 +135,7 @@ private struct BookShareList: View {
     var body: some View {
         Group {
             ShareTitle(text: job.manifest.title)
+            ShareCredit(voice: job.manifest.voice)
             if job.manifest.isComplete { ready } else { missing }
             if isWorking { Working(label: "Dosya hazırlanıyor", progress: job.exportProgress ?? 0) { work?.cancel() } }
             if let problem { ShareNote(text: problem).accessibilityIdentifier("shareProblem") }

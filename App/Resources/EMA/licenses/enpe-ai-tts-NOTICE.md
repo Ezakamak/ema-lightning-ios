@@ -1,4 +1,4 @@
-# Optional voices: Enpe AI TTS (Turbo6)
+# Optional voices: Enpe AI TTS (Turbo6 and Studio)
 
 These files describe the **optional, user-downloaded** alternative voices. They are not part of the bundled EMA engine.
 
@@ -12,6 +12,7 @@ These files describe the **optional, user-downloaded** alternative voices. They 
 - `alt/enpe-engine.js` is adapted from the reference browser demo (Hugging Face Space Enpeai/enpe-ai-tts-demo,
   Apache-2.0). Changes: no CDN/cache/download code, injected ONNX Runtime, seeded noise, user pronunciation respelling
   applied before normalisation, 24 kHz to 48 kHz conversion, WAV encoder.
+- **Studio** ('Yüksek kalite') is folder `onnx_studio` of the same revision. Its `vocos_spec.onnx` is the same file as in Turbo6.
 - The model weights are **not modified** by this app; they are downloaded unchanged and verified against a pinned SHA-256.
 
 AI disclosure (from the model card): audio produced by this model is AI-generated synthetic speech. Impersonation, fraud,

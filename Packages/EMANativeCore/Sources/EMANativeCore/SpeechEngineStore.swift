@@ -45,7 +45,8 @@ public final class SpeechEngineStore: @unchecked Sendable {
     /// Private memory in megabytes when loaded and at rest, and at the peak while speaking (rates of 50 to 100 %). Measured on
     /// Linux with the options and chunk limits of the speech service, large blocks going back to the system at once
     /// (BenchmarkTests.testMemoryOfEachVoice). The weights of the downloaded voices are mapped files and not part of it. Not measured on an iPhone.
-    static let measuredMemory: [String: (rest: Int, peak: Int)] = [builtInKind: (64, 92), "enpe": (25, 95), "antalia": (40, 78)]
+    static let measuredMemory: [String: (rest: Int, peak: Int)] = [builtInKind: (64, 92), "enpe": (25, 95), "antalia": (40, 78),
+                                                                    "okur": (29, 60), "ahenk": (13, 42), "seda": (18, 46), "neo": (14, 28)]
     /// What the process must still be allowed to use before a voice is loaded: the peak and a fifth more.
     static func requiredMemory(_ kind: String) -> Int { (measuredMemory[kind]?.peak ?? 0) * 1_048_576 * 6 / 5 }
     /// The same before each section of a voice that is loaded already.
@@ -248,6 +249,10 @@ public final class SpeechEngineStore: @unchecked Sendable {
         switch pack.kind {
         case .enpe: return try EnpeEngine(directory: folder, configuration: config.packSynthesizer, shouldStop: shouldStop)
         case .antalia: return try AntaliaEngine(directory: folder, configuration: config.packSynthesizer, shouldStop: shouldStop)
+        case .okur: return try OkurEngine(directory: folder, configuration: config.packSynthesizer, shouldStop: shouldStop)
+        case .ahenk: return try AhenkEngine(directory: folder, configuration: config.packSynthesizer, shouldStop: shouldStop)
+        case .seda: return try SedaEngine(directory: folder, configuration: config.packSynthesizer, shouldStop: shouldStop)
+        case .neo: return try NeoEngine(directory: folder, configuration: config.packSynthesizer, shouldStop: shouldStop)
         }
     }
 

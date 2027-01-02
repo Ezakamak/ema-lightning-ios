@@ -4,12 +4,14 @@ import EMATextPipeline
 import SpeechCore
 
 /// Neo Axion Nano on the native ONNX Runtime: phonemes and a style → sampled prosody → frames → spectrum → inverse STFT → 48 kHz audio.
-/// The two graphs come from the published PyTorch weights (scripts/research/five-voices/export_neo.py); what lies between them is ported from
+/// The two graph files are small and part of the app (scripts/research/five-voices/build_neo_graphs.py); their weights are read from the
+/// publisher's own `model.safetensors` beside them. What lies between them is ported from
 /// `kaynak/nano_src.py` (MIT, Northeasterly One). The original sets the loudness of the finished recording; speech that is played while it
 /// is made cannot wait for that, so every sentence gets the gain that brings this voice to the same -18 LUFS on average.
 final class NeoEngine: VoiceEngine {
     static let voice = "neo"
-    static let files = ["config.json", "front.onnx", "back.onnx"]
+    static let graphs = ["front.onnx", "back.onnx"]
+    static let files = ["config.json", "model.safetensors"] + graphs
     private struct Config: Decodable {
         let version, sample_rate, hop: Int
         let styles: [String]
@@ -24,7 +26,7 @@ final class NeoEngine: VoiceEngine {
         guard let data = try? Data(contentsOf: directory.appendingPathComponent("config.json")) else { throw EMAError.modelMissing("config.json") }
         guard let c = try? JSONDecoder().decode(Config.self, from: data), c.version == 1, c.sample_rate == EnpeDSP.sourceRate, c.hop == EnpeDSP.hop, !c.styles.isEmpty, c.gain.count == c.styles.count else { throw EMAError.invalidShape }
         config = c
-        let g = try VoiceSteps.graphs(Array(Self.files.dropFirst()), in: directory, configuration, shouldStop)
+        let g = try VoiceSteps.graphs(Self.graphs, in: directory, configuration, shouldStop)
         (front, back) = (g[0], g[1])
     }
 

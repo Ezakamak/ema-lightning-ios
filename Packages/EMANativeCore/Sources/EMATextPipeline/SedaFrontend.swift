@@ -42,11 +42,29 @@ public enum SedaFrontend {
 public struct WordPieces: Sendable {
     public static let unknown: Int64 = 1, start: Int64 = 2, end: Int64 = 3, maximumTokens = 256
     private let vocabulary: [String: Int64]
-    /// One piece per line, in the order of the ids.
-    public init?(lines data: Data) {
+    /// The word list inside a `tokenizer.json` of Hugging Face: `"vocab": {"piece": id, …}`. Read by hand, because decoding the whole file as
+    /// JSON takes many times the memory and time, and the speech extension loads it before the first word.
+    public init?(tokenizer data: Data) {
         var v: [String: Int64] = [:]
         v.reserveCapacity(33_000)
-        for (i, line) in data.split(separator: 10, omittingEmptySubsequences: false).enumerated() where !line.isEmpty { v[String(decoding: line, as: UTF8.self)] = Int64(i) }
+        guard let start = data.range(of: Data("\"vocab\"".utf8))?.upperBound else { return nil }
+        let isWhole = data.withUnsafeBytes { (b: UnsafeRawBufferPointer) -> Bool in
+            var i = start - data.startIndex, text: [UInt8] = []
+            while i < b.count, b[i] != UInt8(ascii: "{") { i += 1 }
+            while true {
+                while i < b.count, b[i] != UInt8(ascii: "\""), b[i] != UInt8(ascii: "}") { i += 1 }
+                guard i < b.count else { return false }
+                if b[i] == UInt8(ascii: "}") { return true }
+                i += 1; text.removeAll(keepingCapacity: true)
+                while i < b.count, b[i] != UInt8(ascii: "\"") { if b[i] == UInt8(ascii: "\\") { i += 1 }; if i < b.count { text.append(b[i]) }; i += 1 }
+                i += 1
+                while i < b.count, !(48...57).contains(b[i]) { i += 1 }
+                var id: Int64 = 0
+                while i < b.count, (48...57).contains(b[i]), id < 1_000_000 { id = id * 10 + Int64(b[i] - 48); i += 1 }
+                v[String(decoding: text, as: UTF8.self)] = id
+            }
+        }
+        guard isWhole else { return nil }
         guard v["[UNK]"] == Self.unknown, v["[CLS]"] == Self.start, v["[SEP]"] == Self.end else { return nil }
         vocabulary = v
     }

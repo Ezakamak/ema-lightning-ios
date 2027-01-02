@@ -17,8 +17,10 @@ struct VoicePackFile: Sendable, Equatable {
     let sha256: String
     /// Path below the pack's `remoteFolder` when it differs from `name` (the Antalia files sit in `models/` and `assets/`).
     let remotePath: String?
-    init(name: String, bytes: Int64, sha256: String, remotePath: String? = nil) {
-        self.name = name; self.bytes = bytes; self.sha256 = sha256; self.remotePath = remotePath
+    /// Part of the app (EMA/alt/neo) and copied beside the downloaded files, so that the folder of the pack is complete for the speech extension.
+    let isBundled: Bool
+    init(name: String, bytes: Int64, sha256: String, remotePath: String? = nil, isBundled: Bool = false) {
+        self.name = name; self.bytes = bytes; self.sha256 = sha256; self.remotePath = remotePath; self.isBundled = isBundled
     }
     var remoteName: String { remotePath ?? name }
 }
@@ -38,27 +40,32 @@ struct VoicePack: Sendable, Identifiable, Equatable {
     let consentLines: [String]
     /// Which inference pipeline reads the files. Decides the loopback directory, the Worker and whether Core ML applies.
     var kind: Kind = .enpe
-    enum Kind: String, Sendable { case enpe, antalia, yazgi }
+    enum Kind: String, Sendable { case enpe, antalia, yazgi, enpeStudio, neo, seda, ahenk, okur }
     /// Name used in front of a voice title ("Enpe AI · Erkek 3"); also the label of the engine in recordings.
     var engineName: String = "Enpe AI"
     /// One-line licence summary shown in Settings and in the consent screen.
     var licenseSummary: String = "Apache-2.0 · Vocos MIT"
     /// Bundled licence texts (App/Resources/EMA/licenses/<prefix>-NOTICE.md, -LICENSE, -model-card.md).
     var licenseFilePrefix: String = "enpe-ai-tts"
+    /// What the licence wants to be read wherever audio of this voice is published.
+    var sharingCredit: String?
     var totalBytes: Int64 { files.reduce(0) { $0 + $1.bytes } }
     var allowedFileNames: Set<String> { Set(files.map(\.name)) }
     /// Directory name served by the loopback server for this pack's model files.
     var serverDirectory: String {
-        switch kind { case .enpe: "models-enpe"; case .antalia: "models-antalia"; case .yazgi: "models-yazgi" }
+        switch kind { case .enpe: "models-enpe"; case .antalia: "models-antalia"; default: "models-\(kind.rawValue)" }
     }
     /// The bundled Worker (below the EMA folder) that renders `voice` from this pack.
     func workerFile(voice: String) -> String { "alt/\(kind == .antalia ? "antalia" : "enpe")-worker.js?voice=\(voice)" }
     /// The optional native Core ML path exists only for the Enpe models.
     var supportsCoreML: Bool { kind == .enpe }
-    /// Yazgı runs only on the native ONNX Runtime engine (EMANativeCore): its four graphs need ≈600 MB in WebAssembly,
-    /// too much for the WebKit content process (docs/research/yazgi-report.md), so it has no Worker and no WebKit fallback.
-    var isNativeOnly: Bool { kind == .yazgi }
+    /// Runs only on the native ONNX Runtime engine (EMANativeCore), so it has no Worker and no WebKit fallback. Yazgı's four graphs need ≈600 MB in
+    /// WebAssembly, too much for the WebKit content process (docs/research/yazgi-report.md); the later packs never had a web path.
+    var isNativeOnly: Bool { ![.enpe, .antalia].contains(kind) }
     func displayName(of voice: AlternativeVoice) -> String { "\(engineName) · \(voice.title)" }
+    /// Shown below the voices of another pack instead of by itself: the same voices in another quality.
+    var isVariant: Bool { kind == .enpeStudio }
+    func file(like other: VoicePackFile) -> VoicePackFile? { files.first { $0.sha256 == other.sha256 && $0.bytes == other.bytes } }
 
     /// Enpeai/enpe-ai-tts, INT8 6-step "Turbo6" (Apache-2.0; Vocos vocoder MIT). Hashes: HF LFS metadata, re-checked by download.
     static let enpeTurbo6 = VoicePack(
@@ -144,17 +151,138 @@ extension VoicePack {
         ],
         kind: .yazgi, engineName: "Yazgı", licenseSummary: "Apache-2.0 · eğitim verisi atıfları (CC BY)", licenseFilePrefix: "yazgi-tts-1")
 
+    /// Enpe AI "Studio": the same nine voices with sixteen steps instead of six, in full precision. `vocos_spec.onnx` is the very file
+    /// of Turbo6 (same SHA-256), so it is loaded and stored only once.
+    static let enpeStudio = VoicePack(
+        id: "enpe-studio",
+        title: "Enpe AI sesleri, yüksek kalite",
+        summary: "Dokuz Enpe sesinin daha doğal, daha yavaş hazırlanan hâli.",
+        remoteFolder: URL(string: "https://huggingface.co/Enpeai/enpe-ai-tts/resolve/45d601afa3b88f06445a4f0d43e14d9b0d096eae/onnx_studio")!,
+        fallbackFolders: [URL(string: "https://models.ekatech.net/enpe-studio/45d601afa3b88f06445a4f0d43e14d9b0d096eae")!],
+        files: [
+            VoicePackFile(name: "config.json", bytes: 5_716, sha256: "204d13a2ff0215b73de6b50cd50cfadd9d672e705ae7cf3385b61d0d34dced15"),
+            VoicePackFile(name: "encoder.onnx", bytes: 23_995_461, sha256: "832d247c425077619ccde9cdc1397ec2becd8199aca2954acf3096be7b8394f1"),
+            VoicePackFile(name: "decoder_step.onnx", bytes: 81_446_411, sha256: "9ab5902de247b33b57ea881e32d9e09dedf47e17bc01332ddb97c1af485ab6da"),
+            VoicePackFile(name: "vocos_spec.onnx", bytes: 54_155_854, sha256: "df32f995ab4911bb00c2190b28f2db173796eb1b839cf4ebd4c347ffc8ee4090"),
+        ],
+        voices: enpeTurbo6.voices,
+        consentLines: [
+            "Bu sesler yapay zekâ ile üretildi. Başkasını taklit etmek, aldatmak ya da dolandırmak için kullanmak yasaktır. Paylaştığın kayıtlarda sesin yapay olduğunu belirt.",
+            "İndirdikten sonra internetsiz çalışır. Yazdığın metin hiçbir yere gönderilmez.",
+            "Yüksek kalite uygulamanın içinde okur, VoiceOver’da kullanılamaz. VoiceOver hızlı olanı kullanır.",
+            "Kaynak: Enpeai/enpe-ai-tts Studio (Apache-2.0) ve Vocos (MIT). huggingface.co, ulaşılamazsa models.ekatech.net (Cloudflare) adresinden değiştirilmeden indirilir ve doğrulanır. Hızlı olanla ortak dosya ikinci kez indirilmez.",
+        ],
+        kind: .enpeStudio, engineName: "Enpe AI")
+
+    /// Neo Axion Nano 1 (Northeasterly One, Neo Axion OpenRAIL-M 1.0). Published for PyTorch only. Two small ONNX graphs are part of the app and read their
+    /// weights from the publisher's own `model.safetensors` (`scripts/research/five-voices/build_neo_graphs.py`). The licence wants its text and
+    /// the attribution file to travel with the weights.
+    static let neoAxionNano = VoicePack(
+        id: "neo-axion-nano",
+        title: "Neo Axion Nano sesi",
+        summary: "Türkçe bir erkek sesi. Doğal, neşeli ya da enerjik okur.",
+        remoteFolder: URL(string: "https://huggingface.co/northeasterlyone/neo-axion-nano/resolve/5142c41785d5c8ab9d05356098ebbf81c75b2ec0")!,
+        fallbackFolders: [URL(string: "https://models.ekatech.net/neo-axion-nano/5142c41785d5c8ab9d05356098ebbf81c75b2ec0")!],
+        files: [
+            VoicePackFile(name: "model.safetensors", bytes: 20_244_632, sha256: "1a8e0710d1ddb9507b7f9e4315e4e326a3aea852b2d1a904ff299e041df20b9a"),
+            VoicePackFile(name: "LICENSE", bytes: 2_200, sha256: "33a4b8ba0189d85674e660540f102743ad4326d3614c1f8347cfb8cfaa69aca1"),
+            VoicePackFile(name: "ATIF.md", bytes: 1_433, sha256: "a73275e40352f8ff14a48bc1f8c316020d12fb7733ef64b805d972eadf28df1b"),
+            VoicePackFile(name: "NOTICE", bytes: 426, sha256: "e6f6c3189abf11e26f96ab6b2625fb2b1b6936bd70cb5265888953062b88387e"),
+            VoicePackFile(name: "config.json", bytes: 468, sha256: "af7e7cea0d0849f119ea4b06156817b94e20402c542c59ad4041dcaf7e2f6b7d", isBundled: true),
+            VoicePackFile(name: "front.onnx", bytes: 63_141, sha256: "0f7238c3c02c01bbdbc0b8e6d1aeef0d2ee86217e0336ce90fac7ec84ebe4794", isBundled: true),
+            VoicePackFile(name: "back.onnx", bytes: 46_203, sha256: "30f8c3e56f7487d24cd2aff48aa866f9addc311370367690bea005cc31453169", isBundled: true),
+        ],
+        voices: [AlternativeVoice(id: "neo", title: "Erkek", isFemale: false)],
+        consentLines: [
+            "Bu erkek sesi yapay zekâ ile üretildi. Gerçek bir kişiyi taklit etmek, aldatmak, dolandırmak, taciz etmek ya da sesi gerçek bir insan kaydı gibi sunmak yasaktır. Lisansın bütün kısıtları Lisans metni’ndedir ve senin için de geçerlidir.",
+            "Bu sesle hazırladığın bir kaydı yayımlarsan görünür bir yere “Neo Axion Nano — Northeasterly One” yaz ve sesin yapay olduğunu belirt.",
+            "İndirdikten sonra internetsiz çalışır. Yazdığın metin hiçbir yere gönderilmez.",
+            "Kaynak: Neo Axion Nano — Northeasterly One (Neo Axion OpenRAIL-M 1.0). huggingface.co, ulaşılamazsa models.ekatech.net (Cloudflare) adresinden değiştirilmeden indirilir ve doğrulanır.",
+        ],
+        kind: .neo, engineName: "Neo Axion Nano", licenseSummary: "Neo Axion OpenRAIL-M 1.0 · Neo Axion Nano — Northeasterly One", licenseFilePrefix: "neo-axion-nano",
+        sharingCredit: "Neo Axion Nano — Northeasterly One")
+
+    /// Seda TTS v0.1 (Furkan Atasoglu, Apache-2.0), the ONNX graphs as published.
+    static let sedaTTS = VoicePack(
+        id: "seda-tts",
+        title: "Seda sesi",
+        summary: "Türkçe bir kadın sesi. Duyguyu metinden anlar ya da sen seçersin, fısıldayabilir.",
+        remoteFolder: URL(string: "https://huggingface.co/atasoglu/seda-tts-v0.1/resolve/2c83ccb242af28cf35c4c908e6d92faedcbdb908")!,
+        fallbackFolders: [URL(string: "https://models.ekatech.net/seda-tts/2c83ccb242af28cf35c4c908e6d92faedcbdb908")!],
+        files: [
+            VoicePackFile(name: "config.json", bytes: 2_013, sha256: "281a6ddffdf07a814466bb0f95f1ef5ea2eff37b13ce91b6e314d6145f8aa007"),
+            VoicePackFile(name: "tokenizer.json", bytes: 766_143, sha256: "2a4e70d00b9f66e9e1960780df53625a8ae07c4e96e43319667f54376004b492"),
+            VoicePackFile(name: "bert.onnx", bytes: 117_105_079, sha256: "a6dff024c835bde0b16ed0a76bcecbc3c7ca04da6d4319de43341fd723837c96"),
+            VoicePackFile(name: "encoder.onnx", bytes: 28_997_561, sha256: "ee5f017d36108bf6fb5617adaf8718d73a5b5354f7a692e96feab97079ad406d"),
+            VoicePackFile(name: "decoder.onnx", bytes: 48_259_244, sha256: "87bd45a7110302791c45681aa41c752cd53ed6fd91e3dac2edfd94ba076164d2"),
+        ],
+        voices: [AlternativeVoice(id: "seda", title: "Kadın", isFemale: true)],
+        consentLines: [
+            "Bu kadın sesi yapay zekâ ile üretildi, gerçek bir kişinin sesi değil. Başkasını taklit etmek, aldatmak ya da dolandırmak için kullanmak yasaktır. Paylaştığın kayıtlarda sesin yapay olduğunu belirt.",
+            "İndirdikten sonra internetsiz çalışır. Yazdığın metin hiçbir yere gönderilmez.",
+            "Kaynak: Seda TTS v0.1 (Apache-2.0). Yapay eğitim sesinin bir bölümü Ahenk TTS’ten gelir (Özgür Güler, CC BY 4.0). huggingface.co, ulaşılamazsa models.ekatech.net (Cloudflare) adresinden değiştirilmeden indirilir ve doğrulanır.",
+        ],
+        kind: .seda, engineName: "Seda", licenseSummary: "Apache-2.0 · Ahenk TTS atfı (CC BY 4.0)", licenseFilePrefix: "seda-tts")
+
+    /// Ahenk Cep (Özgür Güler, CC BY 4.0), the fp32 ONNX graphs as published.
+    static let ahenkCep = VoicePack(
+        id: "ahenk-cep",
+        title: "Ahenk Cep sesi",
+        summary: "Türkçe bir kadın sesi, yedi duyguyla.",
+        remoteFolder: URL(string: "https://huggingface.co/ozgurguler/ahenk-cep-tr/resolve/f8782a9b237fee68587ce91ba802dfbb2f1513bb/onnx")!,
+        fallbackFolders: [URL(string: "https://models.ekatech.net/ahenk-cep/f8782a9b237fee68587ce91ba802dfbb2f1513bb")!],
+        files: [
+            VoicePackFile(name: "ahenk-cep.json", bytes: 2_628, sha256: "5df4d66c71f1dd9442fd973f3b8637861243f7b01e3d17f44cf76c53f3e3d2f6"),
+            VoicePackFile(name: "text.onnx", bytes: 4_815_801, sha256: "9a1f49d898d485ef1226a6cde101a5da69c8d7ef4fb5891132a882eb6eaa253a"),
+            VoicePackFile(name: "cond.onnx", bytes: 829_432, sha256: "a9cfe2ed7793c210af98dc859a8e1e2cf02d81cb827f4a545a92f3666c96056c"),
+            VoicePackFile(name: "step.onnx", bytes: 16_801_473, sha256: "8f772fb89815e6cc71b23b753a25f7c79cc4280af6c3edb3ee3b2c19dfc07acb"),
+            VoicePackFile(name: "decoder.onnx", bytes: 12_058_685, sha256: "f4fc10af62b84a867aff3fe4daf3f962f479dc5b9a809d860f3adc0050f381bb"),
+        ],
+        voices: [AlternativeVoice(id: "ahenk", title: "Kadın", isFemale: true)],
+        consentLines: [
+            "Bu kadın sesi yapay zekâ ile tasarlandı, gerçek bir kişinin sesi değil. Başkasını taklit etmek, aldatmak ya da dolandırmak için kullanmak yasaktır. Paylaştığın kayıtlarda sesin yapay olduğunu belirt.",
+            "İndirdikten sonra internetsiz çalışır. Yazdığın metin hiçbir yere gönderilmez.",
+            "Kaynak: Ahenk Cep, Ahenk (Özgür Güler, CC BY 4.0). Alania (PatientDesk AI, CC BY 4.0) verisi ve EMA Lightning (Apache-2.0) mimarisiyle yapıldı. huggingface.co, ulaşılamazsa models.ekatech.net (Cloudflare) adresinden değiştirilmeden indirilir ve doğrulanır.",
+        ],
+        kind: .ahenk, engineName: "Ahenk Cep", licenseSummary: "CC BY 4.0 · Ahenk, Alania, EMA Lightning", licenseFilePrefix: "ahenk-cep")
+
+    /// Okur TTS (Ahmet Hakan Beşel, CC BY 4.0), the ONNX graphs as published.
+    static let okurTTS = VoicePack(
+        id: "okur-tts",
+        title: "Okur sesi",
+        summary: "Türkçe bir erkek sesi.",
+        remoteFolder: URL(string: "https://huggingface.co/ahakan/okur-tts/resolve/0c1ae1a9c5e7bcaa46bdff732bc7182c9ae7bd70/onnx")!,
+        fallbackFolders: [URL(string: "https://models.ekatech.net/okur-tts/0c1ae1a9c5e7bcaa46bdff732bc7182c9ae7bd70")!],
+        files: [
+            VoicePackFile(name: "config.json", bytes: 742, sha256: "7b62f4383f4d0ed0fd5f0087bdb078e9cfb9516e36a4e3e61530bf037b663860"),
+            VoicePackFile(name: "text.onnx", bytes: 5_114_579, sha256: "6a21984ac693d07ec0096fcfbc0bffebe23255891523090eaf24f232782a94c2", remotePath: "text.6a21984ac693.onnx"),
+            VoicePackFile(name: "sample.onnx", bytes: 10_987_695, sha256: "3c2a91ee5faa5601ae53193c203fa558a28f7e031b82103af28ee3cf366a6c63", remotePath: "sample.3c2a91ee5faa.onnx"),
+            VoicePackFile(name: "decoder.onnx", bytes: 7_102_508, sha256: "8f42fa31155e459e62f3cb2830d53c7c014e5c614b583b17440120d7fa7120c4", remotePath: "decoder.8f42fa31155e.onnx"),
+        ],
+        voices: [AlternativeVoice(id: "okur", title: "Erkek", isFemale: false)],
+        consentLines: [
+            "Bu erkek sesi yapay zekâ ile üretildi. Başkasını taklit etmek, aldatmak ya da dolandırmak için kullanmak yasaktır. Paylaştığın kayıtlarda sesin yapay olduğunu belirt.",
+            "İndirdikten sonra internetsiz çalışır. Yazdığın metin hiçbir yere gönderilmez.",
+            "Kaynak: okur, Ahmet Hakan Beşel (CC BY 4.0). Sesi Common Voice’a adını vermeden katkıda bulunan birinin kayıtlarıyla eğitildi (CC0). huggingface.co, ulaşılamazsa models.ekatech.net (Cloudflare) adresinden değiştirilmeden indirilir ve doğrulanır.",
+        ],
+        kind: .okur, engineName: "Okur", licenseSummary: "CC BY 4.0 · Common Voice (CC0)", licenseFilePrefix: "okur-tts")
+
     /// Every optional pack the app can offer, in the order Settings lists them.
-    static let all: [VoicePack] = [.enpeTurbo6, .antalia2Mini, .yazgiTTS1]
-    static func pack(forVoice voice: String) -> VoicePack? { all.first { $0.voices.contains { $0.id == voice } } }
-    /// "Enpe AI · Erkek 3", "Antalia-2 Mini · Erkek"; falls back to the raw id for an unknown voice.
-    static func displayName(forVoice voice: String) -> String {
-        guard let pack = pack(forVoice: voice), let item = pack.voices.first(where: { $0.id == voice }) else { return voice }
-        return pack.displayName(of: item)
+    static let all: [VoicePack] = [.enpeTurbo6, .enpeStudio, .neoAxionNano, .sedaTTS, .ahenkCep, .okurTTS, .antalia2Mini, .yazgiTTS1]
+    /// The pack of a voice, also when its name says how it reads ("kadin_1@studio" belongs to Studio).
+    static func pack(forVoice key: String) -> VoicePack? {
+        let voice = VoiceKey.base(key), packs = all.filter { $0.voices.contains { $0.id == voice } }
+        return VoiceKey.manner(key) == VoiceManner.studio ? packs.first { $0.kind == .enpeStudio } ?? packs.first : packs.first
+    }
+    static func packs(withVoice key: String) -> [VoicePack] { let voice = VoiceKey.base(key); return all.filter { $0.voices.contains { $0.id == voice } } }
+    /// "Enpe AI · Erkek 3", "Seda · Kadın, fısıltı"; falls back to the raw id for an unknown voice.
+    static func displayName(forVoice key: String) -> String {
+        guard let pack = pack(forVoice: key), let item = pack.voices.first(where: { $0.id == VoiceKey.base(key) }) else { return key }
+        return pack.displayName(of: item) + (VoiceManner.words(pack.kind, VoiceKey.manner(key)).map { ", \($0)" } ?? "")
     }
     /// "Kadın 1", or the name of the pack when it has a single voice ("Antalia").
-    static func shortName(forVoice voice: String) -> String {
-        guard let pack = pack(forVoice: voice), let item = pack.voices.first(where: { $0.id == voice }) else { return voice }
+    static func shortName(forVoice key: String) -> String {
+        guard let pack = pack(forVoice: key), let item = pack.voices.first(where: { $0.id == VoiceKey.base(key) }) else { return key }
         return pack.voices.count == 1 ? String(pack.engineName.prefix { $0 != "-" && $0 != " " }) : item.title
     }
 }
@@ -188,9 +316,16 @@ final class VoicePackCatalog: ObservableObject {
         Publishers.MergeMany(VoicePack.all.map { pack in store(for: pack).$state.map { (packID: pack.id, state: $0) } }).eraseToAnyPublisher()
     }
     func store(forVoice voice: String) -> VoicePackStore? { VoicePack.pack(forVoice: voice).map(store(for:)) }
-    /// The folder the engine may serve for `voice`, only while that pack is complete.
-    func installedDirectory(forVoice voice: String) -> URL? { store(forVoice: voice)?.installedDirectory }
-    func isInstalled(voice: String) -> Bool { store(forVoice: voice)?.isInstalled ?? false }
+    /// The folder the engine may serve for `voice`, only while that pack is complete. A book that was begun in the other quality of the same
+    /// voice goes on with the one that is here.
+    func installedDirectory(forVoice voice: String) -> URL? {
+        store(forVoice: voice)?.installedDirectory ?? VoicePack.packs(withVoice: voice).lazy.compactMap { self.store(for: $0).installedDirectory }.first
+    }
+    func isInstalled(voice: String) -> Bool { VoicePack.packs(withVoice: voice).contains { store(for: $0).isInstalled } }
+    /// Bytes of `pack` that another pack on the device has too: they are neither loaded nor stored twice, and deleting the pack does not free them.
+    func sharedBytes(of pack: VoicePack) -> Int64 {
+        pack.files.reduce(0) { sum, file in sum + (VoicePack.all.contains { $0.id != pack.id && $0.file(like: file) != nil && store(for: $0).isInstalled } ? file.bytes : 0) }
+    }
     /// The pack that is on its way, or about which there is something to say.
     var underway: VoicePackStore? { VoicePack.all.lazy.map(store(for:)).first { $0.isDownloading } ?? VoicePack.all.lazy.map(store(for:)).first { $0.news != nil } }
     var anyInstalled: Bool { VoicePack.all.contains { store(for: $0).isInstalled } }
@@ -227,13 +362,15 @@ enum VoicePackError: LocalizedError, Equatable {
 
 /// Download, verify, list and delete an optional voice pack. Files live in the App Group container, where the speech extension
 /// can read them, or in the app's Application Support when the build has no App Group (excluded from backups either way),
-/// and are installed only as a complete, hash-verified set. A cancelled download leaves nothing behind; after a broken connection the
-/// files that are complete stay for the next attempt.
+/// and are installed only as a complete, hash-verified set. A cancelled download leaves nothing behind; after a pause or a broken connection
+/// what is complete stays for the next attempt.
 @MainActor
 final class VoicePackStore: ObservableObject {
     enum State: Equatable {
         case notInstalled
         case downloading(fraction: Double, file: String)
+        /// Stopped by the user; what is here stays, also when the app is closed.
+        case paused(fraction: Double)
         case installed
         case failed(String)
     }
@@ -322,6 +459,7 @@ final class VoicePackStore: ObservableObject {
 
     var isInstalled: Bool { state == .installed }
     var isDownloading: Bool { if case .downloading = state { return true } else { return false } }
+    var isPaused: Bool { if case .paused = state { return true } else { return false } }
     /// The folder the engine may serve, only while every file is present with its exact size.
     var installedDirectory: URL? { Self.isComplete(directory, pack: pack) ? directory : nil }
 
@@ -336,14 +474,16 @@ final class VoicePackStore: ObservableObject {
         guard !isDownloading else { return }
         let isThere = Self.isComplete(directory, pack: pack)
         if case .failed = state, !isThere { return }     // the reason stays until something is done about it
+        if !isThere, let fraction = pausedFraction { if !isPaused { state = .paused(fraction: fraction) }; return }
         let now: State = isThere ? .installed : .notInstalled
         if state != now { state = now }
     }
 
     func download() {
         guard !isDownloading, !isInstalled else { return }
-        news = nil; lastFailure = nil
-        state = .downloading(fraction: 0, file: pack.files[0].name)
+        news = nil; lastFailure = nil; isPausing = false
+        if case .paused(let fraction) = state { state = .downloading(fraction: fraction, file: pack.files[0].name) } else { state = .downloading(fraction: 0, file: pack.files[0].name) }
+        try? FileManager.default.removeItem(at: pauseMark)
         stayAwake()
         task = Task { [weak self] in
             guard let self else { return }
@@ -353,7 +493,8 @@ final class VoicePackStore: ObservableObject {
                 self.state = .installed; self.news = .ready; self.lastFailure = nil
                 self.onInstalled?(self.wanted)
             } catch is CancellationError {
-                self.state = .notInstalled; self.lastFailure = nil
+                self.lastFailure = nil
+                if self.isPausing { self.keepPaused() } else { self.state = .notInstalled }
             } catch {
                 self.lastFailure = (error as? LocalizedError)?.failureReason ?? (error as NSError).domain + " \((error as NSError).code)"
                 self.state = .failed(Self.message(for: error)); self.news = .failed(Self.message(for: error))
@@ -396,7 +537,70 @@ final class VoicePackStore: ObservableObject {
         await task?.value
     }
 
-    func cancel() { brokeInBackground = false; task?.cancel() }
+    /// Ends the download and leaves nothing behind.
+    func cancel() {
+        brokeInBackground = false
+        if isPaused { discard(); state = .notInstalled } else { isPausing = false; task?.cancel() }
+    }
+
+    // MARK: Pause
+
+    private var isPausing = false
+    private var transfer: ProgressRelay?
+    private var pauseMark: URL { stagingDirectory.appendingPathComponent("paused") }
+    private func resumeFile(_ name: String) -> URL { stagingDirectory.appendingPathComponent(name + ".resume") }
+    /// Stops where it is. The finished files and the beginning of the one in progress stay on the device until it goes on or is cancelled.
+    func pause() {
+        guard isDownloading, !isPausing else { return }
+        isPausing = true
+        guard let transfer, let running = transfer.task as? URLSessionDownloadTask, case .downloading(_, let file) = state else { task?.cancel(); return }
+        let received = transfer.received, work = task
+        running.cancel { [weak self] data in
+            Task { @MainActor in
+                guard let self else { return }
+                // Without this the file starts anew: not every server lets a download go on.
+                if let data, self.isPausing { self.unfinished[file] = (data, received); if self.isPaused { self.keepPaused() } }
+                work?.cancel()
+            }
+        }
+    }
+    private func keepPaused() {
+        var fraction = 0.0
+        if case .downloading(let now, _) = state { fraction = now } else if case .paused(let now) = state { fraction = now }
+        try? FileManager.default.createDirectory(at: stagingDirectory, withIntermediateDirectories: true)
+        for (name, part) in unfinished { try? (withUnsafeBytes(of: part.received.littleEndian) { Data($0) } + part.data).write(to: resumeFile(name)) }
+        try? Data("\(fraction)".utf8).write(to: pauseMark)
+        state = .paused(fraction: fraction)
+    }
+    private var pausedFraction: Double? { (try? String(contentsOf: pauseMark, encoding: .utf8)).flatMap(Double.init) }
+    /// The beginning of a file from before the app was closed.
+    private func storedPart(_ name: String) -> (data: Data, received: Int64)? {
+        let url = resumeFile(name)
+        defer { try? FileManager.default.removeItem(at: url) }
+        guard let d = try? Data(contentsOf: url), d.count > 8 else { return nil }
+        return (Data(d.dropFirst(8)), d.prefix(8).enumerated().reduce(Int64(0)) { $0 | Int64($1.element) << (8 * $1.offset) })
+    }
+    private func discard() { unfinished = [:]; try? FileManager.default.removeItem(at: stagingDirectory) }
+
+    // MARK: Files that another pack has too
+
+    /// The same file in another complete pack next to this one, for example the vocoder of Enpe's two qualities.
+    private func twins(of file: VoicePackFile) -> [URL] {
+        VoicePack.all.compactMap { other in
+            guard other.id != pack.id, let same = other.file(like: file) else { return nil }
+            let folder = rootDirectory.appendingPathComponent(other.id, isDirectory: true)
+            return Self.isComplete(folder, pack: other) ? folder.appendingPathComponent(same.name) : nil
+        }
+    }
+    /// Bytes that still have to be loaded, and that deleting the pack would free.
+    var ownBytes: Int64 { pack.files.reduce(0) { $0 + (twins(of: $1).isEmpty ? $1.bytes : 0) } }
+    /// Two names for one file on the disk. Each pack stays complete by itself, and the bytes go when the last of them is deleted.
+    nonisolated private static func share(_ twin: URL, as url: URL, sha256 wanted: String) -> Bool {
+        guard (try? sha256(of: twin)) == wanted else { return false }
+        let fm = FileManager.default
+        do { try fm.linkItem(at: twin, to: url) } catch { do { try fm.copyItem(at: twin, to: url) } catch { return false } }
+        return true
+    }
 
     func delete() {
         task?.cancel(); task = nil; news = nil; unfinished = [:]
@@ -412,7 +616,7 @@ final class VoicePackStore: ObservableObject {
     private func install() async throws {
         let fm = FileManager.default
         try fm.createDirectory(at: rootDirectory, withIntermediateDirectories: true)
-        let needed = pack.totalBytes + 64 * 1_048_576
+        let needed = ownBytes + 64 * 1_048_576
         if let free = try? rootDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]).volumeAvailableCapacityForImportantUsage, free < needed {
             throw VoicePackError.notEnoughSpace(needed: needed)
         }
@@ -420,7 +624,7 @@ final class VoicePackStore: ObservableObject {
         try fm.createDirectory(at: staging, withIntermediateDirectories: true)
         // Only a broken connection leaves the finished files for the next attempt.
         var connectionBroke = false
-        defer { if !connectionBroke { try? fm.removeItem(at: staging) } }
+        defer { if !connectionBroke, !isPausing { try? fm.removeItem(at: staging) } }
         var finished: Int64 = 0
         for file in pack.files {
             try Task.checkCancellation()
@@ -430,7 +634,14 @@ final class VoicePackStore: ObservableObject {
                 if size == file.bytes, try await Task.detached(priority: .utility, operation: { try Self.sha256(of: kept) }).value == file.sha256 { finished += file.bytes; continue }
                 try fm.removeItem(at: kept)
             }
-            var part = unfinished.removeValue(forKey: file.name)
+            if file.isBundled {
+                guard let own = Bundle.main.url(forResource: "EMA/alt/neo/\(file.name)", withExtension: nil) else { throw VoicePackError.badStatus(0) }
+                guard try Self.sha256(of: own) == file.sha256 else { throw VoicePackError.hashMismatch(file.name) }
+                try fm.copyItem(at: own, to: kept); finished += file.bytes; continue
+            }
+            let same = twins(of: file)
+            if !same.isEmpty, await Task.detached(priority: .utility, operation: { same.contains { Self.share($0, as: kept, sha256: file.sha256) } }).value { finished += file.bytes; continue }
+            var part = unfinished.removeValue(forKey: file.name) ?? storedPart(file.name)
             let offset = part?.received ?? 0
             let progress = ProgressRelay(offset: offset) { [weak self] written in
                 let fraction = min(1, Double(base + min(written, file.bytes)) / Double(total))
@@ -440,7 +651,9 @@ final class VoicePackStore: ObservableObject {
                     self.state = .downloading(fraction: fraction, file: file.name)
                 }
             }
-            state = .downloading(fraction: Double(base) / Double(total), file: file.name)
+            transfer = progress
+            defer { transfer = nil }
+            state = .downloading(fraction: Double(base + min(offset, file.bytes)) / Double(total), file: file.name)
             var lastError: Error = VoicePackError.badStatus(0)
             var temporary: URL?
             for root in [baseURL] + fallbackURLs {
@@ -474,6 +687,7 @@ final class VoicePackStore: ObservableObject {
             finished += file.bytes
         }
         try Task.checkCancellation()
+        for name in ["paused"] + pack.files.map({ $0.name + ".resume" }) { try? fm.removeItem(at: staging.appendingPathComponent(name)) }
         let target = rootDirectory.appendingPathComponent(pack.id, isDirectory: true)
         try? fm.removeItem(at: target)
         try fm.moveItem(at: staging, to: target)
@@ -504,7 +718,10 @@ private final class ProgressRelay: NSObject, URLSessionTaskDelegate, @unchecked 
     /// Bytes of the file that are here, with those of an earlier attempt.
     var received: Int64 { lock.lock(); defer { lock.unlock() }; return _received }
     init(offset: Int64, report: @escaping @Sendable (Int64) -> Void) { self.offset = offset; _received = offset; self.report = report }
+    private var _task: URLSessionTask?
+    var task: URLSessionTask? { lock.lock(); defer { lock.unlock() }; return _task }
     func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        lock.lock(); _task = task; lock.unlock()
         observation = task.observe(\.countOfBytesReceived, options: [.new]) { [weak self] task, _ in
             guard let self else { return }
             self.lock.lock()

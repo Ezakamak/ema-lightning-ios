@@ -1,0 +1,25 @@
+Neo Axion OpenRAIL-M Lisansı 1.0 — Neo Axion Nano
+Telif (c) 2026 Northeasterly One
+
+1. İzin. Bu lisansın şartlarına uymanız koşuluyla Northeasterly One size Neo Axion Nano modelini (ağırlıklar,
+   yapılandırma ve birlikte gelen dosyalar) kullanma, çoğaltma, değiştirme, türev oluşturma, dağıtma ve TİCARİ
+   amaçla kullanma hakkını süresiz, dünya çapında, ücretsiz ve münhasır olmayan biçimde verir.
+2. Atıf (zorunlu). Modeli, türevlerini ya da ürettiği sesleri yayınlarken ya da bir üründe kullanırken görünür bir
+   yerde şu atfı verin: "Neo Axion Nano — Northeasterly One". Dağıtımlarda bu LICENSE ve ATIF.md dosyalarını koruyun.
+3. Kullanım kısıtları. Ek A'daki kısıtlara uymak zorundasınız. Modeli ya da türevlerini başkasına verirken Ek A
+   kısıtlarını en az aynı kapsamla aktarmalısınız.
+4. Ürettiğiniz sesler. Modelle ürettiğiniz seslerden siz sorumlusunuz; Northeasterly One bu seslerde hak iddia etmez.
+5. Garanti yok. Model "OLDUĞU GİBİ" sunulur; açık ya da örtülü hiçbir garanti verilmez. Northeasterly One kullanımdan
+   doğan hiçbir zarardan sorumlu tutulamaz.
+6. Fesih. Ek A'yı ihlal ederseniz bu lisansla verilen haklar sizin için kendiliğinden sona erer.
+7. Kaynak kod. Depodaki .py dosyaları ayrıca MIT lisansıyla sunulur (LICENSE-CODE). Model ağırlıkları bu lisansa tabidir.
+
+Ek A — Kullanım kısıtları
+Model ve ürettiği sesler şu amaçlarla KULLANILAMAZ:
+1. Gerçek bir kişinin sesini, kimliğini ya da sözlerini taklit etmek; bir kişiyi söylemediği bir şeyi söylemiş gibi göstermek.
+2. Dolandırıcılık, kimlik avı, sahte kanıt ya da sahte kayıt üretmek; insanları kandırmak ya da yanıltmak.
+3. Üretilen sesi yapay zekâ üretimi olduğunu gizleyerek gerçek bir insan kaydı gibi sunmak (yasal zorunluluk olan
+   yerlerde yapay zekâ beyanı verilmelidir).
+4. Taciz, nefret söylemi, şiddeti özendirme, çocuklara zarar verme ya da yasa dışı herhangi bir amaç.
+5. Kişilerin rızası olmadan onları hedef alan, izleyen ya da onlar hakkında karar veren otomatik sistemler.
+6. Bu kısıtları kaldıran ya da hafifleten bir türev yayınlamak.

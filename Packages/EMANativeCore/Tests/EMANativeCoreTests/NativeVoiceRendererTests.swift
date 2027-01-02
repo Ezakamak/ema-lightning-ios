@@ -17,6 +17,8 @@ final class NativeVoiceRendererTests: XCTestCase {
             let folder = ServiceTests.root.appendingPathComponent("build/yazgi-pack")
             guard FileManager.default.fileExists(atPath: folder.path) else { throw XCTSkip("yazgi pack not downloaded") }
             return .init(family: .yazgi, directory: folder, voice: "female-01")
+        case .studio: return .init(family: .studio, directory: try FiveVoicesTests.pack("studio"), voice: "kadin_1")
+        case .okur, .ahenk, .seda, .neo: return .init(family: family, directory: try FiveVoicesTests.pack(family.rawValue), voice: family.rawValue)
         }
     }
     private final class Log: @unchecked Sendable {
@@ -30,7 +32,7 @@ final class NativeVoiceRendererTests: XCTestCase {
 
     func testEveryVoiceGivesTheAppFormatAndOnlyOneStaysLoaded() async throws {
         let renderer = NativeVoiceRenderer()
-        for family in [SpeechVoiceFamily.ema, .enpe, .antalia, .yazgi, .ema] {
+        for family in SpeechVoiceFamily.allCases + [.ema] {
             let source = try Self.source(family)
             let o = try await renderer.render(.init(text: "Merhaba, bugün hava çok güzel.", source: source))
             XCTAssertEqual(o.wav.count, 44 + o.sampleCount * 2); XCTAssertEqual(String(decoding: o.wav.prefix(4), as: UTF8.self), "RIFF")
@@ -52,7 +54,7 @@ final class NativeVoiceRendererTests: XCTestCase {
     }
 
     func testAudioArrivesBeforeTheWholeTextIsDone() async throws {
-        for family in [SpeechVoiceFamily.ema, .enpe, .antalia] {
+        for family in SpeechVoiceFamily.allCases where family != .yazgi {
             let renderer = NativeVoiceRenderer(), log = Log()
             let o = try await renderer.render(.init(text: "Birinci cümle burada bitiyor. İkinci cümle biraz daha uzun sürüyor ve devam ediyor. Üçüncü cümle de son cümledir.", source: try Self.source(family))) { log.add($0.count) }
             XCTAssertGreaterThan(log.chunks.count, 1, family.rawValue); XCTAssertEqual(log.chunks.reduce(0, +), o.sampleCount)

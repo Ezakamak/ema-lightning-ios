@@ -15,11 +15,10 @@ struct SpeechRecording: Codable, Identifiable, Hashable, Sendable {
     /// The archive kept only the beginning of the text (books added as one file).
     var textIsExcerpt: Bool { engine.hasSuffix(Self.bookMark) }
     /// Name of the voice for people: "EMA", "Enpe AI · Kadın 1", "Yazgı · Erkek 2".
-    var voiceName: String {
-        let label = textIsExcerpt ? String(engine.dropLast(Self.bookMark.count)) : engine
-        if let voice = label.components(separatedBy: " · ").dropFirst().last, VoicePack.pack(forVoice: voice) != nil { return VoicePack.displayName(forVoice: voice) }
-        return label.hasPrefix("EMA") ? "EMA" : label
-    }
+    var voiceName: String { voiceKey.map(VoicePack.displayName(forVoice:)) ?? (engineName.hasPrefix("EMA") ? "EMA" : engineName) }
+    /// The downloaded voice that read it, as the engine knows it ("kadin_1", "seda@whisper").
+    var voiceKey: String? { engineName.components(separatedBy: " · ").dropFirst().last.flatMap { VoicePack.pack(forVoice: $0) == nil ? nil : $0 } }
+    private var engineName: String { textIsExcerpt ? String(engine.dropLast(Self.bookMark.count)) : engine }
     /// Made from the first words of the text, so it shows what the user typed; a name they chose does not. Before 1.5 such a title ended
     /// after 52 characters, in the middle of a word.
     var hasOwnTitle: Bool { title != RecordingStore.title(for: text) && title != String(RecordingStore.flat(text).prefix(52)) }

@@ -81,7 +81,7 @@ int32_t ema_ort_create(const char *text_model, const char *sound_model, const ch
     OrtSession **sessions[3] = {&rt->text, &rt->sound, &rt->decoder};
     for (int i = 0; i < 3; i++) {
         if (should_stop && should_stop(stop_context)) { ema_ort_destroy(rt); return EMA_ORT_CANCELLED; }
-        STEP(ema_create_session(api, rt->env, models[i], config, rt->options, sessions[i]));
+        STEP(ema_create_session(api, rt->env, models[i], NULL, config, rt->options, sessions[i]));
     }
 #undef STEP
     *out = rt;
@@ -208,7 +208,7 @@ void ema_onnx_destroy(ema_onnx_session *s) {
     free(s);
 }
 
-int32_t ema_onnx_create(const char *model, const ema_ort_config *config, ema_onnx_session **out, char *error, size_t error_len) {
+int32_t ema_onnx_create(const char *model, const char *extra_output, const ema_ort_config *config, ema_onnx_session **out, char *error, size_t error_len) {
     *out = NULL;
     const OrtApi *api = current_api();
     if (!api) { if (error) snprintf(error, error_len, "ONNX Runtime API %d unavailable", ORT_API_VERSION); return EMA_ORT_ERROR; }
@@ -222,7 +222,7 @@ int32_t ema_onnx_create(const char *model, const ema_ort_config *config, ema_onn
     OrtSessionOptions *options = NULL;
     OrtStatus *s = api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "ema", &session->env);
     if (!s) s = ema_session_options(api, config, &options);
-    if (!s) s = ema_create_session(api, session->env, model, config, options, &session->session);
+    if (!s) s = ema_create_session(api, session->env, model, extra_output, config, options, &session->session);
     if (options) api->ReleaseSessionOptions(options);
     if (s) { int32_t code = fail(api, s, error, error_len); ema_onnx_destroy(session); return code; }
     *out = session;

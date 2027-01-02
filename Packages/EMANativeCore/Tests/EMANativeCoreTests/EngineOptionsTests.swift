@@ -15,6 +15,7 @@ final class EngineOptionsTests: XCTestCase {
         return [("ema", "", { try EMASynthesizer(modelDirectory: ServiceTests.models, configuration: $0, shouldStop: $1) }),
                 ("enpe", "kadin_1", { try EnpeEngine(directory: enpe, configuration: $0, shouldStop: $1) }),
                 ("antalia", "antalia_erkek", { try AntaliaEngine(directory: antalia, configuration: $0, shouldStop: $1) })]
+            + FiveVoicesTests.names.map { name in (name, name, { try FiveVoicesTests.engine(name, $0, shouldStop: $1) }) }
     }
     private func audio(_ engine: VoiceEngine, _ voice: String) throws -> [Float] {
         var out: [Float] = []
@@ -95,7 +96,7 @@ final class EngineOptionsTests: XCTestCase {
     }
 
     func testARealLoadStopsBetweenItsNetworks() throws {
-        for (v, networks) in zip(try voices(), [3, 3, 4]) {
+        for (v, networks) in zip(try voices(), [3, 3, 4, 3, 4, 3, 2]) {
             var asked = 0
             _ = try v.make(.background) { asked += 1; return false }
             XCTAssertEqual(asked, networks, "\(v.name) has to ask before every network")

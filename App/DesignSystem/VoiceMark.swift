@@ -29,7 +29,7 @@ struct VoiceMark: View {
     static func bars(_ voice: ReadingVoice) -> [Int] {
         switch voice {
         case .ema: return ema
-        case .downloaded(let id): return measured[id] ?? ema
+        case .downloaded(let key): return measured[VoiceKey.base(key)] ?? ema
         case .apple: return [60, 60, 60, 60, 60]    // not one of ours, not measured
         }
     }

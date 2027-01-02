@@ -20,7 +20,7 @@ struct VoicesPage: View {
                     .fixedSize(horizontal: false, vertical: true).listRowSeparator(.hidden)
                 SimpleVoiceRow(voice: .ema, detail: "Uygulamayla gelir, indirme gerekmez", size: 84, isSelected: model.voice == .ema, isSpeaking: preview.playing == .ema) { choose(.ema) }
                     .accessibilityIdentifier("voice-ema")
-                ForEach(VoicePack.all) { pack in PackBlock(pack: pack, store: catalog.store(for: pack), model: model, preview: preview, page: page, choose: choose) }
+                ForEach(VoicePack.all.filter { !$0.isVariant }) { pack in PackBlock(pack: pack, store: catalog.store(for: pack), model: model, preview: preview, page: page, choose: choose) }
                 SimpleVoiceRow(voice: .apple, detail: "Cihazın kendi sesi. Okudukları kitaplığa kaydedilmez.", size: 62, isSelected: model.voice == .apple, isSpeaking: false) { choose(.apple) }
                     .accessibilityIdentifier("voice-apple")
                 Button { page.go(.systemVoice) } label: { LinkRow(title: "VoiceOver’da kullan", detail: "Ekranını EMA okusun") }
@@ -93,24 +93,32 @@ private struct PackBlock: View {
     @ObservedObject var preview: VoicePreview
     @ObservedObject var page: PageModel
     let choose: (ReadingVoice) -> Void
+    @ObservedObject private var catalog = VoicePackCatalog.shared
+    @ObservedObject private var manners = VoiceManners.shared
     @State private var asksConsent = false
     @State private var asksDelete = false
     @AccessibilityFocusState private var titleFocused: Bool
 
-    private var size: String { ByteCountFormatter.string(fromByteCount: pack.totalBytes, countStyle: .file) }
+    private var size: String { ByteCountFormatter.string(fromByteCount: store.ownBytes, countStyle: .file) }
+    /// The same voices in another quality, if there is one.
+    private var variant: VoicePackStore? { pack.kind == .enpe ? catalog.store(for: .enpeStudio) : nil }
+    /// Something on the device can read with these voices.
+    private var isUsable: Bool { store.isInstalled || variant?.isInstalled == true }
     private var isSingle: Bool { pack.voices.count == 1 }
     /// Somebody liked a voice that is not here yet: loading it is what comes next.
-    private var isWanted: Bool { store.wanted != nil && !store.isInstalled && !store.isDownloading }
+    private var isWanted: Bool { store.wanted != nil && !isUsable && !store.isDownloading }
     private var detail: String {
         switch store.state {
         case .notInstalled: return isWanted ? "Kullanmak için indir, \(size)" : "\(pack.voices.count) ses, \(size)"
         case .downloading(let fraction, _): return "İndiriliyor, %\(Int(fraction * 100))"
+        case .paused(let fraction): return "Duraklatıldı, %\(Int(fraction * 100))"
         case .installed: return "\(pack.voices.count) ses, yüklü"
         case .failed(let message): return message
         }
     }
-    private var spokenDetail: String { if case .downloading(let fraction, _) = store.state { return "indiriliyor, yüzde \(Int(fraction * 100))" } else { return detail } }
-    private func isSelected(_ voice: AlternativeVoice) -> Bool { model.voice == .downloaded(voice.id) }
+    private var spokenDetail: String { detail.replacingOccurrences(of: "%", with: "yüzde ") }
+    private func isSelected(_ voice: AlternativeVoice) -> Bool { model.selectedVoice == .downloaded(voice.id) }
+    private var selected: AlternativeVoice? { isUsable ? pack.voices.first(where: isSelected) : nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -124,8 +132,10 @@ private struct PackBlock: View {
                 .accessibilityIdentifier("pack-\(pack.id)").accessibilityFocused($titleFocused)
                 action
             }
-            if case .downloading(let fraction, _) = store.state { ProgressView(value: fraction).tint(Palette.brandInk).accessibilityHidden(true) }
+            PackTransfer(store: store, after: focusTitle)
             voices
+            if let selected, !manners.pickers(for: selected.id, pack).isEmpty { MannerRows(pickers: manners.pickers(for: selected.id, pack)) { model.setManner($0, of: selected.id) } }
+            if let variant { QualityRows(fast: store, high: variant, model: model, voice: selected?.id ?? pack.voices[0].id) }
         }
         .padding(.vertical, 14)
         .marginMark(pack.voices.contains(where: isSelected)).fullWidthSeparator()
@@ -151,8 +161,7 @@ private struct PackBlock: View {
                 .accessibilityIdentifier("downloadVoicesButton-\(pack.id)")
         case .failed:
             Button("Yeniden dene", action: start).buttonStyle(TileButtonStyle()).accessibilityLabel("\(pack.engineName) \(them) yeniden indir")
-        case .downloading:
-            Button("İptal") { store.cancel(); focusTitle() }.buttonStyle(TileButtonStyle()).accessibilityLabel("\(pack.engineName) indirmesini iptal et")
+        case .downloading, .paused: EmptyView()
         case .installed:
             Menu {
                 Button("Lisans ve bildirimler", systemImage: "doc.text") { page.go(.pack(pack.id)) }
@@ -175,11 +184,123 @@ private struct PackBlock: View {
         return Button { choose(.downloaded(voice.id)) } label: { VoiceName(voice: voice, isSelected: selected, isSpeaking: speaking, isWanted: isWanted && store.wanted == voice.id) }
         .buttonStyle(PlainPressStyle())
         .accessibilityLabel("\(voice.title), \(pack.engineName)")
-        .accessibilityValue(speaking ? "çalıyor" : store.isInstalled ? "" : "indirilmedi")
-        .accessibilityHint(store.isInstalled ? "Örneğini dinletir ve sesi seçer" : "Örneğini dinletir. Seçmek için önce indir.")
+        .accessibilityValue(speaking ? "çalıyor" : isUsable ? "" : "indirilmedi")
+        .accessibilityHint(isUsable ? "Örneğini dinletir ve sesi seçer" : "Örneğini dinletir. Seçmek için önce indir.")
         .accessibilityInputLabels([voice.title, "\(pack.engineName) \(voice.title)"])
         .accessibilityAddTraits(selected ? [.isSelected, .startsMediaSession] : .startsMediaSession)
         .accessibilityIdentifier("voice-\(voice.id)")
+    }
+}
+
+/// How far a download is, and what can be done with it.
+@MainActor
+private struct PackTransfer: View {
+    @ObservedObject var store: VoicePackStore
+    let after: () -> Void
+    private var name: String { store.pack.isVariant ? "\(store.pack.engineName) yüksek kalite" : store.pack.engineName }
+    private var fraction: Double? {
+        switch store.state { case .downloading(let fraction, _), .paused(let fraction): return fraction; default: return nil }
+    }
+    var body: some View {
+        if let fraction {
+            VStack(alignment: .leading, spacing: 10) {
+                ProgressView(value: fraction).tint(store.isPaused ? Palette.secondary : Palette.brandInk).accessibilityHidden(true)
+                AdaptiveStack(spacing: 8) {
+                    if store.isPaused {
+                        Button("Sürdür") { store.download() }.accessibilityLabel("\(name) indirmesini sürdür").accessibilityInputLabels(["Sürdür"]).accessibilityIdentifier("resumeDownload-\(store.pack.id)")
+                    } else {
+                        Button("Duraklat") { store.pause() }.accessibilityLabel("\(name) indirmesini duraklat").accessibilityInputLabels(["Duraklat"]).accessibilityIdentifier("pauseDownload-\(store.pack.id)")
+                    }
+                    Button("İptal") { store.cancel(); after() }.accessibilityLabel("\(name) indirmesini iptal et").accessibilityInputLabels(["İptal"]).accessibilityIdentifier("cancelDownload-\(store.pack.id)")
+                }
+                .buttonStyle(TileButtonStyle())
+            }
+        }
+    }
+}
+
+/// Emotion and manner of the chosen voice, one line each. Only what its model was trained for.
+private struct MannerRows: View {
+    let pickers: [MannerPicker]
+    let choose: (String) -> Void
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(pickers) { picker in
+                Divider()
+                AdaptiveStack(spacing: 12, verticalSpacing: 0) {
+                    Text(picker.title).font(.body).frame(maxWidth: .infinity, alignment: .leading).accessibilityHidden(true)
+                    Picker(picker.title, selection: Binding(get: { picker.selected }, set: choose)) { ForEach(picker.options) { Text($0.title).tag($0.id) } }
+                        .pickerStyle(.menu).labelsHidden().tint(Color.primary).accessibilityLabel(picker.title).accessibilityIdentifier("manner-\(picker.id)")
+                }
+                .frame(minHeight: 52)
+            }
+        }
+    }
+}
+
+/// The nine Enpe voices once, in two qualities. Each is loaded and deleted by itself.
+@MainActor
+private struct QualityRows: View {
+    @ObservedObject var fast: VoicePackStore
+    @ObservedObject var high: VoicePackStore
+    @ObservedObject var model: SpeechViewModel
+    let voice: String
+    @ObservedObject private var manners = VoiceManners.shared
+    @State private var asksConsent = false
+    @State private var asksDelete = false
+    private var usesHigh: Bool { VoiceKey.manner(manners.key(for: voice, in: .shared)) == VoiceManner.studio }
+    private var size: String { ByteCountFormatter.string(fromByteCount: high.ownBytes, countStyle: .file) }
+    private var highDetail: String {
+        switch high.state {
+        case .notInstalled: return "Studio. Daha doğal, daha yavaş hazırlanır. \(size)"
+        case .downloading(let fraction, _): return "İndiriliyor, %\(Int(fraction * 100))"
+        case .paused(let fraction): return "Duraklatıldı, %\(Int(fraction * 100))"
+        case .installed: return "Studio. Daha doğal, daha yavaş hazırlanır."
+        case .failed(let message): return message
+        }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Divider()
+            row("Hızlı", fast.isInstalled ? "Turbo6. VoiceOver da bunu kullanır." : "Turbo6, indirilmedi.", isOn: fast.isInstalled && !usesHigh, isReady: fast.isInstalled, id: "fast") { model.setManner("", of: voice) } trailing: { EmptyView() }
+            Divider()
+            row("Yüksek kalite", highDetail, isOn: high.isInstalled && usesHigh, isReady: high.isInstalled, id: "high") { model.setManner(VoiceManner.studio, of: voice) } trailing: { action }
+            PackTransfer(store: high) { }.padding(.bottom, 8)
+        }
+        .onAppear { high.refresh(); high.newsIsRead() }
+        .onChange(of: high.news) { _, news in if news != nil { high.newsIsRead() } }
+        .onChange(of: high.isInstalled) { _, isThere in if isThere { model.setManner(VoiceManner.studio, of: voice) } }
+        .sheet(isPresented: $asksConsent) { VoicePackConsent(pack: high.pack, size: size) { asksConsent = false; high.download() } cancel: { asksConsent = false }.paperSheet() }
+        .confirmationDialog("Yüksek kalite silinsin mi?", isPresented: $asksDelete, titleVisibility: .visible) {
+            Button("Yüksek kaliteyi sil", role: .destructive) { high.delete() }
+        } message: { Text(fast.isInstalled ? "\(size) yer açılır. Sesler hızlı olarak okumayı sürdürür." : "\(size) yer açılır. Kayıtların kalır.") }
+    }
+    private func row<Trailing: View>(_ title: String, _ detail: String, isOn: Bool, isReady: Bool, id: String, action: @escaping () -> Void, @ViewBuilder trailing: () -> Trailing) -> some View {
+        AdaptiveStack(spacing: 12, verticalSpacing: 6) {
+            Button(action: action) {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(.body).foregroundStyle(.primary)
+                        Text(detail).font(.footnote).monospacedDigit().foregroundStyle(Palette.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if isOn { Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Palette.brandInk) }
+                }
+                .padding(.vertical, 8).frame(minHeight: 52)
+            }
+            .buttonStyle(PlainPressStyle()).disabled(!isReady)
+            .accessibilityElement(children: .ignore).accessibilityLabel("Kalite: \(title)").accessibilityValue(detail.replacingOccurrences(of: "%", with: "yüzde ")).accessibilityInputLabels([title])
+            .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton).accessibilityAction(.default, action).accessibilityIdentifier("quality-\(id)")
+            trailing()
+        }
+    }
+    @ViewBuilder private var action: some View {
+        switch high.state {
+        case .notInstalled: Button("İndir") { asksConsent = true }.buttonStyle(TileButtonStyle()).accessibilityLabel("Enpe AI yüksek kaliteyi indir, \(size)").accessibilityInputLabels(["Yüksek kaliteyi indir"]).accessibilityIdentifier("downloadVoicesButton-\(high.pack.id)")
+        case .failed: Button("Yeniden dene") { high.download() }.buttonStyle(TileButtonStyle()).accessibilityLabel("Enpe AI yüksek kaliteyi yeniden indir")
+        case .installed: Button { asksDelete = true } label: { Image(systemName: "trash").font(.body) }.buttonStyle(TileButtonStyle()).disabled(model.isGenerating && usesHigh).accessibilityLabel("Yüksek kaliteyi sil").accessibilityIdentifier("deleteHighQuality")
+        case .downloading, .paused: EmptyView()
+        }
     }
 }
 
@@ -253,7 +374,7 @@ private struct VoicePackConsent: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(pack.engineName).font(.system(.title, design: .serif).weight(.semibold)).accessibilityAddTraits(.isHeader)
+                        Text(pack.isVariant ? pack.title : pack.engineName).font(.system(.title, design: .serif).weight(.semibold)).accessibilityAddTraits(.isHeader)
                         Text("\(pack.voices.count) ses, \(size)").font(.subheadline).foregroundStyle(Palette.secondary)
                     }
                     ForEach(pack.consentLines.dropLast(), id: \.self) { Text($0).font(.body).fixedSize(horizontal: false, vertical: true) }

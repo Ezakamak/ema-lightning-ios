@@ -190,25 +190,35 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         return task
     }
 
-    private static func family(_ voice: String?) -> SpeechVoiceFamily {
-        switch voice.flatMap(VoicePack.pack(forVoice:))?.kind {
+    /// The pack that speaks: the one whose folder is used. A voice can be in two packs (Enpe's two qualities).
+    private static func pack(_ voice: String?, _ directory: URL?) -> VoicePack? {
+        guard let voice else { return nil }
+        return VoicePack.packs(withVoice: voice).first { $0.id == directory?.lastPathComponent } ?? VoicePack.pack(forVoice: voice)
+    }
+    private static func family(_ voice: String?, _ directory: URL?) -> SpeechVoiceFamily {
+        switch pack(voice, directory)?.kind {
         case nil: return .ema
         case .enpe: return .enpe
         case .antalia: return .antalia
         case .yazgi: return .yazgi
+        case .enpeStudio: return .studio
+        case .neo: return .neo
+        case .seda: return .seda
+        case .ahenk: return .ahenk
+        case .okur: return .okur
         }
     }
-    /// Voice ids in the catalog carry a "yazgi-" prefix; the model's own names are "female-01" … "male-04".
-    nonisolated static func modelVoice(_ id: String) -> String { id.hasPrefix("yazgi-") ? String(id.dropFirst(6)) : id }
+    /// The model's own name of a voice: without the way it reads, and Yazgı's without its prefix ("female-01" … "male-04").
+    nonisolated static func modelVoice(_ key: String) -> String { let id = VoiceKey.base(key); return id.hasPrefix("yazgi-") ? String(id.dropFirst(6)) : id }
     private func nativeSource(voice: String?, directory: URL?) -> NativeVoiceSource? {
-        let family = Self.family(voice)
+        let family = Self.family(voice, directory)
         guard let folder = family == .ema ? assets?.appendingPathComponent("models", isDirectory: true) : directory else { return nil }
-        return NativeVoiceSource(family: family, directory: folder, voice: voice.map(Self.modelVoice) ?? "")
+        return NativeVoiceSource(family: family, directory: folder, voice: voice.map(Self.modelVoice) ?? "", style: family == .studio ? "" : voice.map(VoiceKey.manner) ?? "")
     }
     private func routes(voice: String?, directory: URL?) async -> [SpeechBackend] {
-        let family = Self.family(voice)
-        let native = nativeFallback || family == .yazgi
-        let support: WebAssemblySupport = family == .yazgi ? .missing : native ? await webAssemblySupport() : .available
+        let family = Self.family(voice, directory)
+        let native = nativeFallback || family.isNativeOnly
+        let support: WebAssemblySupport = family.isNativeOnly ? .missing : native ? await webAssemblySupport() : .available
         return EngineRouting.routes(EngineRoutingFacts(family: family, webAssembly: support,
             coreMLReady: family == .enpe && directory.flatMap(coreMLRenderer(pack:)) != nil,
             nativeReady: native && nativeSource(voice: voice, directory: directory)?.filesPresent == true, webSuspended: health.webSuspended, inBackground: isInBackground))
@@ -286,7 +296,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
 
     /// The files of a pack are gone: nothing may keep them open or serve them.
     func packWasRemoved(_ packID: String) {
-        if let voice = warm?.op.voice, VoicePack.pack(forVoice: voice)?.id == packID { dropWarmSession() }
+        if let op = warm?.op, Self.pack(op.voice, op.voiceDirectory)?.id == packID { dropWarmSession() }
         if voiceRenderer.loadedSource?.directory.lastPathComponent == packID { voiceRenderer.releaseModels() }
     }
 
@@ -323,7 +333,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
     }
     /// The Core ML engine for the installed voice pack, created on demand (warm-up, diagnostics, cache management).
     func nativeEngineIfAvailable(voice: String) -> EnpeCoreMLEngine? {
-        guard VoicePack.pack(forVoice: voice)?.supportsCoreML == true, let pack = voiceDirectory?(voice) else { return nil }
+        guard let pack = voiceDirectory?(voice), Self.pack(voice, pack)?.supportsCoreML == true else { return nil }
         return coreMLRenderer(pack: pack)
     }
     /// True while any operation (including a background one) holds the engine.
@@ -668,7 +678,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         _ = diagnostics.update(.engine, .running, id: op.diagnosticID, detail: "Core ML (\(nativeChoice.title))")
         _ = diagnostics.update(.synthesis, .running, id: op.diagnosticID, detail: "Core ML")
         let choice = nativeChoice, lexicon = rules.map { ["word": $0.word, "pronunciation": $0.pronunciation] }
-        let task = Task { try await engine.render(text: text, voice: voice, pronunciations: lexicon, choice: choice) }
+        let task = Task { try await engine.render(text: text, voice: VoiceKey.base(voice), pronunciations: lexicon, choice: choice) }
         op.cancelRender = { task.cancel() }
         var timedOut = false
         let budget = nativeBudget(characters: text.count)
@@ -735,7 +745,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         stage(.engine, .running, op: op)
         stage(.server, .running, op: op)
         var overlays: [String: LoopbackAssetServer.Overlay] = [:]
-        if let directory = op.voiceDirectory, let pack = VoicePack.pack(forVoice: op.voice ?? "") {
+        if let directory = op.voiceDirectory, let pack = Self.pack(op.voice, directory) {
             overlays[pack.serverDirectory] = .init(directory: directory, allowedFiles: pack.allowedFileNames)
         }
         let server = LoopbackAssetServer(root: try assetRoot(), overlays: overlays) { [weak self] event in
@@ -855,7 +865,7 @@ final class EMASpeechEngine: NSObject, SpeechEngine, WKNavigationDelegate, AVAud
         return (voice, directory)
     }
     private func workerFile(for op: Operation) -> String {
-        if let voice = op.voice, let pack = VoicePack.pack(forVoice: voice) { return pack.workerFile(voice: voice) }
+        if let voice = op.voice, let pack = Self.pack(voice, op.voiceDirectory) { return pack.workerFile(voice: VoiceKey.base(voice)) }
         return fault.workerFile
     }
     private func assetRoot() throws -> URL {

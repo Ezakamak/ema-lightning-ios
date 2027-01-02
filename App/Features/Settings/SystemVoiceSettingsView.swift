@@ -88,7 +88,7 @@ struct ProviderReport: Decodable {
     struct Stop: Decodable { var at: Double, engine: String, peakFootprintMB: Double, availableMB: Double }
     /// Where iOS lets the extension keep its records: "shared", "own", "keychain", "temporary" or "none".
     var storage: String?
-    private static func name(_ engine: String) -> String { ["enpe": "Enpe AI", "antalia": "Antalia-2 Mini"][engine] ?? "EMA Lightning" }
+    private static func name(_ engine: String) -> String { ["enpe": "Enpe AI", "antalia": "Antalia-2 Mini", "neo": "Neo Axion Nano", "seda": "Seda", "ahenk": "Ahenk Cep", "okur": "Okur"][engine] ?? "EMA Lightning" }
 
     /// Which voice spoke last and why a downloaded voice was replaced by EMA (nil when there is nothing to say).
     var voiceText: String? {
@@ -238,11 +238,11 @@ struct SystemVoiceSettingsView: View {
                 Toggle("İndirilen sesleri VoiceOver’da göster", isOn: $systemVoices.isEnabled).tint(Palette.success)
                     .disabled(!systemVoices.isSupported).accessibilityIdentifier("systemVoicesToggle")
                 note(systemVoices.statusText).accessibilityIdentifier("systemVoicesStatus")
-                note("Enpe AI ve Antalia-2 Mini de listede görünür. EMA’dan biraz geç başlarlar. Bellek yetmezse o cümleyi EMA okur.")
+                note("İndirdiğin sesler de listede görünür. EMA’dan biraz geç başlarlar. Bellek yetmezse o cümleyi EMA okur.")
             } else {
-                note("Enpe AI ya da Antalia-2 Mini seslerini indirirsen VoiceOver’da da kullanabilirsin.")
+                note("Enpe AI, Neo Axion Nano, Seda, Ahenk Cep, Okur ya da Antalia-2 Mini seslerini indirirsen VoiceOver’da da kullanabilirsin.")
             }
-            note("Yazgı sesleri yalnızca uygulamanın içinde okur, VoiceOver’da kullanılamaz.").accessibilityIdentifier("yazgiInAppOnly")
+            note("Yazgı sesleri ve Enpe’nin yüksek kalitesi yalnızca uygulamanın içinde okur, VoiceOver’da kullanılamaz.").accessibilityIdentifier("yazgiInAppOnly")
         }
     }
 

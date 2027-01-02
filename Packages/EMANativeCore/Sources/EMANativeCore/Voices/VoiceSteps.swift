@@ -6,10 +6,10 @@ import SpeechCore
 /// Steps that Ahenk Cep, Okur, Seda and Neo Axion Nano share.
 enum VoiceSteps {
     /// Opens the networks of a pack one after the other; `shouldStop` true ends the load with `EMAError.cancelled`.
-    static func graphs(_ names: [String], in directory: URL, _ configuration: EMASynthesizer.Configuration, _ shouldStop: () -> Bool) throws -> [ONNXGraph] {
+    static func graphs(_ names: [String], in directory: URL, _ configuration: EMASynthesizer.Configuration, extraOutputs: [String: String] = [:], _ shouldStop: () -> Bool) throws -> [ONNXGraph] {
         try names.map { name in
             if shouldStop() { throw EMAError.cancelled }
-            return try ONNXGraph(directory.appendingPathComponent(name), configuration: configuration)
+            return try ONNXGraph(directory.appendingPathComponent(name), configuration: configuration, extraOutput: extraOutputs[name])
         }
     }
 

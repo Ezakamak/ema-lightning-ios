@@ -8,7 +8,7 @@ cases = [("okur", T[0], "", 1, 0), ("okur", T[1], "", 1.25, 3), ("ahenk", T[0], 
          ("neo", T[0], "normal", 1, 0), ("neo", T[1], "neşeli", 1, 2), ("neo", T[2], "enerjik", 1.3, 4)]
 voices = {}
 for name, text, style, speed, seed in cases:
-    v = voices.setdefault(name, frontends.make(name, f"{packs}/{name}", **({"variant": "fp32"} if name == "ahenk" else {}))); kw = dict(speed=speed, seed=seed)
+    v = voices.setdefault(name, frontends.make(name, f"{packs}/{name}", **{"ahenk": {"variant": "fp32"}, "okur": {"files": {g: g + ".onnx" for g in ("text", "sample", "decoder")}}}.get(name, {}))); kw = dict(speed=speed, seed=seed)
     if name == "seda": s, _, e = style.partition("/"); kw.update(style=s or "normal", emotion=e or None)
     elif style: kw.update(style=style)
     parts = [a for _, a in v.pieces(text, **kw)]

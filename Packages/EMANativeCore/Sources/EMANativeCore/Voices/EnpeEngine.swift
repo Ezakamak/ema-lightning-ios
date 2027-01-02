@@ -3,7 +3,7 @@ import Foundation
 import EMATextPipeline
 import SpeechCore
 
-/// Enpe AI TTS "Turbo6" on the native ONNX Runtime: encoder → six flow-matching steps → Vocos → 48 kHz audio.
+/// Enpe AI TTS on the native ONNX Runtime: encoder → flow-matching steps → Vocos → 48 kHz audio. "Turbo6" takes six steps, "Studio" sixteen.
 /// Same steps, noise and constants as `alt/enpe-engine.js`; the output is delivered sentence by sentence.
 final class EnpeEngine: VoiceEngine {
     private struct Config: Decodable {
@@ -19,9 +19,15 @@ final class EnpeEngine: VoiceEngine {
     private let encoder, decoder, vocoder: ONNXGraph
     private let steps: Int
     private let schedule: [Float]
+    private let guidance: Float
+    /// How far Studio is pushed away from what it would say without text and speaker. 1 = not at all. Its configuration proposes 2 and its demo
+    /// takes 1.65, both with two passes of the network per step. Measured on six voices with ten sentences each that gave no better speech
+    /// (docs/NATIVE-ENGINE-BENCHMARKS.md), so the second pass is left out and the time halves.
+    static let studioGuidance = 1.0
 
     /// `shouldStop` is asked before each session; true ends the load with `EMAError.cancelled`.
-    init(directory: URL, configuration: EMASynthesizer.Configuration, shouldStop: () -> Bool = { false }) throws {
+    init(directory: URL, configuration: EMASynthesizer.Configuration, guidance: Double = 1, shouldStop: () -> Bool = { false }) throws {
+        self.guidance = Float(guidance)
         guard let data = try? Data(contentsOf: directory.appendingPathComponent("config.json")) else { throw EMAError.modelMissing("config.json") }
         guard let config = try? JSONDecoder().decode(Config.self, from: data),
               config.sample_rate == EnpeDSP.sourceRate, config.n_mels == EnpeDSP.mels, config.hop_length == EnpeDSP.hop, config.n_fft == EnpeDSP.fftSize,
@@ -94,10 +100,16 @@ final class EnpeEngine: VoiceEngine {
         let shape = [1, mels, frames]
         let meanTensor = try ONNXTensor(mean, shape: shape)
         var x = EnpeDSP.gaussian(count: mels * frames, scale: 0.667, rng: &rng)
+        let speakerShape = encoded[2].shape, isGuided = guidance != 1
+        let nothing = isGuided ? (mean: try ONNXTensor([Float](repeating: 0, count: mels * frames), shape: shape), speaker: try ONNXTensor([Float](repeating: 0, count: speakerShape.reduce(1, *)), shape: speakerShape)) : nil
         for step in 0..<steps {
-            let out = try decoder.run([("x_t", ONNXTensor(x, shape: shape)), ("mu_y", meanTensor), ("t", ONNXTensor([schedule[step]], shape: [1])),
-                                       ("spk_dec", encoded[2])], outputs: ["vel"], with: run, again: step < steps - 1)
-            EnpeDSP.eulerStep(&x, velocity: try out[0].floats(count: x.count), dt: schedule[step + 1] - schedule[step])
+            let now = try ONNXTensor(x, shape: shape), time = try ONNXTensor([schedule[step]], shape: [1])
+            var velocity = try decoder.run([("x_t", now), ("mu_y", meanTensor), ("t", time), ("spk_dec", encoded[2])], outputs: ["vel"], with: run, again: isGuided || step < steps - 1)[0].floats(count: x.count)
+            if let nothing {
+                let free = try decoder.run([("x_t", now), ("mu_y", nothing.mean), ("t", time), ("spk_dec", nothing.speaker)], outputs: ["vel"], with: run, again: step < steps - 1)[0].floats(count: x.count)
+                for i in velocity.indices { velocity[i] = free[i] + guidance * (velocity[i] - free[i]) }
+            }
+            EnpeDSP.eulerStep(&x, velocity: velocity, dt: schedule[step + 1] - schedule[step])
         }
         stats.soundMs += lap()
         let mel = EnpeDSP.denormalize(x, frames: frames, mean: config.mel_mean, std: config.mel_std)

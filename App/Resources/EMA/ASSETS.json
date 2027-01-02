@@ -92,8 +92,8 @@
     },
     {
       "path": "licenses/enpe-ai-tts-NOTICE.md",
-      "bytes": 1457,
-      "sha256": "b2a58832c06cffed9fc8f0b93f9fec643f15108c998dba849b97a919d6c22507"
+      "bytes": 1599,
+      "sha256": "a97ac30e84a65c3558d3e1dcaf7afb83bb528ba4b95d88c5fe66f9c4f028f772"
     },
     {
       "path": "licenses/enpe-ai-tts-model-card.md",
@@ -474,6 +474,81 @@
       "path": "worker.js",
       "bytes": 3714,
       "sha256": "319bebc333deba150199978b9a7817a62ac1d70c79967dd6882b6b8eb4fb4319"
+    },
+    {
+      "path": "licenses/ahenk-cep-LICENSE",
+      "bytes": 18657,
+      "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411"
+    },
+    {
+      "path": "licenses/ahenk-cep-NOTICE.md",
+      "bytes": 1127,
+      "sha256": "9b4b823eb1ef81913da213e66ddb8fb51e00159fbd2c8f4a5365733816e89099"
+    },
+    {
+      "path": "licenses/ahenk-cep-model-card.md",
+      "bytes": 12441,
+      "sha256": "3db68a248c4cd931f41a06473448544da1858e4681615c4c2ba32786ddfc7021"
+    },
+    {
+      "path": "licenses/neo-axion-nano-LICENSE",
+      "bytes": 2200,
+      "sha256": "33a4b8ba0189d85674e660540f102743ad4326d3614c1f8347cfb8cfaa69aca1"
+    },
+    {
+      "path": "licenses/neo-axion-nano-NOTICE.md",
+      "bytes": 3434,
+      "sha256": "73c17f78c832415bf718363abfaacda89a00b4e6f1a19868b891cf4740e733f5"
+    },
+    {
+      "path": "licenses/neo-axion-nano-model-card.md",
+      "bytes": 6922,
+      "sha256": "acca59822b2bc82312b43b0c0ce86ea71dda5e0f0a0b76142da93ec672050b6e"
+    },
+    {
+      "path": "licenses/okur-tts-LICENSE",
+      "bytes": 18657,
+      "sha256": "9ba9550ad48438d0836ddab3da480b3b69ffa0aac7b7878b5a0039e7ab429411"
+    },
+    {
+      "path": "licenses/okur-tts-NOTICE.md",
+      "bytes": 2812,
+      "sha256": "ebb6231533832b6fa3859cdf641d54e40762b5aedbb483fd7e644bf699c82bd0"
+    },
+    {
+      "path": "licenses/okur-tts-model-card.md",
+      "bytes": 5496,
+      "sha256": "475e7cd53bcffa70c06863563681e721d9a5dd3c296bf03243ce38fea1e6ee2c"
+    },
+    {
+      "path": "licenses/seda-tts-LICENSE",
+      "bytes": 11357,
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    {
+      "path": "licenses/seda-tts-NOTICE.md",
+      "bytes": 1099,
+      "sha256": "446b876845b2e2c0f508dec54dc81211017b99d0506a95dad56e49a233dca572"
+    },
+    {
+      "path": "licenses/seda-tts-model-card.md",
+      "bytes": 17558,
+      "sha256": "0cef5b72aebb4d523745ceddd437c5eaa5d5ef726551b89392b0cabfd8c71fc3"
+    },
+    {
+      "path": "alt/neo/back.onnx",
+      "bytes": 46203,
+      "sha256": "30f8c3e56f7487d24cd2aff48aa866f9addc311370367690bea005cc31453169"
+    },
+    {
+      "path": "alt/neo/config.json",
+      "bytes": 468,
+      "sha256": "af7e7cea0d0849f119ea4b06156817b94e20402c542c59ad4041dcaf7e2f6b7d"
+    },
+    {
+      "path": "alt/neo/front.onnx",
+      "bytes": 63141,
+      "sha256": "0f7238c3c02c01bbdbc0b8e6d1aeef0d2ee86217e0336ce90fac7ec84ebe4794"
     }
   ]
 }

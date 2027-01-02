@@ -17,7 +17,7 @@ final class VoicePreview: NSObject, ObservableObject, AVAudioPlayerDelegate {
         let name: String
         switch voice {
         case .ema: name = "ema"
-        case .downloaded(let id): name = id
+        case .downloaded(let key): name = VoiceKey.base(key)
         case .apple: return nil
         }
         return Bundle.main.url(forResource: name, withExtension: "m4a", subdirectory: "VoiceSamples")

@@ -94,7 +94,8 @@ typedef struct ema_onnx_session ema_onnx_session;
 enum { EMA_ONNX_FLOAT = 1, EMA_ONNX_INT64 = 7 };
 enum { EMA_ONNX_MAX_VALUES = 8, EMA_ONNX_MAX_RANK = 8 };
 
-int32_t ema_onnx_create(const char *model, const ema_ort_config *config, ema_onnx_session **out, char *error, size_t error_len);
+/// `extra_output` (may be NULL): the name of a 32-bit float value inside the graph that is wanted as an output too.
+int32_t ema_onnx_create(const char *model, const char *extra_output, const ema_ort_config *config, ema_onnx_session **out, char *error, size_t error_len);
 void ema_onnx_destroy(ema_onnx_session *session);
 /// A run handle that belongs to no particular session, so one cancellation covers a multi-model pipeline.
 ema_ort_run *ema_onnx_run_create(void);

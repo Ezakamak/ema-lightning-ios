@@ -72,13 +72,18 @@ final class SystemVoicePublisher: ObservableObject {
 }
 
 extension VoicePack {
-    /// This pack as the speech extension sees it; nil when the extension has no engine for it (Yazgı runs in the app only).
+    /// This pack as the speech extension sees it; nil when the extension does not read with it: Yazgı needs too much
+    /// memory, and of Enpe's two qualities VoiceOver has the fast one.
     var systemEntry: SystemVoiceCatalog.Pack? {
         let systemKind: SystemVoiceCatalog.Kind
         switch kind {
         case .enpe: systemKind = .enpe
         case .antalia: systemKind = .antalia
-        case .yazgi: return nil
+        case .neo: systemKind = .neo
+        case .seda: systemKind = .seda
+        case .ahenk: systemKind = .ahenk
+        case .okur: systemKind = .okur
+        case .yazgi, .enpeStudio: return nil
         }
         return SystemVoiceCatalog.Pack(id: id, kind: systemKind, files: files.map { .init(name: $0.name, bytes: $0.bytes) },
                                 voices: voices.map { .init(id: $0.id, title: displayName(of: $0), isFemale: $0.isFemale) })

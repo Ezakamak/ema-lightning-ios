@@ -1,0 +1,26 @@
+{
+ "version": 1,
+ "name": "Neo Axion Nano",
+ "attribution": "Neo Axion Nano — Northeasterly One",
+ "license": "Neo Axion OpenRAIL-M 1.0",
+ "sample_rate": 24000,
+ "hop": 256,
+ "styles": [
+  "normal",
+  "neşeli",
+  "enerjik"
+ ],
+ "duration_temperature": 0.6,
+ "prosody_temperature": 1.0,
+ "minimum_sound": 2,
+ "minimum_other": 1,
+ "pitch_smoothing": 2.5,
+ "energy_smoothing": 2.0,
+ "sentence_pause": 0.3,
+ "paragraph_pause": 0.6,
+ "gain": [
+  1.0,
+  0.9,
+  0.92
+ ]
+}

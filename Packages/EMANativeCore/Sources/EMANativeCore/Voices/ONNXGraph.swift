@@ -43,12 +43,13 @@ final class ONNXGraph: @unchecked Sendable {
     private let session: OpaquePointer
     private let returnsMemory: Bool
 
-    init(_ url: URL, configuration: EMASynthesizer.Configuration) throws {
+    /// `extraOutput` names a value inside the graph that is wanted although the file does not list it as an output.
+    init(_ url: URL, configuration: EMASynthesizer.Configuration, extraOutput: String? = nil) throws {
         guard FileManager.default.isReadableFile(atPath: url.path) else { throw EMAError.modelMissing(url.lastPathComponent) }
         var config = configuration.ort
         var error = [CChar](repeating: 0, count: 512)
         var out: OpaquePointer?
-        guard ema_onnx_create(url.path, &config, &out, &error, error.count) == 0, let out else { throw EMAError.runtime(String(cString: error)) }
+        guard ema_onnx_create(url.path, extraOutput, &config, &out, &error, error.count) == 0, let out else { throw EMAError.runtime(String(cString: error)) }
         session = out
         returnsMemory = configuration.returnsMemory
     }

@@ -10,7 +10,7 @@ public struct SystemVoiceCatalog: Codable, Equatable, Sendable {
     /// Voice identifiers are stable for the life of the product: changing one resets the user's selected voice.
     public static let identifierPrefix = "net.ekatech.ema-lightning-ios.voice.tr-TR."
 
-    public enum Kind: String, Codable, Sendable { case enpe, antalia }
+    public enum Kind: String, Codable, Sendable { case enpe, antalia, okur, ahenk, seda, neo }
     public struct File: Codable, Equatable, Sendable {
         public var name: String, bytes: Int64
         public init(name: String, bytes: Int64) { self.name = name; self.bytes = bytes }

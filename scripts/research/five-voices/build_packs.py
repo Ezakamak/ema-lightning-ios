@@ -1,5 +1,5 @@
-"""Builds the three packs that the publishers do not offer in this form: seda, neo, okur. usage: build_packs.py <out>   (VOICES_SRC as in README.md)
-Everything is deterministic; `<out>/<pack>.json` lists size and SHA-256 of each file."""
+"""Smaller or memory-friendlier variants of four packs, for measurements. The app does NOT use them: it loads the publishers' own files.
+usage: build_packs.py <out>   (VOICES_SRC as in README.md). Everything is deterministic; `<out>/<pack>.json` lists size and SHA-256 of each file."""
 import hashlib, json, os, shutil, subprocess, sys, onnx
 import convert
 SRC = os.environ["VOICES_SRC"]; HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.abspath(sys.argv[1])
@@ -33,3 +33,8 @@ manifest("neo", "northeasterlyone/neo-axion-nano", "5142c41785d5c8ab9d05356098eb
 d, s = folder("okur"), f"{SRC}/m/okur/onnx"; c = json.load(open(s + "/config.json"))
 for g in ("text", "sample", "decoder"): save(convert.widen(onnx.load(f"{s}/{c['files'][g]}")), f"{d}/{g}.onnx")
 c["files"] = {g: g + ".onnx" for g in ("text", "sample", "decoder")}; del c["bytes"]; json.dump(c, open(d + "/config.json", "w"), ensure_ascii=False, indent=1); manifest("okur", "ahakan/okur-tts", "0c1ae1a9c5e7bcaa46bdff732bc7182c9ae7bd70", d)
+
+# Enpe Studio: weights stored as half-precision numbers and computed in full precision. The vocoder is Turbo6's file, byte for byte.
+d, s = folder("studio"), f"{SRC}/m/enpe/onnx_studio"; shutil.copy(s + "/config.json", d); shutil.copy(s + "/vocos_spec.onnx", d)
+for f in ("encoder.onnx", "decoder_step.onnx"): save(convert.halve(onnx.load(f"{s}/{f}")), f"{d}/{f}")
+manifest("studio", "Enpeai/enpe-ai-tts", "45d601afa3b88f06445a4f0d43e14d9b0d096eae", d)

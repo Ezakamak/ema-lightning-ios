@@ -10,7 +10,11 @@ public enum SpeechBackend: String, Sendable, CaseIterable {
     /// EMANativeCore: the same models on the native ONNX Runtime. Needs neither WebKit nor the loopback server.
     case native
 }
-public enum SpeechVoiceFamily: String, Sendable, CaseIterable { case ema, enpe, antalia, yazgi }
+public enum SpeechVoiceFamily: String, Sendable, CaseIterable {
+    case ema, enpe, antalia, yazgi, studio, okur, ahenk, seda, neo
+    /// Voices without a web path: too large for the web content process (Yazgı, Enpe Studio) or added when the native engine already spoke everywhere.
+    public var isNativeOnly: Bool { ![.ema, .enpe, .antalia].contains(self) }
+}
 
 /// What the web view itself answered. `WKWebpagePreferences.isLockdownModeEnabled` is not enough: since iOS 17.4 WebAssembly
 /// can be missing although the app is excluded from Lockdown Mode (WebKit bug 273824).
@@ -56,7 +60,7 @@ public enum EngineFailureCategory: String, Sendable, CaseIterable {
 public enum EngineRouting {
     /// Backends in the order they are tried; empty only when the voice cannot be spoken at all.
     public static func routes(_ f: EngineRoutingFacts) -> [SpeechBackend] {
-        if f.family == .yazgi { return f.nativeReady ? [.native] : [] }   // never had a web path (≈600 MB in WebAssembly)
+        if f.family.isNativeOnly { return f.nativeReady ? [.native] : [] }
         var routes: [SpeechBackend] = []
         if f.family == .enpe, f.coreMLReady { routes.append(.coreML) }
         if f.webAssembly == .available, !f.webSuspended, !f.inBackground { routes.append(.webAssembly) }

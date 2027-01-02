@@ -3,7 +3,7 @@
 """Offline consistency check: the Antalia pack pinned in App/Infrastructure/VoicePack.swift must carry exactly the revision,
 remote paths, sizes and SHA-256 values of scripts/voicepack/antalia-pack.json, and every bundled file the app needs for it
 (engine, worker, frontend, licence texts) must exist. Exit code != 0 on any difference."""
-import json, re, sys
+import hashlib, json, re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -54,3 +54,26 @@ print(f"Yazgı paketi: {len(want)} dosya, {sum(f['bytes'] for f in want.values()
 if errors:
     print("\n".join("HATA: " + e for e in errors)); sys.exit(1)
 print("VoicePack.swift yazgi-pack.json ile eşleşiyor.")
+
+# The packs of voices-pack.json: pinned folders, exact files, a licence set each, and one shared vocoder in the two Enpe qualities.
+for p in json.loads(Path(__file__).with_name("voices-pack.json").read_text())["packs"]:
+    block = swift[swift.index(f"static let {p['swift']} ="):]
+    block = block[:block.index("consentLines")]
+    if f'remoteFolder: URL(string: "{p["primary_url"]}")' not in block or p["source_revision"] not in p["primary_url"]: errors.append(f"{p['swift']}: remoteFolder differs or is not pinned to the source revision")
+    if f'fallbackFolders: [URL(string: "{p["fallback_url"]}")!]' not in block or p["source_revision"] not in p["fallback_url"]: errors.append(f"{p['swift']}: fallback differs")
+    found = {m.group(1): (int(m.group(2).replace("_", "")), m.group(3), m.group(4), bool(m.group(5))) for m in
+             re.finditer(r'VoicePackFile\(name: "([^"]+)", bytes: ([0-9_]+), sha256: "([0-9a-f]{64})"(?:, remotePath: "([^"]+)")?(, isBundled: true)?\)', block)}
+    for f in p["files"]:
+        if "bundled" in f and hashlib.sha256((ROOT / f["bundled"]).read_bytes()).hexdigest() != f["sha256"]: errors.append(f"{f['bundled']} is not the pinned file")
+    if found != {f["name"]: (f["bytes"], f["sha256"], f.get("remote"), "bundled" in f) for f in p["files"]}: errors.append(f"{p['swift']}: files differ from voices-pack.json")
+    if p["folder"] == "studio":
+        enpe = swift[swift.index("static let enpeTurbo6"):swift.index("static let antalia2Mini")]
+        if found.get("vocos_spec.onnx", (0, "-"))[1] not in enpe: errors.append("Enpe Studio and Turbo6 must share vocos_spec.onnx")
+    prefix = {"studio": "enpe-ai-tts", "neo": "neo-axion-nano", "seda": "seda-tts", "ahenk": "ahenk-cep", "okur": "okur-tts"}[p["folder"]]
+    for name in ["LICENSE", "NOTICE.md", "model-card.md"]:
+        if not (ROOT / f"App/Resources/EMA/licenses/{prefix}-{name}").is_file(): errors.append(f"missing bundled file {prefix}-{name}")
+    print(f"{p['folder']}: {len(p['files'])} dosya, {sum(f['bytes'] for f in p['files'])} bayt")
+if "Neo Axion Nano — Northeasterly One" not in swift: errors.append("the attribution Neo's licence asks for is missing")
+if errors:
+    print("\n".join("HATA: " + e for e in errors)); sys.exit(1)
+print("VoicePack.swift voices-pack.json ile eşleşiyor.")

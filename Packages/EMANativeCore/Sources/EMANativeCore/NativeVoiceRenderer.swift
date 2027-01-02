@@ -10,20 +10,26 @@ public struct NativeVoiceSource: Hashable, Sendable {
     public let directory: URL
     /// The pack's own voice name ("kadin_1", "antalia_erkek", "female-01"); ignored for EMA.
     public let voice: String
-    public init(family: SpeechVoiceFamily, directory: URL, voice: String = "") {
-        self.family = family; self.directory = directory.standardizedFileURL; self.voice = voice
+    /// Emotion or manner of speaking by the model's own name ("happy", "whisper/sad"); "" is the usual reading.
+    public let style: String
+    public init(family: SpeechVoiceFamily, directory: URL, voice: String = "", style: String = "") {
+        self.family = family; self.directory = directory.standardizedFileURL; self.voice = voice; self.style = style
     }
 
     /// Two voices of one pack share the loaded networks.
     func sharesModels(with other: NativeVoiceSource) -> Bool { family == other.family && directory == other.directory }
     /// The seed the in-app JavaScript workers use, so both paths speak a text with the same noise.
-    public var studioSeed: Int { family == .ema || family == .enpe ? 42 : 0 }
+    public var studioSeed: Int { [.ema, .enpe, .studio].contains(family) ? 42 : 0 }
     var requiredFiles: [String] {
         switch family {
         case .ema: return ["meta.json", "text.onnx", "sound.onnx", "decoder.onnx"]
-        case .enpe: return ["config.json", "encoder.onnx", "decoder_step.onnx", "vocos_spec.onnx"]
+        case .enpe, .studio: return ["config.json", "encoder.onnx", "decoder_step.onnx", "vocos_spec.onnx"]
         case .antalia: return ["manifest.json", "frontend-data.json.gz", "text.onnx", "cond.onnx", "flow.onnx", "vocoder.onnx"]
         case .yazgi: return ["manifest.json", "voices.f32"] + YazgiSynthesizer.modelFiles
+        case .okur: return OkurEngine.files
+        case .ahenk: return AhenkEngine.files
+        case .seda: return SedaEngine.files
+        case .neo: return NeoEngine.files
         }
     }
     public var filesPresent: Bool { requiredFiles.allSatisfy { FileManager.default.isReadableFile(atPath: directory.appendingPathComponent($0).path) } }
@@ -177,6 +183,11 @@ public final class NativeVoiceRenderer: @unchecked Sendable {
         case .enpe: return 200 * 1_048_576
         case .antalia: return 330 * 1_048_576
         case .yazgi: return 345 * 1_048_576
+        case .studio: return 300 * 1_048_576
+        case .okur: return 200 * 1_048_576
+        case .ahenk: return 200 * 1_048_576
+        case .seda: return 250 * 1_048_576
+        case .neo: return 100 * 1_048_576
         }
     }
 
@@ -198,7 +209,12 @@ public final class NativeVoiceRenderer: @unchecked Sendable {
         switch source.family {
         case .ema: made = .ema(try EMASynthesizer(modelDirectory: source.directory, configuration: options))
         case .enpe: made = .voice(try EnpeEngine(directory: source.directory, configuration: options))
+        case .studio: made = .voice(try EnpeEngine(directory: source.directory, configuration: options, guidance: EnpeEngine.studioGuidance))
         case .antalia: made = .voice(try AntaliaEngine(directory: source.directory, configuration: options))
+        case .okur: made = .voice(try OkurEngine(directory: source.directory, configuration: options))
+        case .ahenk: made = .voice(try AhenkEngine(directory: source.directory, configuration: options))
+        case .seda: made = .voice(try SedaEngine(directory: source.directory, configuration: options))
+        case .neo: made = .voice(try NeoEngine(directory: source.directory, configuration: options))
         case .yazgi: made = .yazgi(configuration.threads > 0 ? try YazgiSynthesizer(directory: source.directory, threads: Int(configuration.threads), spinning: configuration.spinning)
                                                              : try YazgiSynthesizer(directory: source.directory, spinning: configuration.spinning))
         }
@@ -232,7 +248,7 @@ public final class NativeVoiceRenderer: @unchecked Sendable {
             onAudio?(audio)
             return true
         }
-        let options = EMASynthesisOptions(speed: request.speed, seed: request.seed)
+        let options = EMASynthesisOptions(speed: request.speed, seed: request.seed, style: request.source.style)
         do {
             switch engine {
             case .ema(let synthesizer):

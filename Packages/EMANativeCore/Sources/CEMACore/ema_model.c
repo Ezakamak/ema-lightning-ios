@@ -6,6 +6,8 @@
 // Runtime a small copy of the model in which every large initializer says "external data: this same file, from byte x, y bytes". ONNX Runtime
 // maps external data. The file itself is never changed. A file that is replaced or deleted meanwhile stays mapped until the session is
 // released, because packs are replaced by renaming, never by writing into a file.
+//
+// The copy can also name one more result of the network as an output (`extra_output`), for a value the publisher computes but does not give out.
 #include "ema_internal.h"
 #include <fcntl.h>
 #include <limits.h>
@@ -17,7 +19,7 @@
 #include <unistd.h>
 
 enum { WIRE_VARINT = 0, WIRE_64 = 1, WIRE_BYTES = 2, WIRE_32 = 5 };
-enum { MODEL_GRAPH = 7, GRAPH_INITIALIZER = 5, TENSOR_RAW_DATA = 9, TENSOR_EXTERNAL_DATA = 13, TENSOR_DATA_LOCATION = 14, ENTRY_KEY = 1, ENTRY_VALUE = 2 };
+enum { MODEL_GRAPH = 7, GRAPH_INITIALIZER = 5, GRAPH_OUTPUT = 12, VALUE_NAME = 1, TENSOR_RAW_DATA = 9, TENSOR_EXTERNAL_DATA = 13, TENSOR_DATA_LOCATION = 14, ENTRY_KEY = 1, ENTRY_VALUE = 2 };
 /// Smaller weights are copied as usual; naming them would cost about as much as it saves.
 static const size_t smallest_mapped = 4096;
 
@@ -104,7 +106,7 @@ static int copy_tensor(buffer *out, bytes tensor, const uint8_t *file, const cha
     return !out->failed;
 }
 
-int32_t ema_model_outline(const uint8_t *file, size_t size, const char *file_name, uint8_t **out, size_t *out_size) {
+static int32_t outline(const uint8_t *file, size_t size, const char *file_name, const char *extra_output, uint8_t **out, size_t *out_size) {
     *out = NULL; *out_size = 0;
     buffer model = {0}; bytes rest = {file, size};
     field f; int r, ok = 1, graphs = 0;
@@ -118,6 +120,13 @@ int32_t ema_model_outline(const uint8_t *file, size_t size, const char *file_nam
             if (g.number == GRAPH_INITIALIZER && g.wire == WIRE_BYTES) ok = copy_tensor(&graph, g.value, file, file_name);
             else put(&graph, g.whole.data, g.whole.size);
         }
+        if (ok && extra_output) {
+            static const uint8_t is_float[] = {0x12, 4, 0x0A, 2, 0x08, 1};      // type: a tensor of 32-bit numbers
+            buffer value = {0};
+            put_bytes(&value, VALUE_NAME, extra_output, strlen(extra_output)); put(&value, is_float, sizeof is_float);
+            if (value.failed) ok = 0; else put_bytes(&graph, GRAPH_OUTPUT, value.data, value.size);
+            free(value.data);
+        }
         if (graph.failed) ok = 0;
         if (ok) put_bytes(&model, MODEL_GRAPH, graph.data, graph.size);
         free(graph.data);
@@ -127,29 +136,34 @@ int32_t ema_model_outline(const uint8_t *file, size_t size, const char *file_nam
     return 1;
 }
 
+int32_t ema_model_outline(const uint8_t *file, size_t size, const char *file_name, uint8_t **out, size_t *out_size) {
+    return outline(file, size, file_name, NULL, out, out_size);
+}
+
 /// The outline of a model file, or 0 when the file cannot be read as one.
-static int32_t outline_of_file(const char *path, const char *name, uint8_t **out, size_t *out_size) {
+static int32_t outline_of_file(const char *path, const char *name, const char *extra_output, uint8_t **out, size_t *out_size) {
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return 0;
     struct stat info; int32_t ok = 0;
     if (fstat(fd, &info) == 0 && info.st_size > 0) {
         void *file = mmap(NULL, (size_t)info.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
-        if (file != MAP_FAILED) { ok = ema_model_outline(file, (size_t)info.st_size, name, out, out_size); munmap(file, (size_t)info.st_size); }
+        if (file != MAP_FAILED) { ok = outline(file, (size_t)info.st_size, name, extra_output, out, out_size); munmap(file, (size_t)info.st_size); }
     }
     close(fd);
     return ok;
 }
 
-OrtStatus *ema_create_session(const OrtApi *api, const OrtEnv *env, const char *model, const ema_ort_config *config, OrtSessionOptions *options, OrtSession **out) {
+OrtStatus *ema_create_session(const OrtApi *api, const OrtEnv *env, const char *model, const char *extra_output, const ema_ort_config *config, OrtSessionOptions *options, OrtSession **out) {
     *out = NULL;
     const char *slash = strrchr(model, '/');
-    char folder[PATH_MAX]; uint8_t *outline = NULL; size_t size = 0;
-    if (config && config->map_weights && slash && slash != model && (size_t)(slash - model) < sizeof folder && outline_of_file(model, slash + 1, &outline, &size)) {
+    char folder[PATH_MAX]; uint8_t *small = NULL; size_t size = 0;
+    if (((config && config->map_weights) || extra_output) && slash && slash != model && (size_t)(slash - model) < sizeof folder && outline_of_file(model, slash + 1, extra_output, &small, &size)) {
         memcpy(folder, model, (size_t)(slash - model)); folder[slash - model] = 0;
         OrtStatus *s = api->AddSessionConfigEntry(options, "session.model_external_initializers_file_folder_path", folder);
-        if (!s) s = api->CreateSessionFromArray(env, outline, size, options, out);
-        free(outline);
+        if (!s) s = api->CreateSessionFromArray(env, small, size, options, out);
+        free(small);
         if (!s) return NULL;
+        if (extra_output) return s;              // the file as it is does not give this output
         api->ReleaseStatus(s); *out = NULL;      // more memory is better than no voice; a damaged file fails again below
     }
     return api->CreateSession(env, model, options, out);

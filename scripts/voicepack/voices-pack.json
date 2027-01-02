@@ -1,0 +1,186 @@
+{
+ "_comment": "Packs of 2027-01: the publishers' own files, unchanged, from a pinned revision on Hugging Face. `bundled` files are part of the app (App/Resources/EMA/alt/neo) and written by scripts/research/five-voices/build_neo_graphs.py. fallback_url is a byte-identical mirror on the project's R2 bucket (scripts/voicepack/mirror_to_r2.py).",
+ "packs": [
+  {
+   "folder": "studio",
+   "swift": "enpeStudio",
+   "source_model": "Enpeai/enpe-ai-tts",
+   "source_revision": "45d601afa3b88f06445a4f0d43e14d9b0d096eae",
+   "primary_url": "https://huggingface.co/Enpeai/enpe-ai-tts/resolve/45d601afa3b88f06445a4f0d43e14d9b0d096eae/onnx_studio",
+   "files": [
+    {
+     "name": "config.json",
+     "bytes": 5716,
+     "sha256": "204d13a2ff0215b73de6b50cd50cfadd9d672e705ae7cf3385b61d0d34dced15"
+    },
+    {
+     "name": "encoder.onnx",
+     "bytes": 23995461,
+     "sha256": "832d247c425077619ccde9cdc1397ec2becd8199aca2954acf3096be7b8394f1"
+    },
+    {
+     "name": "decoder_step.onnx",
+     "bytes": 81446411,
+     "sha256": "9ab5902de247b33b57ea881e32d9e09dedf47e17bc01332ddb97c1af485ab6da"
+    },
+    {
+     "name": "vocos_spec.onnx",
+     "bytes": 54155854,
+     "sha256": "df32f995ab4911bb00c2190b28f2db173796eb1b839cf4ebd4c347ffc8ee4090"
+    }
+   ],
+   "fallback_url": "https://models.ekatech.net/enpe-studio/45d601afa3b88f06445a4f0d43e14d9b0d096eae"
+  },
+  {
+   "folder": "neo",
+   "swift": "neoAxionNano",
+   "source_model": "northeasterlyone/neo-axion-nano",
+   "source_revision": "5142c41785d5c8ab9d05356098ebbf81c75b2ec0",
+   "primary_url": "https://huggingface.co/northeasterlyone/neo-axion-nano/resolve/5142c41785d5c8ab9d05356098ebbf81c75b2ec0",
+   "files": [
+    {
+     "name": "model.safetensors",
+     "bytes": 20244632,
+     "sha256": "1a8e0710d1ddb9507b7f9e4315e4e326a3aea852b2d1a904ff299e041df20b9a"
+    },
+    {
+     "name": "LICENSE",
+     "bytes": 2200,
+     "sha256": "33a4b8ba0189d85674e660540f102743ad4326d3614c1f8347cfb8cfaa69aca1"
+    },
+    {
+     "name": "ATIF.md",
+     "bytes": 1433,
+     "sha256": "a73275e40352f8ff14a48bc1f8c316020d12fb7733ef64b805d972eadf28df1b"
+    },
+    {
+     "name": "NOTICE",
+     "bytes": 426,
+     "sha256": "e6f6c3189abf11e26f96ab6b2625fb2b1b6936bd70cb5265888953062b88387e"
+    },
+    {
+     "name": "config.json",
+     "bytes": 468,
+     "sha256": "af7e7cea0d0849f119ea4b06156817b94e20402c542c59ad4041dcaf7e2f6b7d",
+     "bundled": "App/Resources/EMA/alt/neo/config.json"
+    },
+    {
+     "name": "front.onnx",
+     "bytes": 63141,
+     "sha256": "0f7238c3c02c01bbdbc0b8e6d1aeef0d2ee86217e0336ce90fac7ec84ebe4794",
+     "bundled": "App/Resources/EMA/alt/neo/front.onnx"
+    },
+    {
+     "name": "back.onnx",
+     "bytes": 46203,
+     "sha256": "30f8c3e56f7487d24cd2aff48aa866f9addc311370367690bea005cc31453169",
+     "bundled": "App/Resources/EMA/alt/neo/back.onnx"
+    }
+   ],
+   "fallback_url": "https://models.ekatech.net/neo-axion-nano/5142c41785d5c8ab9d05356098ebbf81c75b2ec0"
+  },
+  {
+   "folder": "seda",
+   "swift": "sedaTTS",
+   "source_model": "atasoglu/seda-tts-v0.1",
+   "source_revision": "2c83ccb242af28cf35c4c908e6d92faedcbdb908",
+   "primary_url": "https://huggingface.co/atasoglu/seda-tts-v0.1/resolve/2c83ccb242af28cf35c4c908e6d92faedcbdb908",
+   "files": [
+    {
+     "name": "config.json",
+     "bytes": 2013,
+     "sha256": "281a6ddffdf07a814466bb0f95f1ef5ea2eff37b13ce91b6e314d6145f8aa007"
+    },
+    {
+     "name": "tokenizer.json",
+     "bytes": 766143,
+     "sha256": "2a4e70d00b9f66e9e1960780df53625a8ae07c4e96e43319667f54376004b492"
+    },
+    {
+     "name": "bert.onnx",
+     "bytes": 117105079,
+     "sha256": "a6dff024c835bde0b16ed0a76bcecbc3c7ca04da6d4319de43341fd723837c96"
+    },
+    {
+     "name": "encoder.onnx",
+     "bytes": 28997561,
+     "sha256": "ee5f017d36108bf6fb5617adaf8718d73a5b5354f7a692e96feab97079ad406d"
+    },
+    {
+     "name": "decoder.onnx",
+     "bytes": 48259244,
+     "sha256": "87bd45a7110302791c45681aa41c752cd53ed6fd91e3dac2edfd94ba076164d2"
+    }
+   ],
+   "fallback_url": "https://models.ekatech.net/seda-tts/2c83ccb242af28cf35c4c908e6d92faedcbdb908"
+  },
+  {
+   "folder": "ahenk",
+   "swift": "ahenkCep",
+   "source_model": "ozgurguler/ahenk-cep-tr",
+   "source_revision": "f8782a9b237fee68587ce91ba802dfbb2f1513bb",
+   "primary_url": "https://huggingface.co/ozgurguler/ahenk-cep-tr/resolve/f8782a9b237fee68587ce91ba802dfbb2f1513bb/onnx",
+   "files": [
+    {
+     "name": "ahenk-cep.json",
+     "bytes": 2628,
+     "sha256": "5df4d66c71f1dd9442fd973f3b8637861243f7b01e3d17f44cf76c53f3e3d2f6"
+    },
+    {
+     "name": "text.onnx",
+     "bytes": 4815801,
+     "sha256": "9a1f49d898d485ef1226a6cde101a5da69c8d7ef4fb5891132a882eb6eaa253a"
+    },
+    {
+     "name": "cond.onnx",
+     "bytes": 829432,
+     "sha256": "a9cfe2ed7793c210af98dc859a8e1e2cf02d81cb827f4a545a92f3666c96056c"
+    },
+    {
+     "name": "step.onnx",
+     "bytes": 16801473,
+     "sha256": "8f772fb89815e6cc71b23b753a25f7c79cc4280af6c3edb3ee3b2c19dfc07acb"
+    },
+    {
+     "name": "decoder.onnx",
+     "bytes": 12058685,
+     "sha256": "f4fc10af62b84a867aff3fe4daf3f962f479dc5b9a809d860f3adc0050f381bb"
+    }
+   ],
+   "fallback_url": "https://models.ekatech.net/ahenk-cep/f8782a9b237fee68587ce91ba802dfbb2f1513bb"
+  },
+  {
+   "folder": "okur",
+   "swift": "okurTTS",
+   "source_model": "ahakan/okur-tts",
+   "source_revision": "0c1ae1a9c5e7bcaa46bdff732bc7182c9ae7bd70",
+   "primary_url": "https://huggingface.co/ahakan/okur-tts/resolve/0c1ae1a9c5e7bcaa46bdff732bc7182c9ae7bd70/onnx",
+   "files": [
+    {
+     "name": "config.json",
+     "bytes": 742,
+     "sha256": "7b62f4383f4d0ed0fd5f0087bdb078e9cfb9516e36a4e3e61530bf037b663860"
+    },
+    {
+     "name": "text.onnx",
+     "bytes": 5114579,
+     "sha256": "6a21984ac693d07ec0096fcfbc0bffebe23255891523090eaf24f232782a94c2",
+     "remote": "text.6a21984ac693.onnx"
+    },
+    {
+     "name": "sample.onnx",
+     "bytes": 10987695,
+     "sha256": "3c2a91ee5faa5601ae53193c203fa558a28f7e031b82103af28ee3cf366a6c63",
+     "remote": "sample.3c2a91ee5faa.onnx"
+    },
+    {
+     "name": "decoder.onnx",
+     "bytes": 7102508,
+     "sha256": "8f42fa31155e459e62f3cb2830d53c7c014e5c614b583b17440120d7fa7120c4",
+     "remote": "decoder.8f42fa31155e.onnx"
+    }
+   ],
+   "fallback_url": "https://models.ekatech.net/okur-tts/0c1ae1a9c5e7bcaa46bdff732bc7182c9ae7bd70"
+  }
+ ]
+}

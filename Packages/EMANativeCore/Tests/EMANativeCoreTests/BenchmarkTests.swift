@@ -3,6 +3,7 @@ import XCTest
 import Foundation
 import CEMACore
 import EMATextPipeline
+import SpeechCore
 @testable import EMANativeCore
 
 /// Measures the native engine and writes JSON. Runs only when EMA_BENCH_OUT is set (CI benchmark step); otherwise skipped,
@@ -102,8 +103,9 @@ final class BenchmarkTests: XCTestCase {
             ("ema", "", { try EMASynthesizer(modelDirectory: ServiceTests.models, configuration: $0) }),
             ("enpe", "kadin_1", { try EnpeEngine(directory: AlternativeVoiceParityTests.pack("enpe"), configuration: $0) }),
             ("antalia", "antalia_erkek", { try AntaliaEngine(directory: AlternativeVoiceParityTests.pack("antalia"), configuration: $0) })]
+            + FiveVoicesTests.names.map { name in (name, name, { try FiveVoicesTests.engine(name, $0) }) }
         for (weights, maps, rearranges) in [("service", EMASynthesizer.Configuration.background.mapsWeights, EMASynthesizer.Configuration.background.rearrangesWeights),
-                                            ("copied", false, true), ("mapped+rearranged", true, true), ("mapped", true, false)] {
+                                            ("copied", false, true), ("mapped+rearranged", true, true), ("mapped", true, false)] where ProcessInfo.processInfo.environment["EMA_BENCH_WEIGHTS"].map({ $0 == weights }) ?? true {
             var c = EMASynthesizer.Configuration.background; c.mapsWeights = maps; c.rearrangesWeights = rearranges
             for (name, voice, make) in engines {
                 ema_memory_give_back()       // what the voice before left behind
@@ -121,7 +123,28 @@ final class BenchmarkTests: XCTestCase {
                 let seconds = Double(clock() - cpu) / Double(CLOCKS_PER_SEC)
                 print(String(format: "VOICE-MEMORY %@ weights=%@ load=%.0f ms rest=%d after=%d peak=%d MB short=%.0f ms long: first=%.0f ms rtf=%.3f cpu=%.1f s", name, weights, loadMs, rest,
                              anonymousMB() - before, top - before, percentile(short, 0.5), percentile(long.map(\.timeToFirstPCMMs), 0.5), percentile(long.map(\.realTimeFactor), 0.5), seconds)
-                      + " (used by the speech service: \(SpeechEngineStore.measuredMemory[name]!))")
+                      + " (used by the speech service: \(String(describing: SpeechEngineStore.measuredMemory[name])))")
+            }
+        }
+    }
+
+    /// Growth of the process while the app's engine reads 1,000 characters: the source of `NativeVoiceRenderer.requiredMemory`. With
+    /// EMA_SAMPLE_OUT it also writes the sentence of the voice list in every downloaded voice (App/Resources/VoiceSamples/README.md).
+    func testMemoryOfTheAppEngine() async throws {
+        guard ProcessInfo.processInfo.environment["EMA_BENCH_OUT"] != nil else { throw XCTSkip("EMA_BENCH_OUT not set; benchmark not run") }
+        final class Peak: @unchecked Sendable { let lock = NSLock(); var top = 0, stop = false }
+        let text = String(String(repeating: "Dün akşam arkadaşlarımla buluşup uzun uzun sohbet ettikten sonra eve dönerken yolda gördüğüm eski kitapçıya girdim. Sonra da 15:30'da eve gittim. ", count: 8).prefix(1_000))
+        for name in ["enpe", "studio"] + FiveVoicesTests.names {
+            let directory = try name == "enpe" ? AlternativeVoiceParityTests.pack("enpe") : FiveVoicesTests.pack(name), voice = name == "enpe" || name == "studio" ? "kadin_1" : name
+            let source = NativeVoiceSource(family: SpeechVoiceFamily(rawValue: name)!, directory: directory, voice: voice), renderer = NativeVoiceRenderer(), peak = Peak()
+            ema_memory_give_back()
+            let before = anonymousMB()
+            Thread.detachNewThread { while true { let now = self.anonymousMB(); peak.lock.lock(); peak.top = max(peak.top, now); let stop = peak.stop; peak.lock.unlock(); if stop { return }; usleep(2_000) } }
+            let out = try await renderer.render(.init(text: text, source: source)), again = try await renderer.render(.init(text: "Bugün hava çok güzel. Yürüyüşe çıkalım mı?", source: source))
+            peak.lock.withLock { peak.stop = true }
+            print(String(format: "APP-MEMORY %@ peak=%d MB load=%.0f ms rtf=%.3f first audio=%.0f ms audio=%.1f s", name, peak.top - before, out.loadMilliseconds, (out.totalMilliseconds - out.loadMilliseconds) / 1000 / out.audioSeconds, again.firstAudioMilliseconds, out.audioSeconds))
+            if let folder = ProcessInfo.processInfo.environment["EMA_SAMPLE_OUT"] {
+                try await renderer.render(.init(text: "Merhaba! Metinlerini sana bu sesle okuyacağım.", source: source)).wav.write(to: URL(fileURLWithPath: folder).appendingPathComponent(voice + "-" + name + ".wav"))
             }
         }
     }

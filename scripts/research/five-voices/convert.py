@@ -22,7 +22,7 @@ def halve(m, least=1024):
         else: kept.append(i)
     del g.initializer[:]; g.initializer.extend(kept); nodes = casts + list(g.node); del g.node[:]; g.node.extend(nodes); return m
 
-def quantize(m, per_channel):
+def quantize(m, per_channel, exclude=()):
     import os, tempfile
     from onnxruntime.quantization import quantize_dynamic, QuantType
     from onnxruntime.quantization.shape_inference import quant_pre_process
@@ -30,7 +30,7 @@ def quantize(m, per_channel):
         onnx.save(m, t + "/a.onnx")
         # Folds constants and turns MatMul weights behind Identity or Transpose nodes into plain initializers; otherwise a float copy stays in the file.
         quant_pre_process(t + "/a.onnx", t + "/b.onnx", skip_symbolic_shape=True)
-        quantize_dynamic(t + "/b.onnx", t + "/c.onnx", weight_type=QuantType.QInt8, per_channel=per_channel, op_types_to_quantize=["MatMul", "Gemm", "Gather"],
+        quantize_dynamic(t + "/b.onnx", t + "/c.onnx", weight_type=QuantType.QInt8, per_channel=per_channel, nodes_to_exclude=list(exclude), op_types_to_quantize=["MatMul", "Gemm", "Gather"],
             extra_options={"DefaultTensorType": TensorProto.FLOAT})
         m = onnx.load(t + "/c.onnx"); used = {x for n in m.graph.node for x in n.input}; keep = [i for i in m.graph.initializer if i.name in used]; del m.graph.initializer[:]; m.graph.initializer.extend(keep); return m
 

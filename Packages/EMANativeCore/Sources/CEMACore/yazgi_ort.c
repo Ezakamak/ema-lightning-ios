@@ -61,10 +61,10 @@ int32_t ema_yazgi_create(const char *prefix_model, const char *talker_model, con
     STEP(api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "yazgi", &rt->env));
     STEP(ema_session_options(api, config, &rt->options));
     STEP(api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &rt->memory));
-    STEP(ema_create_session(api, rt->env, prefix_model, config, rt->options, &rt->prefix));
-    STEP(ema_create_session(api, rt->env, talker_model, config, rt->options, &rt->talker));
-    STEP(ema_create_session(api, rt->env, tail_model, config, rt->options, &rt->tail));
-    STEP(ema_create_session(api, rt->env, codec_model, config, rt->options, &rt->codec));
+    STEP(ema_create_session(api, rt->env, prefix_model, NULL, config, rt->options, &rt->prefix));
+    STEP(ema_create_session(api, rt->env, talker_model, NULL, config, rt->options, &rt->talker));
+    STEP(ema_create_session(api, rt->env, tail_model, NULL, config, rt->options, &rt->tail));
+    STEP(ema_create_session(api, rt->env, codec_model, NULL, config, rt->options, &rt->codec));
 #undef STEP
     *out = rt;
     return EMA_ORT_OK;
