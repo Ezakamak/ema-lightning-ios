@@ -17,6 +17,11 @@ normalizer-tr = { git = "https://github.com/erdemtuna/normalizer-tr", rev = "d0b
 # PyPI wheel the model was trained against is built from this same commit). Separate from the EMA
 # revision so EMA's readings stay byte-identical to the bundled normalizer.wasm.
 normalizer-tr-yazgi = { package = "normalizer-tr", git = "https://github.com/erdemtuna/normalizer-tr", rev = "9a85c31be4baaa38fdc011f91eb01e2f10828896" }
+# Seda's own library (sedalib 1.5.0) asks for normalizer-tr 0.8 or newer, "fallback" policy. 0.8.0 is the newest release that can live in one
+# build with the two above: every release pins its crates exactly, and 0.8.1 to 0.11.1 pin newer ones.
+normalizer-tr-seda = { package = "normalizer-tr", version = "=0.8.0" }
+# Okur's front end (src/okur) composes and decomposes letters with it; normalizer-tr brings it anyway.
+unicode-normalization = "0.1.25"
 
 [profile.release]
 opt-level = 3

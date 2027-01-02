@@ -35,7 +35,11 @@ int32_t ema_normalize(const uint8_t *input, size_t input_len, uint8_t **output, 
 /// Same contract as ema_normalize, for the optional Yazgı-TTS-1 voice: normalizer-tr 0.7.0 with the
 /// "preserve" policy (symbols are never read aloud), exactly as the model's own text front end.
 int32_t ema_normalize_yazgi(const uint8_t *input, size_t input_len, uint8_t **output, size_t *output_len);
-/// Releases a buffer returned by ema_normalize or ema_normalize_yazgi. NULL is ignored.
+/// Same contract, for the optional Seda voice: normalizer-tr 0.8.0, "fallback" policy.
+int32_t ema_normalize_seda(const uint8_t *input, size_t input_len, uint8_t **output, size_t *output_len);
+/// Same contract, for the optional Okur voice: its whole text front end. The output holds only letters and marks its model knows.
+int32_t ema_okur_letters(const uint8_t *input, size_t input_len, uint8_t **output, size_t *output_len);
+/// Releases a buffer returned by one of the functions above. NULL is ignored.
 void ema_normalizer_free(uint8_t *output, size_t output_len);
 
 #ifdef __cplusplus

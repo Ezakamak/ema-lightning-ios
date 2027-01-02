@@ -93,7 +93,7 @@ public enum Frontend {
 public enum Chunker {
     public static let lettersPerSecond = 18.0, maxSeconds = 10.0, maxLetters = 250.0
     public static let sentencePause = 0.25, clausePause = 0.12
-    public struct Piece: Equatable, Sendable { public let text: String; public var pause: Double }
+    public struct Piece: Equatable, Sendable { public let text: String; public var pause: Double; public init(text: String, pause: Double) { self.text = text; self.pause = pause } }
 
     static let finishTail = JSRegex("[\"')]+$")
     static let terminal = JSRegex("[.!?]$")
@@ -105,7 +105,7 @@ public enum Chunker {
         (JSRegex("[^\\JSs](?= )"), clausePause),
     ]
 
-    static func finish(_ piece: String) -> String {
+    public static func finish(_ piece: String) -> String {
         if terminal.test(finishTail.replace(piece, with: "")) { return piece }
         return trailing.replace(piece, with: "") + "."
     }

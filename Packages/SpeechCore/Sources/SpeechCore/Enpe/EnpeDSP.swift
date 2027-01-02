@@ -128,9 +128,9 @@ public enum EnpeDSP {
         for i in 0..<n { re[i] *= inv }
     }
 
-    /// Vocos output (magnitude, cos φ, sin φ; each `bins × frames`, row-major) to a 24 kHz waveform: overlap-add with a Hann
-    /// window, window-envelope normalisation, peak limiting, soft clipping and short fades at both ends.
-    public static func istft(mag: [Float], cosP: [Float], sinP: [Float], frames T: Int) -> [Float] {
+    /// Spectrum (magnitude, cos φ, sin φ; each `bins × frames`, row-major) to samples: overlap-add with a Hann window and division by the
+    /// window envelope, half a window cut off at the start. Without `samples` the same is cut off at the end.
+    public static func overlapAdd(mag: [Float], cosP: [Float], sinP: [Float], frames T: Int, samples: Int? = nil) -> [Float] {
         guard T > 0 else { return [] }
         let L = fftSize + (T - 1) * hop
         var y = [Double](repeating: 0, count: L), ws = [Double](repeating: 0, count: L)
@@ -145,14 +145,14 @@ public enum EnpeDSP {
             let off = t * hop
             for n in 0..<fftSize { y[off + n] += re[n] * hann[n]; ws[off + n] += hann[n] * hann[n] }
         }
-        let pad = fftSize >> 1, fl = max(L - 2 * pad, 0)
-        var wav = [Float](repeating: 0, count: fl)
-        var peak: Double = 0
-        for i in 0..<fl {
-            let d = ws[i + pad], v = d > 1e-8 ? y[i + pad] / d : 0
-            wav[i] = Float(v)
-            peak = max(peak, abs(Double(wav[i])))
-        }
+        let pad = fftSize >> 1
+        return (0..<min(samples ?? max(L - 2 * pad, 0), L - pad)).map { ws[$0 + pad] > 1e-8 ? Float(y[$0 + pad] / ws[$0 + pad]) : 0 }
+    }
+
+    /// Vocos output to a 24 kHz waveform: overlap-add, peak limiting, soft clipping and short fades at both ends.
+    public static func istft(mag: [Float], cosP: [Float], sinP: [Float], frames T: Int) -> [Float] {
+        var wav = overlapAdd(mag: mag, cosP: cosP, sinP: sinP, frames: T)
+        let fl = wav.count, peak = wav.reduce(0.0) { max($0, abs(Double($1))) }
         let gain = peak > 0.92 ? 0.92 / peak : 1, tn = tanh(0.95)
         for i in 0..<fl { wav[i] = Float(tanh(Double(wav[i]) * gain * 0.95) / tn) }
         let fadeIn = min(140, fl >> 2), fadeOut = min(260, fl >> 2)

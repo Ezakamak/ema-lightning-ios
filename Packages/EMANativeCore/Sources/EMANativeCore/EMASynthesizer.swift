@@ -8,7 +8,9 @@ public struct EMASynthesisOptions: Sendable {
     public var seed: Int
     /// Shorter chunks, so that a listener who waits hears something sooner. nil = the chunks of the recorded references (the app).
     public var limits: ChunkLimits?
-    public init(speed: Double = 1, seed: Int = 42, limits: ChunkLimits? = nil) { self.speed = speed; self.seed = seed; self.limits = limits }
+    /// Emotion or manner of speaking, by the name the model gives it. "" and names a voice does not know are its usual reading.
+    public var style: String
+    public init(speed: Double = 1, seed: Int = 42, limits: ChunkLimits? = nil, style: String = "") { self.speed = speed; self.seed = seed; self.limits = limits; self.style = style }
 }
 
 public struct EMASynthesisStats: Sendable, Equatable {

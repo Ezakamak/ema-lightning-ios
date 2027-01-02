@@ -17,6 +17,8 @@ version = "1.3.0"
 dependencies = [
  "normalizer-tr 0.4.0",
  "normalizer-tr 0.7.0",
+ "normalizer-tr 0.8.0",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -39,6 +41,17 @@ dependencies = [
 name = "normalizer-tr"
 version = "0.7.0"
 source = "git+https://github.com/erdemtuna/normalizer-tr?rev=9a85c31be4baaa38fdc011f91eb01e2f10828896#9a85c31be4baaa38fdc011f91eb01e2f10828896"
+dependencies = [
+ "regex",
+ "unicode-normalization",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "normalizer-tr"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5101f8b8360fce6949838e18fb518fb218349e7ee94fb88d9099122902a7fe6f"
 dependencies = [
  "regex",
  "unicode-normalization",

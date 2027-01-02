@@ -36,6 +36,8 @@ enum PyRegex {
                 case "s": out += "[\(space)]"
                 case "S": out += "[^\(space)]"
                 case "b": out += boundary
+                case "t", "n", "r": out += "\\\(d)"
+                case "1"..."9": out += "\\\(d)"     // back reference; the group numbers stay the same
                 default:
                     precondition(!(d.isASCII && (d.isLetter || d.isNumber)), "unsupported escape \\\(d) in \(source)")
                     out += escaped(d)
@@ -71,6 +73,7 @@ enum PyRegex {
                 case "w": body += word
                 case "d": body += "\\p{Nd}"
                 case "s": body += space
+                case "t", "n", "r": body += "\\\(raw[k])"
                 default: body += escaped(raw[k])
                 }
             } else if c == "-" { body += k == first || k == raw.count - 1 || raw[k - 1] == "-" ? "\\-" : "-" }
@@ -91,6 +94,16 @@ enum PyRegex {
 }
 
 extension JSRegex {
+    /// Python `pattern.match(text, position)`: a match that starts exactly there. Look-behinds still see the text before.
+    func match(_ text: String, at position: Int, end: Int? = nil) -> Match? {
+        let ns = text as NSString
+        return regex.firstMatch(in: text, options: [.anchored, .withTransparentBounds], range: NSRange(location: position, length: (end ?? ns.length) - position)).map { Match(result: $0, source: ns) }
+    }
+    /// Python `pattern.search(text, from, to)`.
+    func search(_ text: String, from: Int = 0, to end: Int? = nil) -> Match? {
+        let ns = text as NSString
+        return regex.firstMatch(in: text, options: .withTransparentBounds, range: NSRange(location: from, length: (end ?? ns.length) - from)).map { Match(result: $0, source: ns) }
+    }
     /// Replacement with $1…$9 references.
     func replace(_ text: String, template: String) -> String {
         let parts = Array(template)

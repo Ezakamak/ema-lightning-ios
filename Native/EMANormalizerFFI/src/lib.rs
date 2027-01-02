@@ -11,6 +11,8 @@ use normalizer_tr::{
     AmbiguityPolicy, MAX_INPUT_BYTES, MAX_RESULT_BYTES, NormalizeOptions, Normalizer,
 };
 
+mod okur;
+
 pub const OK: i32 = 0;
 pub const NULL_ARGUMENT: i32 = 1;
 pub const INVALID_UTF8: i32 = 2;
@@ -42,6 +44,26 @@ pub fn normalize_yazgi_str(input: &str) -> Result<String, i32> {
         return Err(OUTPUT_TOO_LARGE);
     }
     Ok(text)
+}
+
+static SEDA_NORMALIZER: OnceLock<Option<normalizer_tr_seda::Normalizer>> = OnceLock::new();
+static OKUR_FRONTEND: OnceLock<okur::Frontend> = OnceLock::new();
+
+/// Seda TTS: normalizer-tr 0.8.0 with the "fallback" policy, as its own library calls it.
+pub fn normalize_seda_str(input: &str) -> Result<String, i32> {
+    use normalizer_tr_seda::{AmbiguityPolicy as P, MAX_INPUT_BYTES as MAX_IN, MAX_RESULT_BYTES as MAX_OUT, NormalizeOptions as O};
+    if input.len() > MAX_IN {
+        return Err(INPUT_TOO_LARGE);
+    }
+    let normalizer = SEDA_NORMALIZER.get_or_init(|| normalizer_tr_seda::Normalizer::new().ok()).as_ref().ok_or(UNAVAILABLE)?;
+    let options = O { ambiguity_policy: P::Fallback, ..Default::default() };
+    let text = normalizer.normalize(input, &options).map_err(|_| REJECTED)?.normalized_text().to_owned();
+    if text.len() > MAX_OUT { Err(OUTPUT_TOO_LARGE) } else { Ok(text) }
+}
+
+/// Okur TTS: the whole text front end, written Turkish in, the letters of the model out.
+pub fn okur_letters_str(input: &str) -> Result<String, i32> {
+    Ok(OKUR_FRONTEND.get_or_init(okur::Frontend::new).letters(input))
 }
 
 fn normalizer() -> Option<&'static Normalizer> {
@@ -103,6 +125,34 @@ pub unsafe extern "C" fn ema_normalize_yazgi(
     output_len: *mut usize,
 ) -> i32 {
     unsafe { normalize_with(normalize_yazgi_str, input, input_len, output, output_len) }
+}
+
+/// Same contract as `ema_normalize`, with Seda's normalizer (0.8.0, "fallback").
+///
+/// # Safety
+/// See `ema_normalize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ema_normalize_seda(
+    input: *const u8,
+    input_len: usize,
+    output: *mut *mut u8,
+    output_len: *mut usize,
+) -> i32 {
+    unsafe { normalize_with(normalize_seda_str, input, input_len, output, output_len) }
+}
+
+/// Same contract as `ema_normalize`; the output is what Okur's text network reads.
+///
+/// # Safety
+/// See `ema_normalize`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ema_okur_letters(
+    input: *const u8,
+    input_len: usize,
+    output: *mut *mut u8,
+    output_len: *mut usize,
+) -> i32 {
+    unsafe { normalize_with(okur_letters_str, input, input_len, output, output_len) }
 }
 
 unsafe fn normalize_with(
@@ -186,6 +236,13 @@ mod tests {
         // "preserve" leaves symbols as written instead of reading them aloud (the fallback policy would).
         assert!(read("a/b").contains('/'), "{}", read("a/b"));
         assert_eq!(normalize_yazgi_str(""), Err(REJECTED));
+    }
+
+    #[test]
+    fn seda_and_okur_read_as_their_publishers_do() {
+        assert_eq!(normalize_seda_str("Atatürk Mah. No: 15, 3/4, SGK").unwrap(), "Atatürk mahalle numara on beş, üç eğik çizgi dört, se ge ka");
+        assert_eq!(okur_letters_str("Şirketin 3. çeyrek karı hala 25 TL").unwrap(), "şirketin üçüncü çeyrek kârı hâlâ yirmi beş türk lirası");
+        assert_eq!(okur_letters_str("   ").unwrap(), "");
     }
 
     #[test]

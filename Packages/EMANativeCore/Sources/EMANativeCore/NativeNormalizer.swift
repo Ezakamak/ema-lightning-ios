@@ -15,6 +15,12 @@ public enum NativeNormalizer {
     /// Rejected input is returned unchanged, like `normalize`.
     public static func normalizeYazgi(_ text: String) -> String { run(text, ema_normalize_yazgi) }
 
+    /// Seda: normalizer-tr 0.8.0, "fallback" policy (sedalib's `Synthesizer`).
+    public static func normalizeSeda(_ text: String) -> String { run(text, ema_normalize_seda) }
+
+    /// Okur: the letters its model reads (frontend-rs of okur-tts).
+    public static func okurLetters(_ text: String) -> String { run(text, ema_okur_letters) }
+
     private static func run(_ text: String, _ call: (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?, UnsafeMutablePointer<Int>?) -> Int32) -> String {
         let bytes = Array(text.utf8)
         guard bytes.count <= ema_normalizer_max_input_bytes() else { return text }
