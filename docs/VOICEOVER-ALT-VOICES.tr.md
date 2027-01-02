@@ -1,5 +1,7 @@
 # Alternatif sesleri VoiceOver'a taşıma — plan
 
+**2027-01-02:** Neo Axion Nano, Seda, Ahenk Cep ve Okur da eklentide; Enpe Studio değil. Ölçümler ve gerekçe: `NEW-VOICES-2027-01.tr.md`. Aşağıdaki kurallar hepsi için geçerlidir.
+
 **Durum:** P0–P7 kodda, P8 (cihaz) yapılmadı. Extension her zaman `EMA Lightning – Türkçe` sesini, kullanıcı seçeneği açarsa indirilmiş Enpe ve Antalia seslerini de sunar. Son durum aşağıda.
 
 **Neden ayrı bir iş?**

@@ -1,5 +1,7 @@
 # Ek ses / yeni model değerlendirmesi (2026-12-18)
 
+**2027-01-02:** Ahenk Cep, Seda, Okur, Neo Axion Nano ve Enpe Studio entegre edildi; kendi ölçümlerimiz `NEW-VOICES-2027-01.tr.md` içinde.
+
 Kaynak: Hugging Face model sayfaları, README ve dosya listeleri (resmî sayfalar, 2026-12-18'de okundu; dosya boyutları LFS meta verisinden).
 **Aşağıdaki ilk tablolar yalnızca kart/README okumasına dayanır. Supertonic-3 için Linux x86 üzerinde çevrimdışı ölçüm "Ölçümler" bölümünde ayrıca verilmiştir (cihaz ölçümü değildir). Kalite (Türkçe telaffuz) hiçbir model için dinlenmedi; pil ölçülmedi.**
 

@@ -19,6 +19,12 @@ The runtime package's SHA-512 npm integrity, source revisions and SHA-256/size o
 | Component | Revision | License |
 | --- | --- | --- |
 | Enpeai/enpe-ai-tts, folder `onnx_turbo_6adim` (encoder, decoder_step, vocos_spec, config) | Hugging Face `45d601afa3b88f06445a4f0d43e14d9b0d096eae`; sha256 pinned in `App/Infrastructure/VoicePack.swift` | Apache-2.0 (unmodified weights); Vocoder Vocos MIT; text lists normalizer-tr Apache-2.0; data attributions CC BY 4.0 per model card |
+| Enpeai/enpe-ai-tts, folder `onnx_studio` | same revision; `vocos_spec.onnx` is the same file | as above |
+| northeasterlyone/neo-axion-nano (`model.safetensors`, LICENSE, ATIF.md, NOTICE) | `5142c41785d5c8ab9d05356098ebbf81c75b2ec0` | weights Neo Axion OpenRAIL-M 1.0 (visible attribution, use restrictions of Annex A passed on); code MIT |
+| `alt/neo/front.onnx`, `back.onnx`, `config.json` (bundled, 109 KB) | written by `scripts/research/five-voices/build_neo_graphs.py` from that revision; hold the structure, not the weights | as above |
+| atasoglu/seda-tts-v0.1 | `2c83ccb242af28cf35c4c908e6d92faedcbdb908` | Apache-2.0; credit Ahenk TTS (Özgür Güler, CC BY 4.0); BERT MIT |
+| ozgurguler/ahenk-cep-tr, folder `onnx` (fp32) | `f8782a9b237fee68587ce91ba802dfbb2f1513bb` | CC BY 4.0; credit Alania (PatientDesk AI, CC BY 4.0); trnorm Apache-2.0, ported |
+| ahakan/okur-tts, folder `onnx` | `0c1ae1a9c5e7bcaa46bdff732bc7182c9ae7bd70` | weights CC BY 4.0; `frontend-rs` Apache-2.0, compiled into `Native/EMANormalizerFFI/src/okur` |
 | `alt/enpe-engine.js` | Adapted from the reference browser demo (HF Space Enpeai/enpe-ai-tts-demo, Apache-2.0) | Apache-2.0; changes documented in the file header |
 
 The weights are downloaded by the user at runtime from huggingface.co (no user text is sent), verified, and stored in Application Support. Licence texts, model card and the AI-generated-speech notice ship in `App/Resources/EMA/licenses/enpe-ai-tts-*` and are shown in Settings. Antalia-2 Mini (Apache-2.0, 31.3 MB, `alt/antalia-*.js`, pinned Space revision b85000d2…, mirrored byte-identically on Cloudflare R2) is an optional download of the same kind. Yazgı-TTS-1 (Erkam Kavak, Apache-2.0; training-data credits CC BY 4.0 / CC BY 3.0 in its model card) is an optional download of a converted INT8 ONNX pack (`scripts/research/yazgi/build_all.sh`, source revision 87c89ad8…) served from models.ekatech.net; it runs on the native ONNX Runtime 1.30.0 (now linked into the app as well as the extension). Its text front end uses a second normalizer-tr revision, **0.7.0** (tag v0.7.0, commit 9a85c31be4baaa38fdc011f91eb01e2f10828896, Apache-2.0), only through `ema_normalize_yazgi`.
@@ -70,6 +76,7 @@ maintainer-supplied JPEG; Actions creates the iOS icon from that original.
 | --- | --- | --- | --- |
 | ONNX Runtime iOS xcframework and Linux test library | 1.30.0 | `Microsoft.ML.OnnxRuntime` NuGet package from api.nuget.org, SHA-256 `30df119bd9164eaa187666d93147448fdd4a9a1a3caf83f1505daf7af2d1c5d2`, verified by `scripts/fetch-onnxruntime.sh` and `scripts/fetch-onnxruntime-linux.sh`. Same version as the bundled onnxruntime-web. CPU EP only. The device slice references `Network.framework` symbols, so the extension links it; no network API is called. | MIT; headers and LICENSE vendored in `Sources/CEMACore/third_party/onnxruntime` |
 | Rust toolchain | 1.99.0 (`rust-toolchain.toml`) | Builds `CEMANormalizer.xcframework` with `scripts/build-normalizer-xcframework.sh` (`--locked`, remapped paths, `SOURCE_DATE_EPOCH`) | MIT/Apache-2.0 |
+| normalizer-tr 0.8.0 | crates.io, pinned in `Cargo.toml` and `Cargo.lock`, only through `ema_normalize_seda` | The newest release that builds together with 0.4.0 and 0.7.0, which pin the same dependencies exactly | Apache-2.0 |
 | normalizer-tr | d0bc1bc6523faa4f6257642190bb723b7f4274a5 | Pinned in `Cargo.toml` and `Cargo.lock`; identical to `normalizer.wasm`; 449/449 corpus parity | Apache-2.0 plus the Rust dependency licenses already shipped under `App/Resources/EMA/licenses/normalizer-dependencies` |
 
 Build flags: `IPHONEOS_DEPLOYMENT_TARGET=17.0`, release profile, static library per slice.

@@ -1,6 +1,6 @@
 # Sistem sesi: "EMA Lightning – Türkçe" (1.3.0)
 
-EMA Lightning, Apple **Speech Synthesis Provider** ses birimi eklentisi (`ausp`, `com.apple.AudioUnit`) içerir ve her zaman çevrimdışı bir Türkçe ses (`tr-TR`, kimlik `net.ekatech.ema-lightning-ios.voice.tr-TR.ema`) sunar. Kullanıcı açarsa indirilen Enpe ve Antalia sesleri de listeye girer (deneysel, varsayılan kapalı; bkz. `VOICEOVER-ALT-VOICES.tr.md`). Yerel motor eklenti sürecinde çalışır; uygulama kapalıyken de çalışır.
+EMA Lightning, Apple **Speech Synthesis Provider** ses birimi eklentisi (`ausp`, `com.apple.AudioUnit`) içerir ve her zaman çevrimdışı bir Türkçe ses (`tr-TR`, kimlik `net.ekatech.ema-lightning-ios.voice.tr-TR.ema`) sunar. Kullanıcı açarsa indirilen Enpe (Hızlı), Neo, Seda, Ahenk, Okur ve Antalia sesleri de listeye girer (deneysel, varsayılan kapalı; bkz. `VOICEOVER-ALT-VOICES.tr.md`). Yerel motor eklenti sürecinde çalışır; uygulama kapalıyken de çalışır.
 
 ## Kullanım
 1. Uygulamayı kur. 2. Ayarlar > Erişilebilirlik > Seslendirilen İçerik > Sesler > Türkçe > EMA Lightning veya Ayarlar > Erişilebilirlik > VoiceOver > Konuşma > Ses. 3. Uygulamada Ayarlar > "Sistem Sesi ve Erişilebilirlik": durum, rehberler ve dinleme testi.

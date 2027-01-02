@@ -1,5 +1,7 @@
 # Native engine benchmarks
 
+The downloaded voices (memory, first audio, real-time factor, variants): `NEW-VOICES-2027-01.tr.md`, also Linux, not an iPhone.
+
 **These are Linux x64 GitHub-runner CPU numbers. They are NOT iPhone/iPad measurements.** Physical device: BLOCKED (no device). The simulator is not a substitute either.
 
 Source: `BenchmarkTests` (`Packages/EMANativeCore`), run by `native-speech-provider.yml`; raw JSON is the `native-linux-logs` artifact (`benchmark-linux.json`). Run 47541612456, ORT 1.30.0, CPU EP, FP32 models.

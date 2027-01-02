@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased — five more voices (branch claude/magical-feynman-4rramd)
+
+### Added
+* Optional voices **Neo Axion Nano, Seda, Ahenk Cep and Okur**, and **Enpe AI in high quality (Studio)**. All of them run on the native engine only, offline, also in Lockdown Mode. Files are the publishers' own, from Hugging Face first and from models.ekatech.net when that fails. Measurements and limits: `docs/NEW-VOICES-2027-01.tr.md`.
+* Ways of reading, only those the models were trained for: eight emotions and a whisper for Seda, three styles for Neo, seven emotions for Ahenk. A book or recording keeps the way it was begun in.
+* Enpe has one list of nine voices and the choice "Hızlı" or "Yüksek kalite". The vocoder both need is loaded and stored once; each quality is deleted by itself.
+* A download can be paused, also over a restart of the app, and goes on where it was.
+* Neo, Seda, Ahenk and Okur are offered to VoiceOver by the same experimental switch, which stays off by default. Identifiers of the older voices are unchanged.
+* The attribution Neo's licence asks for is shown before the download, with the voice, and when something read by it is shared.
+
+### Not verified (device)
+* Nothing of this has run on an iPhone, and nobody has listened to it.
+
 ## 1.5.1 (40.1)
 
 * **VoiceOver, reported by a blind listener:** swiping begins with the bar at the top, so the way back comes first on every page; then the page, and the strip of controls last. Until now the strip came first, and the app opened with "Ses, EMA". A new page begins at its way back.
